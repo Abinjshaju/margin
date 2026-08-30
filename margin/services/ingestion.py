@@ -1,9 +1,12 @@
+from __future__ import annotations
+
 import os
 import uuid
 from pathlib import Path
 from typing import Any
 
 import chromadb
+from chromadb.api import ClientAPI
 import pymupdf as fitz
 import pymupdf4llm
 from fastapi import HTTPException, UploadFile
@@ -14,7 +17,7 @@ from margin.models.schemas import DocumentUploadResponse
 CHROMA_PATH = Path(__file__).resolve().parents[2] / "data" / "chroma"
 CHROMA_PATH.mkdir(parents=True, exist_ok=True)
 
-_chroma_client: chromadb.PersistentClient | None = None
+_chroma_client: ClientAPI | None = None
 _async_openai_client: AsyncOpenAI | None = None
 
 
