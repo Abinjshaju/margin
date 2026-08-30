@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Basic RAG Demo</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 2rem;
+        background: #f7f7f7;
+        color: #111827;
+      }
+      .container {
+        max-width: 780px;
+        margin: 0 auto;
+      }
+      .card {
+        background: white;
+        border-radius: 12px;
+        padding: 1.5rem;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+      }
+      input, button, textarea {
+        width: 100%;
+        padding: 0.8rem;
+        margin-top: 0.75rem;
+        border-radius: 8px;
+        border: 1px solid #d1d5db;
+        box-sizing: border-box;
+      }
+      button {
+        background: #2563eb;
+        color: white;
+        border: none;
+        cursor: pointer;
+      }
+      .answer {
+        margin-top: 1rem;
+        white-space: pre-wrap;
+        background: #f3f4f6;
+        padding: 1rem;
+        border-radius: 8px;
+      }
+      .sources {
+        margin-top: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="card">
+        <h1>Basic RAG</h1>
+
+        <form id="upload-form">
+          <label for="file">Upload PDF</label>
+          <input id="file" name="file" type="file" accept="application/pdf" />
+          <button type="submit">Upload document</button>
+        </form>
+
+        <div id="upload-status"></div>
+
+        <hr />
+
+        <textarea id="question" rows="4" placeholder="Ask a question about your document..."></textarea>
+        <button id="ask-button">Ask</button>
+
+        <div id="answer" class="answer">No answer yet.</div>
+        <div id="sources" class="sources"></div>
+      </div>
+    </div>
+
+    <script>
+      const uploadForm = document.getElementById('upload-form');
+      const uploadStatus = document.getElementById('upload-status');
+      const askButton = document.getElementById('ask-button');
+      const answerBox = document.getElementById('answer');
+      const sourcesBox = document.getElementById('sources');
+
+      uploadForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const fileInput = document.getElementById('file');
+        const file = fileInput.files[0];
+
+        if (!file) {
+          uploadStatus.textContent = 'Please choose a PDF file first.';
+          return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+          const response = await fetch('http://localhost:8000/documents', {
+            method: 'POST',
+            body: formData,
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.detail || 'Upload failed');
+          uploadStatus.textContent = `Indexed: ${data.filename} (${data.chunks} chunks)`;
+        } catch (error) {
+          uploadStatus.textContent = error.message;
+        }
+      });
+
+      askButton.addEventListener('click', async () => {
+        const question = document.getElementById('question').value.trim();
+        if (!question) {
+          answerBox.textContent = 'Please enter a question.';
+          return;
+        }
+
+        try {
+          const response = await fetch('http://localhost:8000/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question, k: 4 }),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.detail || 'Chat request failed');
+
+          answerBox.textContent = data.answer || 'No answer returned.';
+          sourcesBox.innerHTML = data.sources && data.sources.length
+            ? data.sources.map((source) => `<li>${source.document} — page ${source.page ?? 'n/a'} (chunk ${source.chunk_id})</li>`).join('')
+            : '<p>No sources.</p>';
+        } catch (error) {
+          answerBox.textContent = error.message;
+          sourcesBox.innerHTML = '';
+        }
+      });
+    </script>
+  </body>
+</html>

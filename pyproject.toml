@@ -1,0 +1,25 @@
+[project]
+name = "basic-rag"
+version = "0.1.0"
+description = "Basic document-to-RAG QA app"
+readme = "README.md"
+authors = [
+    { name = "Abin J Shaju", email = "abinjshaju@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "chromadb>=1.0.0",
+    "fastapi>=0.115.0",
+    "pymupdf>=1.26.0",
+    "openai>=1.68.2",
+    "python-dotenv>=1.1.1",
+    "python-multipart>=0.0.9",
+    "uvicorn[standard]>=0.30.0",
+]
+
+[project.scripts]
+basic-rag = "basic_rag.main:main"
+
+[build-system]
+requires = ["uv_build>=0.12.7,<0.13.0"]
+build-backend = "uv_build"
