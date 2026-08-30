@@ -3,9 +3,9 @@ import pytest
 from dotenv import load_dotenv
 from fastapi import UploadFile
 
-from app.models.schemas import ChatRequest
-from app.routes.chat import chat
-from app.services.ingestion import process_document
+from margin.models.schemas import ChatRequest
+from margin.routes.chat import chat
+from margin.services.ingestion import process_document
 
 load_dotenv()
 

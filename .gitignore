@@ -9,6 +9,10 @@ wheels/
 # Virtual environments
 .venv
 
+# Frontend dependencies and generated TypeScript metadata
+node_modules/
+*.tsbuildinfo
+
 # Environment variables
 .env
 .env.*
@@ -17,3 +21,6 @@ wheels/
 # Local data & vector store
 data/
 *.sqlite3
+
+# Private project history, decision notes, and local AI conversation summaries
+private-docs/

@@ -3,7 +3,7 @@ from typing import Any
 from flashrank import Ranker, RerankRequest
 from rank_bm25 import BM25Okapi
 
-from app.services.ingestion import get_async_openai_client, get_chroma_collection
+from margin.services.ingestion import get_async_openai_client, get_chroma_collection
 
 _flashrank_ranker: Ranker | None = None
 

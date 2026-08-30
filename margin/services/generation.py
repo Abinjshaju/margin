@@ -2,8 +2,8 @@ import json
 import os
 from typing import Any, AsyncGenerator
 
-from app.models.schemas import CitationReference
-from app.services.ingestion import get_async_openai_client
+from margin.models.schemas import CitationReference
+from margin.services.ingestion import get_async_openai_client
 
 
 async def generate_grounded_answer(

@@ -2,12 +2,16 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routes.chat import router as chat_router
-from app.routes.documents import router as documents_router
+from margin.routes.chat import router as chat_router
+from margin.routes.documents import router as documents_router
 
 load_dotenv()
 
-app = FastAPI(title="Basic RAG App", version="0.1.0")
+app = FastAPI(
+    title="Margin",
+    description="High-Performance Grounded Hybrid RAG Engine with Layout-Aware Ingestion, RRF Fusion & Cross-Encoder Reranking",
+    version="0.1.0",
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -29,4 +33,5 @@ app.include_router(chat_router)
 def main() -> None:
     import uvicorn
 
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("margin.main:app", host="0.0.0.0", port=8000, reload=True)
+

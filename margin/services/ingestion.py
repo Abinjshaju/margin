@@ -9,7 +9,7 @@ import pymupdf4llm
 from fastapi import HTTPException, UploadFile
 from openai import AsyncOpenAI
 
-from app.models.schemas import DocumentUploadResponse
+from margin.models.schemas import DocumentUploadResponse
 
 CHROMA_PATH = Path(__file__).resolve().parents[2] / "data" / "chroma"
 CHROMA_PATH.mkdir(parents=True, exist_ok=True)
@@ -33,7 +33,7 @@ def get_chroma_collection():
     if _chroma_client is None:
         _chroma_client = chromadb.PersistentClient(path=str(CHROMA_PATH))
     return _chroma_client.get_or_create_collection(
-        name="basic_rag_documents",
+        name="margin_documents",
         metadata={"hnsw:space": "cosine"},
     )
 

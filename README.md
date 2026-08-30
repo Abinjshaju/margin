@@ -1,26 +1,27 @@
-# Grounded Document RAG
+# Margin
 
-A grounded document question-answering app built with FastAPI, OpenAI, and ChromaDB featuring page-level citations and inline references.
+A high-performance, grounded document question-answering engine built with FastAPI, PyMuPDF4LLM layout parsing, ChromaDB + BM25 Hybrid Search, FlashRank cross-encoder reranking, and real-time SSE streaming.
 
 ## Features
 
-- **Page-Aware Ingestion**: Preserves exact 1-indexed PDF page boundaries and extracts structured paragraphs.
-- **Strict Grounding & Inline Citations**: Answers are generated with inline bracketed references (e.g. `[1]`, `[2]`) linked directly to source documents and page numbers.
-- **Citation Metadata**: Returns document name, page number, relevance scores, and verifiable text snippet quotes.
-- **Async Non-Blocking API**: Fast, concurrent async document indexing and context retrieval.
-- **Interactive UI**: Clean browser interface displaying the generated answer and citation cards.
+- **Layout-Aware Ingestion**: Uses `pymupdf4llm` to preserve PDF page boundaries and extract Markdown tables and structural headers intact.
+- **Hybrid Retrieval (Dense + BM25 via RRF)**: Blends OpenAI vector embeddings (`text-embedding-3-small`) and sparse keyword scores (`BM25Okapi`) via Reciprocal Rank Fusion.
+- **Cross-Encoder Reranking**: Uses local CPU ONNX `FlashRank` (`ms-marco-MiniLM-L-12-v2`) for calibrated relevance ranking.
+- **Strict Grounding & Inline Citations**: Answers enforce inline bracketed references (e.g. `[1]`, `[2]`) linked directly to source documents and page numbers.
+- **Real-Time Token Streaming**: SSE streaming endpoint (`POST /chat/stream`) yielding instant citations followed by token-by-token generation.
+- **React Document Workspace**: Interactive PDF viewer side-by-side with real-time streaming chat and evidence highlights.
 
 ## Project Structure
 
-- `app/` contains the API package
-  - `app/main.py` boots the FastAPI app
-  - `app/models/schemas.py` defines Pydantic request/response schemas and `CitationReference`
-  - `app/routes/documents.py` handles PDF uploads and async indexing
-  - `app/routes/chat.py` handles grounded Q&A with citations
-  - `app/services/ingestion.py` extracts page text, chunks, embeds in batches, and persists in Chroma
-  - `app/services/retrieval.py` performs vector search with normalized similarity scoring
-  - `app/services/generation.py` generates grounded answers with inline source citations
-- `frontend/index.html` contains the browser UI with citation cards
+- `margin/` contains the core API package
+  - `margin/main.py` boots the FastAPI app
+  - `margin/models/schemas.py` defines Pydantic request/response schemas and `CitationReference`
+  - `margin/routes/documents.py` handles PDF uploads and async indexing
+  - `margin/routes/chat.py` handles grounded Q&A with citations and SSE streaming
+  - `margin/services/ingestion.py` extracts Markdown tables, chunks, embeds, and persists in Chroma
+  - `margin/services/retrieval.py` performs hybrid search (dense + BM25) and FlashRank cross-encoder reranking
+  - `margin/services/generation.py` generates grounded answers and real-time streaming tokens
+- `frontend/` is an independent Vite + React + TypeScript application
 - `docker/` reserved for container deployment
 
 ## Environment Setup
@@ -42,13 +43,13 @@ OPENAI_CHAT_MODEL=gpt-4o-mini
 
 ```bash
 uv sync
-uv run uvicorn app.main:app --reload
+uv run uvicorn margin.main:app --reload
 ```
 
 or:
 
 ```bash
-uv run basic-rag
+uv run margin
 ```
 
 ## Testing & Benchmark Evaluation
@@ -69,8 +70,24 @@ uv run python eval_benchmark.py
 
 This runs all 7 benchmark queries across the 4 complexity levels, validates exact entity extraction, verifies page grounding citations, and outputs a complete scorecard.
 
-## Frontend Demo
+## Run the React Frontend
 
-Open `frontend/index.html` directly in your web browser or serve via any static HTTP server.
+Keep FastAPI running on port 8000, then start Vite in another terminal:
 
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. During local development, Vite proxies `/api/*` to FastAPI and removes the `/api` prefix. The backend remains API-only and does not serve or compile frontend assets.
+
+For a production frontend build:
+
+```bash
+cd frontend
+npm run build
+```
+
+Set `VITE_API_URL` at build time when the frontend and API are deployed on different origins. Otherwise the frontend uses `/api`.
 

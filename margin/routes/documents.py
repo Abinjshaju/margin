@@ -1,7 +1,7 @@
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from app.models.schemas import DocumentUploadResponse
-from app.services.ingestion import process_document
+from margin.models.schemas import DocumentUploadResponse
+from margin.services.ingestion import process_document
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 

@@ -1,7 +1,7 @@
 [project]
-name = "basic-rag"
+name = "margin"
 version = "0.1.0"
-description = "Basic document-to-RAG QA app"
+description = "Margin - High-Performance Grounded Hybrid RAG Engine"
 readme = "README.md"
 authors = [
     { name = "Abin J Shaju", email = "abinjshaju@gmail.com" }
@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [project.scripts]
-basic-rag = "basic_rag.main:main"
+margin = "margin.main:main"
 
 [build-system]
 requires = ["uv_build>=0.12.7,<0.13.0"]

@@ -1,9 +1,9 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from app.models.schemas import ChatRequest, ChatResponse
-from app.services.generation import generate_grounded_answer, generate_grounded_stream
-from app.services.retrieval import retrieve_context
+from margin.models.schemas import ChatRequest, ChatResponse
+from margin.services.generation import generate_grounded_answer, generate_grounded_stream
+from margin.services.retrieval import retrieve_context
 
 router = APIRouter(prefix="", tags=["chat"])
 
