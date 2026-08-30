@@ -1,20 +1,29 @@
-# Basic RAG
+# Grounded Document RAG
 
-This project is a minimal document-to-RAG question-answering app built with FastAPI and Chroma.
+A grounded document question-answering app built with FastAPI, OpenAI, and ChromaDB featuring page-level citations and inline references.
 
-## Project structure
+## Features
+
+- **Page-Aware Ingestion**: Preserves exact 1-indexed PDF page boundaries and extracts structured paragraphs.
+- **Strict Grounding & Inline Citations**: Answers are generated with inline bracketed references (e.g. `[1]`, `[2]`) linked directly to source documents and page numbers.
+- **Citation Metadata**: Returns document name, page number, relevance scores, and verifiable text snippet quotes.
+- **Async Non-Blocking API**: Fast, concurrent async document indexing and context retrieval.
+- **Interactive UI**: Clean browser interface displaying the generated answer and citation cards.
+
+## Project Structure
 
 - `app/` contains the API package
   - `app/main.py` boots the FastAPI app
-  - `app/routes/documents.py` handles uploads
-  - `app/routes/chat.py` handles Q&A
-  - `app/services/ingestion.py` extracts, chunks, embeds and stores documents
-  - `app/services/retrieval.py` performs vector search
-  - `app/services/generation.py` calls the LLM
-- `frontend/index.html` contains a simple browser UI
-- `docker/` is reserved for future Docker setup
+  - `app/models/schemas.py` defines Pydantic request/response schemas and `CitationReference`
+  - `app/routes/documents.py` handles PDF uploads and async indexing
+  - `app/routes/chat.py` handles grounded Q&A with citations
+  - `app/services/ingestion.py` extracts page text, chunks, embeds in batches, and persists in Chroma
+  - `app/services/retrieval.py` performs vector search with normalized similarity scoring
+  - `app/services/generation.py` generates grounded answers with inline source citations
+- `frontend/index.html` contains the browser UI with citation cards
+- `docker/` reserved for container deployment
 
-## Environment setup
+## Environment Setup
 
 Create a local `.env` file from `.env.example`:
 
@@ -22,9 +31,14 @@ Create a local `.env` file from `.env.example`:
 cp .env.example .env
 ```
 
-Then set your OpenAI API key.
+Configure your OpenAI API credentials in `.env`:
+```ini
+OPENAI_API_KEY=your_openai_api_key_here
+OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+OPENAI_CHAT_MODEL=gpt-4o-mini
+```
 
-## Run locally
+## Run Locally
 
 ```bash
 uv sync
@@ -37,18 +51,26 @@ or:
 uv run basic-rag
 ```
 
-## Endpoints
+## Testing & Benchmark Evaluation
 
-- `GET /health` returns app health
-- `POST /documents` uploads a PDF and indexes it in Chroma
-- `POST /chat` asks a question against the indexed documents
+The project includes an automated test suite and a benchmark evaluation tool covering all 4 retrieval levels (Direct Fact Retrieval, Table Extraction, Multi-Hop Synthesis, and Technical Summarization) on [`data/sample_documents/TSLA-Q1-2026-Update.pdf`](file:///home/ben/Projects/test_projects/basic_rag/data/sample_documents/TSLA-Q1-2026-Update.pdf):
 
-## Frontend
+### Run Pytest Suite
 
-Open the demo frontend in the browser:
-
-```text
-frontend/index.html
+```bash
+uv run pytest
 ```
 
-Serve it with any static file server or open it directly in the browser.
+### Run Benchmark Evaluation CLI
+
+```bash
+uv run python eval_benchmark.py
+```
+
+This runs all 7 benchmark queries across the 4 complexity levels, validates exact entity extraction, verifies page grounding citations, and outputs a complete scorecard.
+
+## Frontend Demo
+
+Open `frontend/index.html` directly in your web browser or serve via any static HTTP server.
+
+

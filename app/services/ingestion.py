@@ -1,72 +1,106 @@
 import os
 import uuid
 from pathlib import Path
+from typing import Any
 
-import fitz
+import chromadb
+import pymupdf as fitz
 from fastapi import HTTPException, UploadFile
-from openai import OpenAI
+from openai import AsyncOpenAI
 
 from app.models.schemas import DocumentUploadResponse
 
 CHROMA_PATH = Path(__file__).resolve().parents[2] / "data" / "chroma"
+CHROMA_PATH.mkdir(parents=True, exist_ok=True)
+
+_chroma_client: chromadb.PersistentClient | None = None
+_async_openai_client: AsyncOpenAI | None = None
 
 
-def _get_openai_client() -> OpenAI:
+def get_async_openai_client() -> AsyncOpenAI:
+    global _async_openai_client
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
-        raise HTTPException(status_code=400, detail="OPENAI_API_KEY is not set")
-    return OpenAI(api_key=api_key)
+        raise HTTPException(status_code=500, detail="OPENAI_API_KEY is not set")
+    if _async_openai_client is None or _async_openai_client.api_key != api_key:
+        _async_openai_client = AsyncOpenAI(api_key=api_key)
+    return _async_openai_client
 
 
-def _chunk_text(text: str, chunk_size: int = 800, overlap: int = 120) -> list[str]:
+def get_chroma_collection():
+    global _chroma_client
+    if _chroma_client is None:
+        _chroma_client = chromadb.PersistentClient(path=str(CHROMA_PATH))
+    return _chroma_client.get_or_create_collection(
+        name="basic_rag_documents",
+        metadata={"hnsw:space": "cosine"},
+    )
+
+
+def _extract_pages_from_pdf(file_bytes: bytes) -> list[dict[str, Any]]:
+    """Extracts text while strictly preserving page boundaries."""
+    try:
+        pdf = fitz.open(stream=file_bytes, filetype="pdf")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Unable to read PDF: {exc}") from exc
+
+    pages: list[dict[str, Any]] = []
+    for page_idx, page in enumerate(pdf):
+        text = page.get_text("text").strip()
+        if text:
+            pages.append({"page": page_idx + 1, "text": text})
+    pdf.close()
+    return pages
+
+
+def _chunk_page_text(text: str, page: int, chunk_size: int = 600, overlap: int = 100) -> list[dict[str, Any]]:
+    """Chunks text within a single page, respecting paragraphs and sentences."""
     if not text:
         return []
 
-    chunks: list[str] = []
-    start = 0
-    text_length = len(text)
+    paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+    if not paragraphs:
+        paragraphs = [text.strip()]
 
-    while start < text_length:
-        end = min(start + chunk_size, text_length)
-        chunk = text[start:end].strip()
-        if chunk:
-            chunks.append(chunk)
-        if end == text_length:
-            break
-        start = max(start + chunk_size - overlap, end - overlap)
+    chunks: list[dict[str, Any]] = []
+    current_chunk: list[str] = []
+    current_len = 0
+
+    for para in paragraphs:
+        if current_len + len(para) > chunk_size and current_chunk:
+            combined = "\n\n".join(current_chunk).strip()
+            if combined:
+                chunks.append({"text": combined, "page": page})
+            overlap_text = current_chunk[-1] if len(current_chunk[-1]) <= overlap else ""
+            current_chunk = [overlap_text, para] if overlap_text else [para]
+            current_len = sum(len(p) for p in current_chunk)
+        else:
+            current_chunk.append(para)
+            current_len += len(para) + 2
+
+    if current_chunk:
+        combined = "\n\n".join([p for p in current_chunk if p]).strip()
+        if combined:
+            chunks.append({"text": combined, "page": page})
 
     return chunks
 
 
-def _extract_text_from_pdf(file_bytes: bytes) -> str:
-    try:
-        pdf = fitz.open(stream=file_bytes, filetype="pdf")
-    except Exception as exc:  # pragma: no cover - depends on PDF library behavior
-        raise HTTPException(status_code=400, detail=f"Unable to read PDF: {exc}") from exc
+async def _embed_texts(texts: list[str]) -> list[list[float]]:
+    client = get_async_openai_client()
+    batch_size = 100
+    embeddings: list[list[float]] = []
+    model = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
 
-    pages: list[str] = []
-    for page in pdf:
-        text = page.get_text("text")
-        if text:
-            pages.append(text)
-    pdf.close()
-    return "\n\n".join(pages)
+    for i in range(0, len(texts), batch_size):
+        batch = texts[i : i + batch_size]
+        response = await client.embeddings.create(
+            model=model,
+            input=batch,
+        )
+        embeddings.extend([item.embedding for item in response.data])
 
-
-def _embed_texts(texts: list[str]) -> list[list[float]]:
-    client = _get_openai_client()
-    response = client.embeddings.create(
-        model=os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
-        input=texts,
-    )
-    return [item.embedding for item in response.data]
-
-
-def _get_collection():
-    import chromadb
-
-    client = chromadb.PersistentClient(path=str(CHROMA_PATH))
-    return client.get_or_create_collection(name="basic_rag_documents")
+    return embeddings
 
 
 async def process_document(file: UploadFile) -> DocumentUploadResponse:
@@ -74,25 +108,36 @@ async def process_document(file: UploadFile) -> DocumentUploadResponse:
         raise HTTPException(status_code=400, detail="Only PDF files are supported")
 
     contents = await file.read()
-    text = _extract_text_from_pdf(contents)
-    chunks = _chunk_text(text)
+    if len(contents) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File size exceeds maximum allowed limit (25 MB)")
 
-    if not chunks:
+    pages = _extract_pages_from_pdf(contents)
+    if not pages:
         raise HTTPException(status_code=400, detail="No readable text found in the uploaded PDF")
 
+    all_chunks: list[dict[str, Any]] = []
+    for page_item in pages:
+        page_chunks = _chunk_page_text(page_item["text"], page=page_item["page"])
+        all_chunks.extend(page_chunks)
+
+    if not all_chunks:
+        raise HTTPException(status_code=400, detail="Document could not be split into meaningful chunks")
+
     document_id = str(uuid.uuid4())
-    embeddings = _embed_texts(chunks)
-    collection = _get_collection()
+    chunk_texts = [c["text"] for c in all_chunks]
+    embeddings = await _embed_texts(chunk_texts)
+    collection = get_chroma_collection()
 
     ids: list[str] = []
-    metadatas: list[dict] = []
-    for index, chunk in enumerate(chunks):
+    metadatas: list[dict[str, Any]] = []
+    for index, chunk in enumerate(all_chunks):
         chunk_id = f"{document_id}-{index}"
         ids.append(chunk_id)
         metadatas.append(
             {
                 "document_id": document_id,
                 "filename": file.filename,
+                "page": int(chunk["page"]),
                 "chunk_id": index,
             }
         )
@@ -100,13 +145,15 @@ async def process_document(file: UploadFile) -> DocumentUploadResponse:
     collection.add(
         ids=ids,
         embeddings=embeddings,
-        documents=chunks,
+        documents=chunk_texts,
         metadatas=metadatas,
     )
 
     return DocumentUploadResponse(
         document_id=document_id,
         filename=file.filename,
-        chunks=len(chunks),
+        chunks=len(all_chunks),
+        pages_processed=len(pages),
         status="indexed",
     )
+

@@ -2,24 +2,36 @@ from pydantic import BaseModel, Field
 
 
 class ChatRequest(BaseModel):
-    question: str = Field(..., min_length=1)
-    k: int = Field(default=4, ge=1, le=10)
+    question: str = Field(..., min_length=1, description="User question")
+    k: int = Field(default=4, ge=1, le=20, description="Number of context chunks to retrieve")
+    document_id: str | None = Field(default=None, description="Optional document ID filter")
 
 
-class Source(BaseModel):
-    document: str
-    page: int | None = None
-    chunk_id: int
-    score: float | None = None
+class CitationReference(BaseModel):
+    source_id: int = Field(..., description="Citation index matching [1], [2] in answer")
+    document: str = Field(..., description="Source document filename")
+    page: int = Field(..., description="1-indexed PDF page number")
+    chunk_id: int = Field(..., description="Chunk sequence number")
+    score: float | None = Field(default=None, description="Similarity score (0 to 1)")
+    snippet: str = Field(..., description="Relevant text snippet from the chunk")
+    document_id: str | None = Field(default=None, description="Unique document ID")
+
+
+class Source(CitationReference):
+    """Backwards compatibility alias for CitationReference."""
+    pass
 
 
 class ChatResponse(BaseModel):
     answer: str
-    sources: list[Source] = []
+    citations: list[CitationReference] = []
+    sources: list[CitationReference] = []
 
 
 class DocumentUploadResponse(BaseModel):
     document_id: str
     filename: str
     chunks: int
+    pages_processed: int
     status: str
+
