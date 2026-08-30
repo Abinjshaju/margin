@@ -1,93 +1,135 @@
 # Margin
 
-A high-performance, grounded document question-answering engine built with FastAPI, PyMuPDF4LLM layout parsing, ChromaDB + BM25 Hybrid Search, FlashRank cross-encoder reranking, and real-time SSE streaming.
+Margin is a citation-first PDF question-answering showcase. It combines layout-aware document ingestion, hybrid retrieval, local cross-encoder reranking, grounded OpenAI generation, and a React PDF workspace that takes every citation back to highlighted source text.
 
-## Features
+This repository is designed to be **cloned and run locally with Docker Compose**. It is not hosted as a public service and is not presented as a production-ready multi-user platform.
 
-- **Layout-Aware Ingestion**: Uses `pymupdf4llm` to preserve PDF page boundaries and extract Markdown tables and structural headers intact.
-- **Hybrid Retrieval (Dense + BM25 via RRF)**: Blends OpenAI vector embeddings (`text-embedding-3-small`) and sparse keyword scores (`BM25Okapi`) via Reciprocal Rank Fusion.
-- **Cross-Encoder Reranking**: Uses local CPU ONNX `FlashRank` (`ms-marco-MiniLM-L-12-v2`) for calibrated relevance ranking.
-- **Strict Grounding & Inline Citations**: Answers enforce inline bracketed references (e.g. `[1]`, `[2]`) linked directly to source documents and page numbers.
-- **Real-Time Token Streaming**: SSE streaming endpoint (`POST /chat/stream`) yielding instant citations followed by token-by-token generation.
-- **React Document Workspace**: Interactive PDF viewer side-by-side with real-time streaming chat and evidence highlights.
+## What it demonstrates
 
-## Project Structure
+- Layout-aware PDF extraction with PyMuPDF4LLM, including Markdown tables.
+- Page-preserving chunks and metadata for auditable citations.
+- Dense OpenAI embeddings plus BM25 lexical retrieval.
+- Reciprocal Rank Fusion (RRF) across incompatible retrieval score spaces.
+- Local FlashRank cross-encoder reranking.
+- Strictly grounded answers with page and snippet references.
+- Server-Sent Events (SSE) for token-by-token responses.
+- React, TypeScript, PDF.js, Markdown rendering, citation navigation, and evidence highlights.
+- Multi-stage Docker builds, an Nginx reverse proxy, health checks, and persistent Chroma storage.
+- A repository-owned synthetic benchmark covering direct facts, financial tables, multi-hop synthesis, and technical summarization.
 
-- `margin/` contains the core API package
-  - `margin/main.py` boots the FastAPI app
-  - `margin/models/schemas.py` defines Pydantic request/response schemas and `CitationReference`
-  - `margin/routes/documents.py` handles PDF uploads and async indexing
-  - `margin/routes/chat.py` handles grounded Q&A with citations and SSE streaming
-  - `margin/services/ingestion.py` extracts Markdown tables, chunks, embeds, and persists in Chroma
-  - `margin/services/retrieval.py` performs hybrid search (dense + BM25) and FlashRank cross-encoder reranking
-  - `margin/services/generation.py` generates grounded answers and real-time streaming tokens
-- `frontend/` is an independent Vite + React + TypeScript application
-- `docker/` reserved for container deployment
+## Quick start with Docker
 
-## Environment Setup
-
-Create a local `.env` file from `.env.example`:
+Requirements: Docker Engine with Docker Compose and an OpenAI API key.
 
 ```bash
+git clone <your-fork-or-clone-url>
+cd <repository-directory>
 cp .env.example .env
 ```
 
-Configure your OpenAI API credentials in `.env`:
+Put your key in `.env`:
+
 ```ini
 OPENAI_API_KEY=your_openai_api_key_here
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-OPENAI_CHAT_MODEL=gpt-4o-mini
 ```
 
-## Run Locally
+Build and start Margin:
 
 ```bash
-uv sync
-uv run uvicorn margin.main:app --reload
+docker compose up --build -d
 ```
 
-or:
+Open [http://localhost:3000](http://localhost:3000). The API documentation is available locally at [http://localhost:8000/docs](http://localhost:8000/docs).
 
 ```bash
-uv run margin
+# Inspect service health and logs
+docker compose ps
+docker compose logs -f
+
+# Stop services while preserving indexed documents
+docker compose down
+
+# Stop services and delete the Chroma volume
+docker compose down -v
 ```
 
-## Testing & Benchmark Evaluation
+The first retrieval can take longer because FlashRank downloads its reranking model. Uploading and asking questions call OpenAI and may incur API charges.
 
-The project includes an automated test suite and a benchmark evaluation tool covering all 4 retrieval levels (Direct Fact Retrieval, Table Extraction, Multi-Hop Synthesis, and Technical Summarization) on [`data/sample_documents/TSLA-Q1-2026-Update.pdf`](file:///home/ben/Projects/test_projects/basic_rag/data/sample_documents/TSLA-Q1-2026-Update.pdf):
+## How a question moves through Margin
 
-### Run Pytest Suite
+```text
+PDF upload
+  → layout-aware page extraction
+  → structure-preserving chunks
+  → OpenAI embeddings
+  → Chroma persistence
 
-```bash
-uv run pytest
+Question
+  → dense vector candidates + BM25 candidates
+  → Reciprocal Rank Fusion
+  → FlashRank cross-encoder reranking
+  → grounded OpenAI generation
+  → SSE tokens + source metadata
+  → clickable citation + PDF text highlight
 ```
 
-### Run Benchmark Evaluation CLI
+## Documentation index
 
-```bash
-uv run python eval_benchmark.py
+Start with [the documentation map](docs/README.md), or go directly to:
+
+| Document | Use it for |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | Docker setup, configuration, first run, and teardown |
+| [Architecture](docs/architecture.md) | Components, request flows, persistence, and boundaries |
+| [Retrieval pipeline](docs/retrieval-pipeline.md) | Why each RAG stage exists and its trade-offs |
+| [API reference](docs/api-reference.md) | HTTP contracts, SSE events, and example requests |
+| [Development guide](docs/development.md) | Local backend/frontend workflows and change locations |
+| [Testing and evaluation](docs/testing.md) | Fast tests, paid benchmark tests, expected behavior, and interpretation |
+| [Security model](docs/security.md) | Current controls, threat model, limitations, and hardening path |
+| [Troubleshooting](docs/troubleshooting.md) | Common Docker, model, PDF, streaming, and persistence failures |
+| [Roadmap](docs/roadmap.md) | Known limitations and staged upgrade plan |
+| [Agent guide](AGENTS.md) | Concise repository context and safe operating rules for AI agents |
+| [Contributing](CONTRIBUTING.md) | Change workflow and review expectations |
+| [Security policy](SECURITY.md) | Private vulnerability reporting guidance |
+
+## Repository map
+
+```text
+margin/                  FastAPI application and RAG services
+  main.py                App configuration, middleware, health endpoint
+  routes/                HTTP upload and chat endpoints
+  services/              Ingestion, retrieval, and generation pipeline
+  models/                Pydantic API contracts
+frontend/                Vite + React + TypeScript application
+  src/api.ts             Sole frontend/API boundary
+  src/components/        Upload, PDF, and chat workspaces
+  nginx.conf             Static serving, /api proxy, SSE, security headers
+tests/                   Security boundary tests and paid RAG benchmark
+scripts/                 Synthetic fixture generator and optional document downloader
+docker/                  Container-specific run documentation
+docs/                    Architecture, operations, and maintenance guides
+Dockerfile               Multi-stage FastAPI image
+docker-compose.yml       Local two-service orchestration and Chroma volume
+eval_benchmark.py        Human-readable benchmark scorecard
+LICENSE / NOTICE         Apache-2.0 terms and project attribution
 ```
 
-This runs all 7 benchmark queries across the 4 complexity levels, validates exact entity extraction, verifies page grounding citations, and outputs a complete scorecard.
+## Important scope and limitations
 
-## Run the React Frontend
+- Margin is single-user and has no authentication or tenant isolation.
+- Uploaded text and vector data persist in a local Docker volume until it is deleted.
+- Document content is sent to OpenAI for embeddings and selected context is sent for answer generation.
+- Prompt injection resistance is instruction-based, not a security boundary.
+- BM25 is rebuilt from stored chunks for every query and is intended for showcase-scale corpora.
+- Embedded Chroma storage is appropriate for one backend instance, not horizontally scaled writers.
+- Citation highlighting matches returned snippets against the PDF.js text layer; complex scans and unusual layouts may produce approximate highlights.
 
-Keep FastAPI running on port 8000, then start Vite in another terminal:
+Read [Security](docs/security.md) and [Roadmap](docs/roadmap.md) before adapting Margin beyond local evaluation.
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+## Project status
 
-Open `http://localhost:5173`. During local development, Vite proxies `/api/*` to FastAPI and removes the `/api` prefix. The backend remains API-only and does not serve or compile frontend assets.
+Margin is a portfolio/showcase project under active development. The architecture is intentionally inspectable: implementation choices, trade-offs, test cases, and next steps are documented so a human contributor or AI coding agent can continue the work without relying on chat history.
 
-For a production frontend build:
+## License
 
-```bash
-cd frontend
-npm run build
-```
-
-Set `VITE_API_URL` at build time when the frontend and API are deployed on different origins. Otherwise the frontend uses `/api`.
-
+Margin is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution information. Optional third-party documents downloaded by repository scripts are not part of Margin and are not covered by this license.

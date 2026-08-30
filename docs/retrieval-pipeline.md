@@ -1,0 +1,85 @@
+# Retrieval pipeline
+
+## Design goal
+
+Margin prioritizes evidence recall and citation traceability across prose, tables, exact entities, and multi-fact questions. Each stage addresses a different failure mode.
+
+## 1. Layout-aware extraction
+
+`pymupdf4llm.to_markdown(..., page_chunks=True)` retains page boundaries, headings, lists, and table structure better than flat text extraction.
+
+Why: financial tables lose meaning when column headers and rows are flattened or separated.
+
+Trade-off: extraction output can differ from the PDF.js text layer used for highlights. PyMuPDF plain text remains a fallback, but scanned PDFs are not OCRed by default.
+
+## 2. Page-scoped chunking
+
+Pages up to 4,000 characters remain whole. Longer pages split on paragraph boundaries with up to 300 characters of overlap.
+
+Why: preserving a table or related page section improves multi-fact answers and makes every chunk attributable to one page.
+
+Trade-off: character counts are not model token counts, and larger chunks can reduce embedding specificity.
+
+## 3. Dense retrieval
+
+OpenAI embeddings represent semantic similarity. Chroma searches up to 25 candidates and can filter by `document_id`.
+
+Why: semantic search retrieves paraphrases and related concepts even when exact words differ.
+
+Trade-off: dense retrieval can miss rare identifiers, exact numbers, and vocabulary not represented well by the embedding model.
+
+## 4. Sparse BM25 retrieval
+
+BM25 tokenizes stored chunks with lowercase whitespace splitting and ranks exact lexical overlap.
+
+Why: it complements embeddings for names, model numbers, financial terms, and exact phrases.
+
+Trade-off: the current implementation loads the document corpus and constructs BM25 for every query. This is simple and inspectable, but inefficient for large collections.
+
+## 5. Reciprocal Rank Fusion
+
+RRF adds `1 / (60 + rank)` for each dense and sparse rank position.
+
+Why: dense similarity and BM25 scores have incompatible numeric scales. Rank fusion combines them without brittle normalization.
+
+Trade-off: RRF uses ordering rather than the magnitude of confidence and its constant/candidate size should be evaluated, not assumed optimal.
+
+## 6. Cross-encoder reranking
+
+FlashRank uses `ms-marco-MiniLM-L-12-v2` to score the question and each fused passage together.
+
+Why: a cross-encoder can judge pairwise relevance more precisely than independent embedding vectors.
+
+Trade-off: it consumes CPU, downloads a model on first use, and each process loads its own ranker. Margin falls back to RRF if reranking fails.
+
+## 7. Grounded generation
+
+The top passages are numbered and supplied to the chat model. Instructions require inline citations, prohibit unsupported extrapolation, and define an insufficient-evidence response.
+
+Why: users need synthesized answers, but synthesis must remain auditable.
+
+Trade-off: prompt instructions reduce but do not eliminate hallucination or prompt injection. Citation correctness remains an evaluation problem.
+
+## Citation semantics
+
+The relevance score shown in a citation is the final FlashRank score when reranking succeeds. If reranking fails, the returned score may originate from the fused candidate record and should not be compared as if it were the same calibrated measure.
+
+Citations include:
+
+- Source number used by generated `[n]` markers.
+- Filename and document ID.
+- 1-indexed page.
+- Chunk ID.
+- Relevance score when available.
+- A 240-character snippet used for inspection and highlighting.
+
+## Safe experiments
+
+When changing extraction, chunking, embeddings, candidate count, fusion, reranking, or prompts:
+
+1. State the hypothesis.
+2. Keep a baseline result using fixed models.
+3. Run all four benchmark levels.
+4. Compare fact recall and cited pages, not answer style alone.
+5. Record cost and latency changes.
+6. Avoid tuning exclusively to the synthetic fixture or any one real-world document.

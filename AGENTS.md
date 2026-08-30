@@ -1,0 +1,53 @@
+# AI agent guide for Margin
+
+## Mission
+
+Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: generated claims must be traceable to visible document evidence.
+
+## Read before changing code
+
+1. `README.md`
+2. `docs/architecture.md`
+3. `docs/retrieval-pipeline.md` for RAG work
+4. `docs/security.md` for uploads, API, Docker, or data handling
+5. `docs/testing.md` before running paid or model-dependent tests
+
+## Repository boundaries
+
+- `margin/`: FastAPI and RAG implementation.
+- `frontend/`: independent React application; communicate through `frontend/src/api.ts`.
+- `tests/test_security_boundaries.py`: fast local boundary tests.
+- `tests/test_rag_benchmark.py`: live OpenAI benchmark; it spends API credits.
+- `data/`, `.env`, and `private-docs/`: local and intentionally ignored.
+
+Do not move frontend rendering or state into FastAPI. Do not serve the React source from Python. Nginx is the production-like same-origin boundary in Docker.
+
+## Non-negotiable behavior
+
+- Preserve 1-indexed page metadata through ingestion and retrieval.
+- Scope frontend questions with the uploaded `document_id`.
+- Keep citations numbered consistently between generated text and returned metadata.
+- Do not silently remove the fallback when FlashRank is unavailable.
+- Keep SSE proxy buffering disabled.
+- Never commit `.env`, API keys, vector data, model caches, private chronicles, or uploaded user documents.
+- Do not claim benchmark success without running it against the configured models.
+
+## Change checklist
+
+- Update schemas, API docs, frontend types, and examples together when contracts change.
+- Add a focused fast test for validation or security boundaries.
+- Run `uv run pytest tests/test_security_boundaries.py` for backend boundary changes.
+- Run `npm run build` from `frontend/` for frontend changes.
+- Run `docker compose config --quiet` for Compose changes.
+- Run the paid RAG benchmark only when credentials and model calls are intended.
+- Update the relevant `docs/` file and README index when behavior or architecture changes.
+
+## Known architectural constraints
+
+- Chroma is embedded and single-instance.
+- BM25 rebuilds per request.
+- FlashRank initializes per process and may download on first use.
+- There is no user identity or document ownership layer.
+- Highlighting is text matching, not persisted geometry.
+
+Use `docs/roadmap.md` rather than inventing an incompatible scaling path.

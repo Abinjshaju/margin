@@ -2,7 +2,7 @@
 """
 RAG Accuracy & Retrieval Evaluation Suite
 
-Evaluates 4 levels of retrieval and generation accuracy on the Tesla Q1 document:
+Evaluates 4 levels of retrieval and generation accuracy on a fictional document:
 - Level 1: Direct Fact Retrieval
 - Level 2: Table Data Extraction
 - Level 3: Multi-Hop Synthesis
@@ -20,50 +20,50 @@ from margin.services.ingestion import process_document
 
 load_dotenv()
 
-TEST_PDF = Path(__file__).parent / "data" / "sample_documents" / "TSLA-Q1-2026-Update.pdf"
+TEST_PDF = Path(__file__).parent / "tests" / "fixtures" / "margin-synthetic-benchmark.pdf"
 
 BENCHMARK_CASES = [
     {
         "level": "Level 1: Direct Fact Retrieval",
-        "question": "In which cities did Tesla officially launch unsupervised Robotaxi rides in April 2026?",
-        "expected_facts": [("dallas",), ("houston",)],
-        "expected_pages": [9, 3],
+        "question": "In which cities did Arbor Dynamics launch the Canopy shuttle?",
+        "expected_facts": [("meridian",), ("redwood harbor",)],
+        "expected_pages": [1],
     },
     {
         "level": "Level 1: Direct Fact Retrieval",
-        "question": "What specific model of inference processor completed its final chip design in April?",
-        "expected_facts": [("ai5",)],
-        "expected_pages": [8, 7],
+        "question": "Which inference processor completed final design in April?",
+        "expected_facts": [("fern-3",)],
+        "expected_pages": [1],
     },
     {
         "level": "Level 2: Table Data Extraction",
-        "question": "What was Tesla's total automotive revenue for Q1 2026, and what was the year-over-year percentage increase?",
-        "expected_facts": [("16,234", "16.234"), ("16%", "16 percent")],
-        "expected_pages": [4, 3, 5],
+        "question": "What was Q1 2026 mobility revenue and its year-over-year growth?",
+        "expected_facts": [("1,092", "1.092"), ("30%", "30 percent")],
+        "expected_pages": [2],
     },
     {
         "level": "Level 2: Table Data Extraction",
-        "question": "How many days of supply did Tesla have for its global vehicle inventory in Q1 2026?",
-        "expected_facts": [("27",)],
-        "expected_pages": [5, 6],
+        "question": "How many days of field-unit inventory were reported for Q1 2026?",
+        "expected_facts": [("22",)],
+        "expected_pages": [2],
     },
     {
         "level": "Level 3: Multi-Hop Synthesis",
-        "question": "What are the planned production capacities and statuses for the Optimus lines being built in California and Texas?",
-        "expected_facts": [("california",), ("1 million", "1,000,000", "1m"), ("texas",), ("10 million", "10,000,000", "10m"), ("construction",)],
-        "expected_pages": [6],
+        "question": "Compare the Oregon and Arizona Canopy facilities by status and capacity.",
+        "expected_facts": [("oregon",), ("240,000",), ("equipment installation",), ("arizona",), ("600,000",), ("construction",)],
+        "expected_pages": [3],
     },
     {
         "level": "Level 3: Multi-Hop Synthesis",
-        "question": "How does the new solar panel produced at Gigafactory New York improve performance in shady conditions?",
-        "expected_facts": [("18",), ("3x", "3 times", "three times"), ("shady", "shade")],
-        "expected_pages": [6],
+        "question": "How does DappleGrid improve performance when part of a panel is shaded?",
+        "expected_facts": [("24",), ("3x", "3 times", "three times"), ("shaded", "shade")],
+        "expected_pages": [3],
     },
     {
         "level": "Level 4: Dense Technical Summarization",
-        "question": "What specific architectural advances were introduced in the FSD (Supervised) v14.3 update?",
-        "expected_facts": [("reinforcement learning", "rl"), ("vision encoder", "neural network"), ("compiler",), ("20%", "latency")],
-        "expected_pages": [8, 9],
+        "question": "What architectural advances were introduced in Navigator 6.2?",
+        "expected_facts": [("reinforcement learning",), ("vision encoder",), ("compiler",), ("18%", "18 percent", "latency")],
+        "expected_pages": [4],
     },
 ]
 

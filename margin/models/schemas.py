@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 
 
 class ChatRequest(BaseModel):
-    question: str = Field(..., min_length=1, description="User question")
+    question: str = Field(..., min_length=1, max_length=4000, description="User question")
     k: int = Field(default=4, ge=1, le=20, description="Number of context chunks to retrieve")
     document_id: str | None = Field(default=None, description="Optional document ID filter")
 
@@ -34,4 +34,3 @@ class DocumentUploadResponse(BaseModel):
     chunks: int
     pages_processed: int
     status: str
-

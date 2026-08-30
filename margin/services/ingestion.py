@@ -16,9 +16,20 @@ from margin.models.schemas import DocumentUploadResponse
 
 CHROMA_PATH = Path(__file__).resolve().parents[2] / "data" / "chroma"
 CHROMA_PATH.mkdir(parents=True, exist_ok=True)
+MAX_PDF_BYTES = 25 * 1024 * 1024
 
 _chroma_client: ClientAPI | None = None
 _async_openai_client: AsyncOpenAI | None = None
+
+
+def _validated_pdf_filename(filename: str | None, contents: bytes) -> str:
+    if not filename or not filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are supported")
+    if len(contents) > MAX_PDF_BYTES:
+        raise HTTPException(status_code=400, detail="File size exceeds maximum allowed limit (25 MB)")
+    if not contents.startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="File content is not a valid PDF")
+    return Path(filename).name
 
 
 def get_async_openai_client() -> AsyncOpenAI:
@@ -127,12 +138,8 @@ async def _embed_texts(texts: list[str]) -> list[list[float]]:
 
 
 async def process_document(file: UploadFile) -> DocumentUploadResponse:
-    if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are supported")
-
-    contents = await file.read()
-    if len(contents) > 25 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="File size exceeds maximum allowed limit (25 MB)")
+    contents = await file.read(MAX_PDF_BYTES + 1)
+    safe_filename = _validated_pdf_filename(file.filename, contents)
 
     pages = _extract_pages_from_pdf(contents)
     if not pages:
@@ -159,7 +166,7 @@ async def process_document(file: UploadFile) -> DocumentUploadResponse:
         metadatas.append(
             {
                 "document_id": document_id,
-                "filename": file.filename,
+                "filename": safe_filename,
                 "page": int(chunk["page"]),
                 "chunk_id": index,
             }
@@ -174,9 +181,8 @@ async def process_document(file: UploadFile) -> DocumentUploadResponse:
 
     return DocumentUploadResponse(
         document_id=document_id,
-        filename=file.filename,
+        filename=safe_filename,
         chunks=len(all_chunks),
         pages_processed=len(pages),
         status="indexed",
     )
-

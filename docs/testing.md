@@ -1,0 +1,82 @@
+# Testing and evaluation
+
+Margin has two distinct test classes. Know which one you are running.
+
+## Fast boundary tests
+
+```bash
+uv run pytest tests/test_security_boundaries.py
+```
+
+These tests do not intentionally call OpenAI. They verify input length, local CORS defaults, and PDF signature rejection.
+
+Add fast tests for deterministic validation, parsing, fusion helpers, and protocol behavior whenever possible.
+
+## Live RAG benchmark
+
+```bash
+uv run pytest tests/test_rag_benchmark.py
+```
+
+This suite:
+
+- Uses the tracked, fictional Arbor Dynamics PDF fixture.
+- Uploads and embeds the document.
+- Calls OpenAI for embeddings and answer generation.
+- Initializes FlashRank.
+- Writes to local Chroma data.
+- Spends API credits and requires network access.
+
+The seven cases cover:
+
+| Level | Capability |
+| --- | --- |
+| 1 | Direct semantic fact retrieval |
+| 2 | Table and numeric extraction |
+| 3 | Multi-fact synthesis across context |
+| 4 | Dense technical summarization |
+
+Assertions check facts and cited pages. They do not prove universal RAG quality, citation entailment, security, or production readiness.
+
+## Human-readable scorecard
+
+```bash
+uv run python eval_benchmark.py
+```
+
+This runs the same conceptual cases and prints matched facts, cited pages, and an aggregate score.
+
+Regenerate the Apache-2.0-licensed fixture after editing its source:
+
+```bash
+uv run python scripts/generate_synthetic_fixture.py
+```
+
+For optional experimentation with Tesla's Q1 2026 shareholder update, download it directly from Tesla rather than redistributing it in this repository:
+
+```bash
+./scripts/download-tesla-benchmark.sh
+```
+
+The downloaded document is written under ignored `data/` storage, remains Tesla's material, and is not covered by Margin's license. The automated benchmark intentionally does not depend on it.
+
+## Reproducibility rules
+
+- Record `OPENAI_EMBEDDING_MODEL` and `OPENAI_CHAT_MODEL` with results.
+- Model behavior may change even under the same model alias.
+- Clear or isolate Chroma state when comparing ingestion strategies.
+- Do not compare reranker scores to dense cosine scores as if they share a scale.
+- Run a baseline and candidate with the same document, questions, models, and `k`.
+- Treat one PDF as a regression fixture, not a representative evaluation corpus.
+
+## Recommended next tests
+
+- Unit tests for RRF ordering and deduplication.
+- SSE parsing across arbitrarily fragmented byte chunks.
+- Citation number-to-metadata consistency.
+- Upload size boundary at exactly 25 MB and 25 MB plus one byte.
+- Corrupted and encrypted PDFs.
+- Docker volume persistence after recreation.
+- Browser end-to-end upload, stream, citation click, and highlight.
+- Adversarial documents containing prompt-injection instructions.
+- Retrieval latency and burst-concurrency measurements.

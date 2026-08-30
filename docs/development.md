@@ -1,0 +1,88 @@
+# Development guide
+
+## Tooling
+
+- Python 3.11 or newer.
+- `uv` for Python environments, locking, and commands.
+- Node.js and npm for the React application.
+- Docker Compose for integrated verification.
+
+## Backend development
+
+```bash
+cp .env.example .env
+uv sync
+uv run uvicorn margin.main:app --reload
+```
+
+Useful addresses:
+
+- Health: `http://localhost:8000/health`
+- OpenAPI UI: `http://localhost:8000/docs`
+
+The root `main.py` and `src/margin/main.py` are thin entrypoint shims. Domain changes belong under `margin/`.
+
+## Frontend development
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173`. Vite proxies `/api/*` to `127.0.0.1:8000` and removes the prefix.
+
+Key files:
+
+- `src/App.tsx`: document session and stream orchestration.
+- `src/api.ts`: all HTTP/SSE communication.
+- `src/components/UploadScreen.tsx`: upload interaction.
+- `src/components/PdfWorkspace.tsx`: PDF.js rendering and evidence highlights.
+- `src/components/ChatWorkspace.tsx`: Markdown answers and citation controls.
+- `src/types.ts`: frontend mirror of relevant Pydantic contracts.
+
+Do not duplicate API calls across components; keep the boundary in `api.ts`.
+
+## Integrated Docker development
+
+```bash
+docker compose up --build -d
+docker compose ps
+docker compose logs -f frontend backend
+```
+
+Source is copied into images; Compose does not mount source for hot reload. Rebuild the changed service.
+
+## Where to make common changes
+
+| Change | Primary files | Also review |
+| --- | --- | --- |
+| Upload validation | `margin/services/ingestion.py` | Nginx body limit, tests, security docs |
+| Request/response field | `margin/models/schemas.py` | Routes, `frontend/src/types.ts`, API docs |
+| Retrieval logic | `margin/services/retrieval.py` | Benchmarks, retrieval docs, latency/cost |
+| Prompt/citations | `margin/services/generation.py` | Markdown renderer, benchmark assertions |
+| Streaming protocol | `margin/services/generation.py`, route | `frontend/src/api.ts`, Nginx buffering |
+| PDF highlighting | `PdfWorkspace.tsx` | Citation snippet contract |
+| Container startup | Dockerfiles/Compose | health checks, getting-started docs |
+
+## Dependency changes
+
+Python:
+
+```bash
+uv add package-name
+uv lock
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm install package-name
+```
+
+Commit both manifest and lockfile changes. Rebuild the relevant Docker image.
+
+## Documentation discipline
+
+Public architectural knowledge belongs in `README.md`, `AGENTS.md`, or `docs/`. Private conversation summaries and decision chronology belong in ignored `private-docs/`. Do not make public docs depend on that private directory.

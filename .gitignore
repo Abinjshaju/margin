@@ -5,6 +5,13 @@ build/
 dist/
 wheels/
 *.egg-info
+.coverage
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+htmlcov/
+.DS_Store
+*.ses
 
 # Virtual environments
 .venv
@@ -21,6 +28,9 @@ node_modules/
 # Local data & vector store
 data/
 *.sqlite3
+
+# Optional third-party benchmark documents
+tests/fixtures/TSLA-*.pdf
 
 # Private project history, decision notes, and local AI conversation summaries
 private-docs/

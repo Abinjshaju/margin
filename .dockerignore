@@ -15,5 +15,12 @@ build
 *.egg-info
 .env
 data/chroma
-frontend/node_modules
-frontend/dist
+data
+docs
+private-docs
+tests
+frontend
+AGENTS.md
+CONTRIBUTING.md
+SECURITY.md
+docker-compose.yml
