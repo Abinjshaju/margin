@@ -1,7 +1,8 @@
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
 
 from app.models.schemas import ChatRequest, ChatResponse
-from app.services.generation import generate_grounded_answer
+from app.services.generation import generate_grounded_answer, generate_grounded_stream
 from app.services.retrieval import retrieve_context
 
 router = APIRouter(prefix="", tags=["chat"])
@@ -39,4 +40,29 @@ async def chat(request: ChatRequest) -> ChatResponse:
         citations=citations,
         sources=citations,
     )
+
+
+@router.post("/chat/stream")
+async def chat_stream(request: ChatRequest):
+    try:
+        context = await retrieve_context(
+            question=request.question,
+            k=request.k,
+            document_id=request.document_id,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Retrieval error: {exc}") from exc
+
+    return StreamingResponse(
+        generate_grounded_stream(request.question, context),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
 

@@ -5,6 +5,7 @@ from typing import Any
 
 import chromadb
 import pymupdf as fitz
+import pymupdf4llm
 from fastapi import HTTPException, UploadFile
 from openai import AsyncOpenAI
 
@@ -38,29 +39,47 @@ def get_chroma_collection():
 
 
 def _extract_pages_from_pdf(file_bytes: bytes) -> list[dict[str, Any]]:
-    """Extracts text while strictly preserving page boundaries."""
+    """Extracts structured Markdown and tables using pymupdf4llm while preserving page boundaries."""
     try:
-        pdf = fitz.open(stream=file_bytes, filetype="pdf")
+        doc = fitz.open(stream=file_bytes, filetype="pdf")
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Unable to read PDF: {exc}") from exc
 
     pages: list[dict[str, Any]] = []
-    for page_idx, page in enumerate(pdf):
-        text = page.get_text("text").strip()
-        if text:
-            pages.append({"page": page_idx + 1, "text": text})
-    pdf.close()
+
+    # Attempt layout-aware markdown extraction (preserves tables and headers)
+    try:
+        md_pages = pymupdf4llm.to_markdown(doc, page_chunks=True, use_ocr=False, force_ocr=False)
+        for page_idx, p_data in enumerate(md_pages):
+            text = (p_data.get("text") or "").strip()
+            if text:
+                pages.append({"page": page_idx + 1, "text": text})
+    except Exception:
+        # Graceful fallback to PyMuPDF standard extraction
+        pages = []
+        for page_idx, page in enumerate(doc):
+            text = page.get_text("text").strip()
+            if text:
+                pages.append({"page": page_idx + 1, "text": text})
+
+    doc.close()
     return pages
 
 
-def _chunk_page_text(text: str, page: int, chunk_size: int = 600, overlap: int = 100) -> list[dict[str, Any]]:
-    """Chunks text within a single page, respecting paragraphs and sentences."""
-    if not text:
+
+def _chunk_page_text(text: str, page: int, chunk_size: int = 4000, overlap: int = 300) -> list[dict[str, Any]]:
+    """Chunks text within a single page, keeping intact tables and paragraphs."""
+    cleaned_text = text.strip()
+    if not cleaned_text:
         return []
 
-    paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+    # If the page content fits within chunk_size, keep whole to preserve full table structure
+    if len(cleaned_text) <= chunk_size:
+        return [{"text": cleaned_text, "page": page}]
+
+    paragraphs = [p.strip() for p in cleaned_text.split("\n\n") if p.strip()]
     if not paragraphs:
-        paragraphs = [text.strip()]
+        paragraphs = [cleaned_text]
 
     chunks: list[dict[str, Any]] = []
     current_chunk: list[str] = []
@@ -84,6 +103,7 @@ def _chunk_page_text(text: str, page: int, chunk_size: int = 600, overlap: int =
             chunks.append({"text": combined, "page": page})
 
     return chunks
+
 
 
 async def _embed_texts(texts: list[str]) -> list[list[float]]:

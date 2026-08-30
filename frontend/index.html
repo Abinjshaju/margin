@@ -450,7 +450,7 @@
         uploadStatus.textContent = msg;
       }
 
-      // Send Message Handler
+      // Send Message Handler with Real-Time Token Streaming
       async function sendMessage() {
         const query = userInput.value.trim();
         if (!query) return;
@@ -462,25 +462,93 @@
         userInput.disabled = true;
         sendBtn.disabled = true;
 
-        // Render bot typing placeholder
-        const typingEl = appendTypingIndicator();
+        // Create streaming bot message bubble
+        const botRow = document.createElement('div');
+        botRow.className = 'message-row bot';
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        
+        const contentDiv = document.createElement('div');
+        contentDiv.className = 'bubble-content';
+        contentDiv.innerHTML = `
+          <div class="typing-indicator">
+            <span class="typing-dot"></span>
+            <span class="typing-dot"></span>
+            <span class="typing-dot"></span>
+          </div>
+        `;
+        bubble.appendChild(contentDiv);
+        botRow.appendChild(bubble);
+        chatMessages.appendChild(botRow);
         scrollToBottom();
 
+        let accumulatedAnswer = '';
+        let citationsData = [];
+
         try {
-          const res = await fetch('http://localhost:8000/chat', {
+          const res = await fetch('http://localhost:8000/chat/stream', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ question: query, k: 5 }),
           });
-          const data = await res.json();
-          typingEl.remove();
 
-          if (!res.ok) throw new Error(data.detail || 'Error retrieving answer');
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({ detail: 'Streaming failed' }));
+            throw new Error(errData.detail || 'Error retrieving stream');
+          }
 
-          appendBotMessage(data.answer, data.citations || data.sources || []);
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let buffer = '';
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+            const events = buffer.split('\n\n');
+            buffer = events.pop() || '';
+
+            for (const rawEvent of events) {
+              const lines = rawEvent.split('\n');
+              let eventType = '';
+              let dataStr = '';
+
+              for (const line of lines) {
+                if (line.startsWith('event: ')) {
+                  eventType = line.slice(7).trim();
+                } else if (line.startsWith('data: ')) {
+                  dataStr = line.slice(6).trim();
+                }
+              }
+
+              if (eventType === 'citations') {
+                try {
+                  citationsData = JSON.parse(dataStr);
+                } catch (e) {}
+              } else if (eventType === 'delta') {
+                try {
+                  const deltaObj = JSON.parse(dataStr);
+                  if (deltaObj.text) {
+                    accumulatedAnswer += deltaObj.text;
+                    contentDiv.innerHTML = formatAnswerText(accumulatedAnswer);
+                    scrollToBottom();
+                  }
+                } catch (e) {}
+              } else if (eventType === 'done') {
+                // Finalize render with citation cards
+                renderCitationsInBubble(bubble, citationsData);
+                scrollToBottom();
+              }
+            }
+          }
+
+          if (accumulatedAnswer) {
+            contentDiv.innerHTML = formatAnswerText(accumulatedAnswer);
+            renderCitationsInBubble(bubble, citationsData);
+          }
         } catch (err) {
-          typingEl.remove();
-          appendBotMessage(`⚠️ Error: ${err.message}`, []);
+          contentDiv.innerHTML = `⚠️ Error: ${escapeHtml(err.message)}`;
         } finally {
           userInput.disabled = false;
           sendBtn.disabled = false;
@@ -489,64 +557,54 @@
         }
       }
 
+      function formatAnswerText(text) {
+        return escapeHtml(text).replace(/\[(\d+(?:,\s*\d+)*)\]/g, '<span class="citation-tag">[$1]</span>');
+      }
+
+      function renderCitationsInBubble(bubble, citations) {
+        if (!citations || citations.length === 0) return;
+        if (bubble.querySelector('.sources-container')) return;
+
+        const listId = 'sources-' + Math.random().toString(36).substring(2, 9);
+        const container = document.createElement('div');
+        container.className = 'sources-container';
+        container.innerHTML = `
+          <div class="sources-toggle" onclick="const el = document.getElementById('${listId}'); el.style.display = el.style.display === 'none' ? 'flex' : 'none';">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+            <span>${citations.length} Verified Reference${citations.length > 1 ? 's' : ''}</span>
+          </div>
+          <div id="${listId}" class="sources-list">
+            ${citations.map((c, idx) => {
+              const sourceNum = (c && c.source_id !== undefined && c.source_id !== null) ? c.source_id : (idx + 1);
+              const docTitle = (c && (c.document || c.filename)) ? (c.document || c.filename) : 'Document';
+              const pageInfo = (c && c.page) ? `(Page ${c.page})` : '';
+              const hasScore = c && typeof c.score === 'number' && !isNaN(c.score);
+              const scoreBadge = hasScore ? `<span class="source-score">${Math.round(c.score * 100)}% Match</span>` : '';
+              const snippetText = (c && c.snippet) ? escapeHtml(c.snippet) : '';
+
+              return `
+                <div class="source-card">
+                  <div class="source-header">
+                    <div class="source-meta-left">
+                      <span class="source-badge">[Source ${sourceNum}]</span>
+                      <span class="source-title">${escapeHtml(docTitle)}</span>
+                      <span class="source-page">${pageInfo}</span>
+                    </div>
+                    ${scoreBadge}
+                  </div>
+                  ${snippetText ? `<div class="source-snippet">"${snippetText}"</div>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+        bubble.appendChild(container);
+      }
+
       function appendUserMessage(text) {
         const row = document.createElement('div');
         row.className = 'message-row user';
         row.innerHTML = `<div class="bubble"><div class="bubble-content">${escapeHtml(text)}</div></div>`;
-        chatMessages.appendChild(row);
-        scrollToBottom();
-      }
-
-      function appendBotMessage(answer, citations) {
-        const row = document.createElement('div');
-        row.className = 'message-row bot';
-
-        // Format inline citations nicely e.g. [1] or [1, 2]
-        const formattedAnswer = escapeHtml(answer).replace(/\[(\d+(?:,\s*\d+)*)\]/g, '<span class="citation-tag">[$1]</span>');
-
-        let sourcesHtml = '';
-        if (citations && citations.length > 0) {
-          const listId = 'sources-' + Math.random().toString(36).substring(2, 9);
-          sourcesHtml = `
-            <div class="sources-container">
-              <div class="sources-toggle" onclick="const el = document.getElementById('${listId}'); el.style.display = el.style.display === 'none' ? 'flex' : 'none';">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-                <span>${citations.length} Verified Reference${citations.length > 1 ? 's' : ''}</span>
-              </div>
-              <div id="${listId}" class="sources-list">
-                ${citations.map((c, idx) => {
-                  const sourceNum = (c && c.source_id !== undefined && c.source_id !== null) ? c.source_id : (idx + 1);
-                  const docTitle = (c && (c.document || c.filename)) ? (c.document || c.filename) : 'Document';
-                  const pageInfo = (c && c.page) ? `(Page ${c.page})` : '';
-                  const hasScore = c && typeof c.score === 'number' && !isNaN(c.score);
-                  const scoreBadge = hasScore ? `<span class="source-score">${Math.round(c.score * 100)}% Match</span>` : '';
-                  const snippetText = (c && c.snippet) ? escapeHtml(c.snippet) : '';
-
-                  return `
-                    <div class="source-card">
-                      <div class="source-header">
-                        <div class="source-meta-left">
-                          <span class="source-badge">[Source ${sourceNum}]</span>
-                          <span class="source-title">${escapeHtml(docTitle)}</span>
-                          <span class="source-page">${pageInfo}</span>
-                        </div>
-                        ${scoreBadge}
-                      </div>
-                      ${snippetText ? `<div class="source-snippet">"${snippetText}"</div>` : ''}
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          `;
-        }
-
-        row.innerHTML = `
-          <div class="bubble">
-            <div class="bubble-content">${formattedAnswer}</div>
-            ${sourcesHtml}
-          </div>
-        `;
         chatMessages.appendChild(row);
         scrollToBottom();
       }
