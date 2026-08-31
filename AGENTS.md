@@ -17,6 +17,7 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `margin/`: FastAPI and RAG implementation.
 - `frontend/`: independent React application; communicate through `frontend/src/api.ts`.
 - `tests/test_security_boundaries.py`: fast local boundary tests.
+- `tests/test_core_behaviors.py`: deterministic ingestion, citation, packaging, and configuration regressions.
 - `tests/test_rag_benchmark.py`: live OpenAI benchmark; it spends API credits.
 - `data/`, `.env`, and `private-docs/`: local and intentionally ignored.
 
@@ -36,8 +37,8 @@ Do not move frontend rendering or state into FastAPI. Do not serve the React sou
 
 - Update schemas, API docs, frontend types, and examples together when contracts change.
 - Add a focused fast test for validation or security boundaries.
-- Run `uv run pytest tests/test_security_boundaries.py` for backend boundary changes.
-- Run `npm run build` from `frontend/` for frontend changes.
+- Run `uv run pytest tests/test_security_boundaries.py tests/test_core_behaviors.py` for backend boundary changes.
+- Run `npm test` and `npm run build` from `frontend/` for frontend changes.
 - Run `docker compose config --quiet` for Compose changes.
 - Run the paid RAG benchmark only when credentials and model calls are intended.
 - Update the relevant `docs/` file and README index when behavior or architecture changes.

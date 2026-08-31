@@ -28,6 +28,7 @@ Optional:
 | `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Embeds PDF chunks and questions |
 | `OPENAI_CHAT_MODEL` | `gpt-4o-mini` | Generates grounded answers |
 | `MARGIN_CORS_ORIGINS` | localhost ports 3000 and 5173 | Direct-browser FastAPI origins for development |
+| `MARGIN_DATA_DIR` | `data` | Runtime storage root for Chroma |
 
 Never commit `.env`. It is excluded from Git and Docker build contexts.
 

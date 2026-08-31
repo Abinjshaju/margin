@@ -5,10 +5,17 @@ Margin has two distinct test classes. Know which one you are running.
 ## Fast boundary tests
 
 ```bash
-uv run pytest tests/test_security_boundaries.py
+uv run pytest tests/test_security_boundaries.py tests/test_core_behaviors.py
 ```
 
-These tests do not intentionally call OpenAI. They verify input length, local CORS defaults, and PDF signature rejection.
+These tests do not intentionally call OpenAI. They verify input boundaries, local CORS defaults, PDF validation, bounded chunking, evidence snippets, package layout, storage paths, and proxy headroom.
+
+Frontend regression tests verify that PDF-controlled text cannot inject markup into the preview:
+
+```bash
+cd frontend
+npm test
+```
 
 Add fast tests for deterministic validation, parsing, fusion helpers, and protocol behavior whenever possible.
 

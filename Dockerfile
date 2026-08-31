@@ -12,7 +12,6 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # Copy application files and install project package
 COPY margin/ margin/
-COPY src/ src/
 COPY main.py README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev

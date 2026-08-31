@@ -14,12 +14,17 @@ from openai import AsyncOpenAI
 
 from margin.models.schemas import DocumentUploadResponse
 
-CHROMA_PATH = Path(__file__).resolve().parents[2] / "data" / "chroma"
-CHROMA_PATH.mkdir(parents=True, exist_ok=True)
 MAX_PDF_BYTES = 25 * 1024 * 1024
 
 _chroma_client: ClientAPI | None = None
 _async_openai_client: AsyncOpenAI | None = None
+
+
+def get_chroma_path() -> Path:
+    data_directory = Path(os.getenv("MARGIN_DATA_DIR", "data")).expanduser().resolve()
+    chroma_path = data_directory / "chroma"
+    chroma_path.mkdir(parents=True, exist_ok=True)
+    return chroma_path
 
 
 def _validated_pdf_filename(filename: str | None, contents: bytes) -> str:
@@ -45,7 +50,7 @@ def get_async_openai_client() -> AsyncOpenAI:
 def get_chroma_collection():
     global _chroma_client
     if _chroma_client is None:
-        _chroma_client = chromadb.PersistentClient(path=str(CHROMA_PATH))
+        _chroma_client = chromadb.PersistentClient(path=str(get_chroma_path()))
     return _chroma_client.get_or_create_collection(
         name="margin_documents",
         metadata={"hnsw:space": "cosine"},
@@ -100,16 +105,36 @@ def _chunk_page_text(text: str, page: int, chunk_size: int = 4000, overlap: int 
     current_len = 0
 
     for para in paragraphs:
-        if current_len + len(para) > chunk_size and current_chunk:
+        if len(para) > chunk_size:
+            if current_chunk:
+                chunks.append({"text": "\n\n".join(current_chunk), "page": page})
+                current_chunk = []
+                current_len = 0
+
+            step = max(1, chunk_size - overlap)
+            for start in range(0, len(para), step):
+                piece = para[start : start + chunk_size].strip()
+                if piece:
+                    chunks.append({"text": piece, "page": page})
+                if start + chunk_size >= len(para):
+                    break
+            continue
+
+        separator_len = 2 if current_chunk else 0
+        if current_len + separator_len + len(para) > chunk_size and current_chunk:
             combined = "\n\n".join(current_chunk).strip()
             if combined:
                 chunks.append({"text": combined, "page": page})
             overlap_text = current_chunk[-1] if len(current_chunk[-1]) <= overlap else ""
-            current_chunk = [overlap_text, para] if overlap_text else [para]
-            current_len = sum(len(p) for p in current_chunk)
+            if overlap_text and len(overlap_text) + 2 + len(para) <= chunk_size:
+                current_chunk = [overlap_text, para]
+                current_len = len(overlap_text) + 2 + len(para)
+            else:
+                current_chunk = [para]
+                current_len = len(para)
         else:
             current_chunk.append(para)
-            current_len += len(para) + 2
+            current_len += separator_len + len(para)
 
     if current_chunk:
         combined = "\n\n".join([p for p in current_chunk if p]).strip()

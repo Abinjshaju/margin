@@ -25,7 +25,7 @@ Do not use documents whose handling conflicts with OpenAI account terms, organiz
 - Backend runtime uses a dedicated non-root UID/GID.
 - Multi-stage images omit builder toolchains from runtime images.
 - Compose sets `no-new-privileges` and binds published ports to loopback.
-- Nginx limits request bodies to 25 MB and applies a basic per-IP API request rate.
+- Nginx limits the multipart request envelope to 26 MiB while FastAPI enforces the authoritative 25 MiB PDF limit; Nginx also applies a basic per-IP API request rate.
 - Nginx adds CSP, clickjacking, MIME-sniffing, referrer, and browser-permission headers.
 - FastAPI CORS defaults to local frontend origins and limited methods/headers.
 - Questions are limited to 4,000 characters and `k` is bounded from 1 to 20.

@@ -54,7 +54,7 @@ Refreshing the browser clears that UI session.
 ## Upload sequence
 
 1. Browser sends multipart `POST /api/documents`.
-2. Nginx enforces a 25 MB body limit and rate limit.
+2. Nginx enforces a 26 MiB multipart-envelope limit and rate limit.
 3. FastAPI validates the `.pdf` suffix.
 4. Ingestion reads at most 25 MB plus one byte and validates the `%PDF-` signature.
 5. PyMuPDF opens the document.

@@ -19,8 +19,8 @@ cd frontend && npm ci && cd ..
 Run fast checks:
 
 ```bash
-uv run pytest tests/test_security_boundaries.py
-cd frontend && npm run build
+uv run pytest tests/test_security_boundaries.py tests/test_core_behaviors.py
+cd frontend && npm test && npm run build
 docker compose config --quiet
 ```
 

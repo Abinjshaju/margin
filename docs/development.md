@@ -20,7 +20,7 @@ Useful addresses:
 - Health: `http://localhost:8000/health`
 - OpenAPI UI: `http://localhost:8000/docs`
 
-The root `main.py` and `src/margin/main.py` are thin entrypoint shims. Domain changes belong under `margin/`.
+The root `main.py` is a thin compatibility entrypoint. The installable package and all domain code live under `margin/`; `pyproject.toml` explicitly configures uv's flat package layout.
 
 ## Frontend development
 

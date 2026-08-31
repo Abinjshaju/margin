@@ -71,7 +71,7 @@ Citations include:
 - 1-indexed page.
 - Chunk ID.
 - Relevance score when available.
-- A 240-character snippet used for inspection and highlighting.
+- A bounded, question-relevant passage selected from the retrieved chunk for inspection and highlighting.
 
 ## Safe experiments
 
