@@ -4,6 +4,18 @@ Margin is a citation-first PDF question-answering showcase. It combines layout-a
 
 This repository is designed to be **cloned and run locally with Docker Compose**. It is not hosted as a public service and is not presented as a production-ready multi-user platform.
 
+## Demo
+
+![Margin demo: upload a PDF, ask a grounded question, and open highlighted citation evidence](docs/assets/margin-demo.gif)
+
+The walkthrough uses the repository-owned synthetic benchmark PDF: upload, indexing, grounded question answering, numbered citations, source navigation, and visible PDF text highlights are all running through the Docker Compose stack.
+
+| Upload workspace | Citation-linked evidence |
+| --- | --- |
+| ![Margin PDF upload screen](docs/assets/margin-upload.png) | ![Margin answer with the cited PDF evidence highlighted](docs/assets/margin-citation-highlight.png) |
+
+All organizations, products, and figures shown in the demo are fictional test data included with the repository.
+
 ## What it demonstrates
 
 - Layout-aware PDF extraction with PyMuPDF4LLM, including Markdown tables.

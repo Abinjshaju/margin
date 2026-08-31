@@ -7,13 +7,13 @@ import type { Citation } from '../types'
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
 
 type Props = {
-  fileUrl: string
+  file: File
   filename: string
   activeCitation: Citation | null
   onClearHighlight: () => void
 }
 
-export function PdfWorkspace({ fileUrl, filename, activeCitation, onClearHighlight }: Props) {
+export function PdfWorkspace({ file, filename, activeCitation, onClearHighlight }: Props) {
   const [pages, setPages] = useState(0)
   const [page, setPage] = useState(1)
   const [scale, setScale] = useState(1)
@@ -58,7 +58,7 @@ export function PdfWorkspace({ fileUrl, filename, activeCitation, onClearHighlig
       )}
       <div className="pdf-viewport" ref={viewportRef}>
         <Document
-          file={fileUrl}
+          file={file}
           loading={<div className="pdf-loading"><span /> Preparing document preview…</div>}
           error={<div className="pdf-error">The PDF preview could not be rendered.</div>}
           onLoadSuccess={({ numPages }) => setPages(numPages)}

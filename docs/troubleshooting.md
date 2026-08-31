@@ -38,6 +38,17 @@ Stop local Vite/Uvicorn processes before Compose, or stop the conflicting contai
 - Margin does not OCR image-only scans.
 - Corrupted, encrypted, or unsupported PDFs may fail parsing.
 
+## PDF indexes but the preview cannot be rendered
+
+Rebuild the frontend image first so its Nginx configuration serves PDF.js's `.mjs` worker as `application/javascript`:
+
+```bash
+docker compose build frontend
+docker compose up -d --no-deps frontend
+```
+
+If the browser cached an earlier response with the wrong MIME type, reload without cache or open a fresh local browser session. With `X-Content-Type-Options: nosniff`, serving the module worker as `application/octet-stream` correctly causes the browser to reject it.
+
 ## First question is slow
 
 FlashRank downloads and initializes `ms-marco-MiniLM-L-12-v2` on first use. Subsequent queries in the same container should be faster. Recreating containers may lose the cache because no dedicated model-cache volume is configured.

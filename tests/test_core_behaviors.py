@@ -62,6 +62,13 @@ def test_nginx_leaves_multipart_headroom() -> None:
     assert "client_max_body_size 26M;" in nginx_configuration
 
 
+def test_nginx_serves_pdf_worker_modules_as_javascript() -> None:
+    nginx_configuration = (ROOT / "frontend" / "nginx.conf").read_text()
+
+    assert "location ~ \\.mjs$" in nginx_configuration
+    assert "default_type application/javascript;" in nginx_configuration
+
+
 def test_chroma_path_uses_runtime_data_directory(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("MARGIN_DATA_DIR", str(tmp_path))
 

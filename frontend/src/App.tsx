@@ -7,7 +7,7 @@ import type { Citation, Message, UploadResult } from './types'
 
 export default function App() {
   const [document, setDocument] = useState<UploadResult | null>(null)
-  const [fileUrl, setFileUrl] = useState('')
+  const [pdfFile, setPdfFile] = useState<File | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   const [activeCitation, setActiveCitation] = useState<Citation | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -15,7 +15,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
-  useEffect(() => () => { if (fileUrl) URL.revokeObjectURL(fileUrl); abortRef.current?.abort() }, [fileUrl])
+  useEffect(() => () => abortRef.current?.abort(), [])
 
   const handleUpload = async (file: File) => {
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) { setError('Please choose a PDF document.'); return }
@@ -25,7 +25,7 @@ export default function App() {
     try {
       const result = await uploadDocument(file)
       setDocument(result)
-      setFileUrl(URL.createObjectURL(file))
+      setPdfFile(file)
       setMessages([])
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The document could not be uploaded.')
@@ -57,11 +57,10 @@ export default function App() {
 
   const reset = () => {
     abortRef.current?.abort()
-    if (fileUrl) URL.revokeObjectURL(fileUrl)
-    setDocument(null); setFileUrl(''); setMessages([]); setActiveCitation(null); setError(null)
+    setDocument(null); setPdfFile(null); setMessages([]); setActiveCitation(null); setError(null)
   }
 
-  if (!document || !fileUrl) return <UploadScreen onUpload={handleUpload} busy={uploading} error={error} />
+  if (!document || !pdfFile) return <UploadScreen onUpload={handleUpload} busy={uploading} error={error} />
 
   return (
     <main className="workspace-shell">
@@ -71,7 +70,7 @@ export default function App() {
         <div className="connection-state"><i /> API workspace</div>
       </header>
       <div className="workspace-grid">
-        <PdfWorkspace fileUrl={fileUrl} filename={document.filename} activeCitation={activeCitation} onClearHighlight={() => setActiveCitation(null)} />
+        <PdfWorkspace file={pdfFile} filename={document.filename} activeCitation={activeCitation} onClearHighlight={() => setActiveCitation(null)} />
         <ChatWorkspace document={document} messages={messages} onAsk={handleAsk} onCitationClick={setActiveCitation} onNewDocument={reset} busy={asking} />
       </div>
     </main>
