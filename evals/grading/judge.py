@@ -66,6 +66,11 @@ def _load_finished_answers(data_dir: Path, variant: str) -> LoadedAnswers:
     fp, prov, item_rows = results.load_finished_log(
         path, "answer", lambda row: str(row["question_id"])
     )
+    split = (prov.get("settings") or {}).get("split", "heldout")
+    if split != "heldout":
+        raise ValueError(
+            f"Answer log for {variant} is from split {split!r}; judge accepts held-out answers only"
+        )
     rows = {str(row["question_id"]): row for row in item_rows}
     return LoadedAnswers(variant, fp, prov, rows)
 

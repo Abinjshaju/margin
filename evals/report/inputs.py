@@ -136,6 +136,10 @@ def _validate_comparison_against_summary(
         for k, v in summary.model_dump(by_alias=True)["provenance"].items()
         if k != "fingerprint"
     }
+    if sum_prov.settings.passages is None:
+        raw_sum_prov["settings"] = {
+            k: v for k, v in raw_sum_prov["settings"].items() if k != "passages"
+        }
     if comp_prov.fingerprint != fingerprint(raw_sum_prov):
         raise ValueError(f"{comp_name} provenance fingerprint differs from {summary_name}")
     if comp_prov.commit != sum_prov.commit:

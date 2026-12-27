@@ -288,3 +288,60 @@ def test_judge_refuses_partial_log_and_paid_host(tmp_path, monkeypatch) -> None:
     )
     with pytest.raises(PaidProviderRefused):
         judge.run_judge("before", "after", data_dir=directory, max_cost=0.0)
+
+
+def test_judge_refuses_tuning_answer_log_and_allows_passages_chunking_tokenizer_diffs(
+    tmp_path, monkeypatch
+) -> None:
+    from evals.identity import fingerprint
+
+    directory, _, judge_ep = write_answer_logs(tmp_path, monkeypatch)
+    # Tuning answer log must be refused even if renamed to *-answers.jsonl
+    after_path = directory / "runs/after-answers.jsonl"
+    rows = [json.loads(line) for line in after_path.read_text().splitlines()]
+    rows[0]["provenance"]["settings"]["split"] = "tuning"
+    fp_tune = fingerprint(rows[0]["provenance"])
+    for r in rows:
+        r["fingerprint"] = fp_tune
+    after_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+
+    with pytest.raises(ValueError, match="held-out"):
+        judge.run_judge("before", "after", data_dir=directory)
+
+    # Restore heldout split, but differ in passages, chunking, and tokenizer -> allowed
+    rows[0]["provenance"]["settings"]["split"] = "heldout"
+    rows[0]["provenance"]["settings"]["passages"] = 10
+    rows[0]["provenance"]["settings"]["chunking"] = "tokens-384"
+    rows[0]["provenance"]["settings"]["tokenizer"] = "normalized"
+    fp = fingerprint(rows[0]["provenance"])
+    for r in rows:
+        r["fingerprint"] = fp
+    after_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+
+    def handler(_req):
+        return httpx.Response(
+            200,
+            json={
+                "id": "j",
+                "object": "chat.completion",
+                "created": 0,
+                "model": judge_ep.model,
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(
+                                {"correct": True, "facts": [True], "declined": False}
+                            ),
+                        },
+                    }
+                ],
+                "usage": {"prompt_tokens": 20, "completion_tokens": 10, "total_tokens": 30},
+            },
+        )
+
+    monkeypatch.setattr(judge, "resolve_endpoint", lambda job: judge_ep)
+    monkeypatch.setattr(judge, "get_client", lambda ep: make_judge_client(ep, handler))
+    out = judge.run_judge("before", "after", data_dir=directory, limiter=fast_limiter())
+    assert out is not None

@@ -155,3 +155,19 @@ def test_labels_refuse_tampered_row_fingerprint_or_duplicate_grade_row(
 
     with pytest.raises(ValueError):
         labels.export_labels("before", "after", data_dir=directory, count=6)
+
+
+def test_labels_refuse_tuning_answer_log(tmp_path, monkeypatch) -> None:
+    directory = _run_complete_judge(tmp_path, monkeypatch)
+    after_path = directory / "runs/after-answers.jsonl"
+    rows = [json.loads(line) for line in after_path.read_text().splitlines()]
+    rows[0]["provenance"]["settings"]["split"] = "tuning"
+    from evals.identity import fingerprint
+
+    fp = fingerprint(rows[0]["provenance"])
+    for r in rows:
+        r["fingerprint"] = fp
+    after_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+
+    with pytest.raises(ValueError, match="held-out"):
+        labels.export_labels("before", "after", data_dir=directory, count=2)

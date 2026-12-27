@@ -471,3 +471,89 @@ def test_chat_connection_error_raises_resumable_model_unavailable(
                 setups=("hybrid-rerank",), split="heldout", variant="conn-err", data_dir=directory
             )
         )
+
+
+@pytest.mark.parametrize("bad_passages", [0, -1, 26])
+def test_run_options_rejects_out_of_range_passages(bad_passages: int) -> None:
+    with pytest.raises(ValueError, match="passages"):
+        RunOptions(passages=bad_passages)
+
+
+def test_answers_passages_option_cuts_retrieved_records_mean_chars_and_blocks_resume(
+    offline_answers, monkeypatch
+) -> None:
+    directory, _, chat_ep = offline_answers
+    seen_k: list[int] = []
+    original_search = answers.search
+
+    async def tracked_search(question, k, document_id, config, index, query_vector=None):
+        seen_k.append(k)
+        return await original_search(question, k, document_id, config, index, query_vector)
+
+    monkeypatch.setattr(answers, "search", tracked_search)
+    monkeypatch.setattr(
+        answers,
+        "generate_answer_details",
+        AsyncMock(return_value=generation.GeneratedAnswer("Answer [1].", [], 30, 10, "stop")),
+    )
+
+    path = answers.run_answers(
+        RunOptions(
+            setups=("hybrid-rerank",),
+            split="heldout",
+            variant="p10",
+            passages=10,
+            data_dir=directory,
+        )
+    )
+    assert path.name == "p10-answers.json"
+    assert seen_k and set(seen_k) == {10}
+    summary = json.loads(path.read_text())
+    assert summary["provenance"]["settings"]["passages"] == 10
+    assert summary["mean_passage_chars"] > 0
+
+    with pytest.raises(ValueError, match="fingerprint"):
+        answers.run_answers(
+            RunOptions(
+                setups=("hybrid-rerank",),
+                split="heldout",
+                variant="p10",
+                passages=5,
+                data_dir=directory,
+            )
+        )
+
+
+def test_answers_tuning_split_writes_tuning_named_files_and_loads_tuning_questions(
+    offline_answers, monkeypatch
+) -> None:
+    directory, _, _ = offline_answers
+    seen_splits: list[str] = []
+    original_load = answers.load_questions
+
+    def tracked_load(data_dir, split):
+        seen_splits.append(split)
+        return original_load(data_dir, "heldout")
+
+    monkeypatch.setattr(answers, "load_questions", tracked_load)
+    monkeypatch.setattr(
+        answers,
+        "generate_answer_details",
+        AsyncMock(return_value=generation.GeneratedAnswer("Answer [1].", [], 30, 10, "stop")),
+    )
+
+    path = answers.run_answers(
+        RunOptions(
+            setups=("hybrid-rerank",),
+            split="tuning",
+            variant="tune-test",
+            passages=8,
+            data_dir=directory,
+        )
+    )
+    assert seen_splits == ["tuning"]
+    assert path.name == "tune-test-tuning-answers.json"
+    assert (directory / "runs" / "tune-test-tuning-answers.jsonl").exists()
+    summary = json.loads(path.read_text())
+    assert summary["provenance"]["settings"]["split"] == "tuning"
+    assert summary["provenance"]["settings"]["passages"] == 8

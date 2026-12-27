@@ -142,6 +142,7 @@
       "recall@25": 0.005319148936170248,
       "recall@5": 0.005319148936170248
     },
+    "comparison_present": true,
     "rebuilt": {
       "by_type": {
         "basic": {

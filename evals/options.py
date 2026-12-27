@@ -22,6 +22,7 @@ class RunOptions:
     limit_questions: int | None = None
     chunking: str = "chars-4000"
     tokenizer: TokenizerMode = "whitespace"
+    passages: int = 5
 
     def __post_init__(self) -> None:
         _ = self.retrieval_config
@@ -38,6 +39,8 @@ class RunOptions:
             for limit in (self.limit_documents, self.limit_questions)
         ):
             raise ValueError("Run limits must be positive")
+        if not 1 <= self.passages <= 25:
+            raise ValueError("passages must be between 1 and 25")
 
     @property
     def retrieval_config(self) -> RetrievalConfig:

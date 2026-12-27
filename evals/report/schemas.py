@@ -27,6 +27,7 @@ class SearchSettings(_InputModel):
     chunking: str
     tokenizer: str
     partial: bool = False
+    passages: int | None = None
 
 
 class SearchProvenance(_InputModel):
@@ -125,6 +126,7 @@ class AnswerSummary(_InputModel):
     question_count: int
     provenance: AnswerProvenance
     tokens: AnswerTokens
+    mean_passage_chars: float | None = None
 
 
 class GradeProvenance(_InputModel):

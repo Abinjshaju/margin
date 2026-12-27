@@ -395,6 +395,7 @@ def test_report_renders_answer_tokens_and_price_not_set(tmp_path: Path, monkeypa
     md = md_path.read_text(encoding="utf-8")
     payload = json.loads(json_path.read_text(encoding="utf-8"))
     assert "gemma4" in md
+    assert "5 passages" in md
     assert "120000 prompt tokens" in md
     assert "15000 completion tokens" in md
     assert "rates per 1M tokens:" in md
@@ -465,6 +466,23 @@ def test_report_renders_answer_tokens_and_price_not_set(tmp_path: Path, monkeypa
         results_dir=results_dir, out_dir=tmp_path / "out_all", manifest_path=MANIFEST_PATH
     )
     assert "status: configured" in md_all_set.read_text(encoding="utf-8")
+
+    # Explicit passages=10 renders 10 passages; split="tuning" is refused
+    p10_ans = json.loads(json.dumps(answers_payload))
+    p10_ans["provenance"]["settings"]["passages"] = 10
+    (results_dir / "baseline-answers.json").write_text(json.dumps(p10_ans))
+    md_p10, _ = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out_p10", manifest_path=MANIFEST_PATH
+    )
+    assert "10 passages" in md_p10.read_text(encoding="utf-8")
+
+    tune_ans = json.loads(json.dumps(answers_payload))
+    tune_ans["provenance"]["settings"]["split"] = "tuning"
+    (results_dir / "baseline-answers.json").write_text(json.dumps(tune_ans))
+    with pytest.raises(ValueError, match="split"):
+        generate_report(
+            results_dir=results_dir, out_dir=tmp_path / "out_tune", manifest_path=MANIFEST_PATH
+        )
 
 
 def test_within_rebuild_variation_and_unknown_commit_reported(tmp_path: Path) -> None:
@@ -562,6 +580,7 @@ def test_report_handles_deleting_each_expected_file_one_at_a_time(
         "baseline-vs-tokens256-tuning",
         "baseline-vs-tokens384-tuning",
         "baseline-vs-tokens384-normalized-tuning",
+        "baseline-vs-baseline-cached-tuning",
     ],
 )
 def test_report_handles_deleting_each_tuning_comparison_file(
@@ -575,10 +594,16 @@ def test_report_handles_deleting_each_tuning_comparison_file(
         results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
     )
     md = md_path.read_text(encoding="utf-8")
-    interval_section = md.split("### Tuning Paired Differences vs Baseline")[1].split(
-        "## Chroma Approximate Index Variance"
-    )[0]
-    assert f"interval not measured yet (`{comp_name}`)" in interval_section
+    if comp_name == "baseline-vs-baseline-cached-tuning":
+        variance_section = md.split("## Chroma Approximate Index Variance")[1].split(
+            "## Dataset Repeated Document IDs"
+        )[0]
+        assert f"`{comp_name}`: not measured yet." in variance_section
+    else:
+        interval_section = md.split("### Tuning Paired Differences vs Baseline")[1].split(
+            "## Chroma Approximate Index Variance"
+        )[0]
+        assert f"interval not measured yet (`{comp_name}`)" in interval_section
 
 
 def _required_field_paths(
@@ -797,15 +822,21 @@ def test_report_refuses_wrong_split_variant_missing_setup_or_mismatched_compare(
         cmp_data["after_provenance"]["settings"]["split"] = "heldout"
         (results_dir / "baseline-vs-normalized-tuning.json").write_text(json.dumps(cmp_data))
     elif bad_case == "wrong_compare_variant_without_summary":
+        from evals.identity import fingerprint
+
         bh = json.loads((results_dir / "baseline-heldout.json").read_text())
         cmp_data = json.loads((results_dir / "baseline-vs-normalized-tuning.json").read_text())
         cmp_data["split"] = "heldout"
         cmp_data["after"] = "final"
-        cmp_data["before_provenance"] = bh["provenance"]
+        cmp_data["before_provenance"] = {
+            **bh["provenance"],
+            "fingerprint": fingerprint(bh["provenance"]),
+        }
         after_prov = json.loads(json.dumps(bh["provenance"]))
         after_prov["settings"]["variant"] = "wrong-variant"
         after_prov["settings"]["chunking"] = "tokens-384"
         after_prov["settings"]["tokenizer"] = "normalized"
+        after_prov["fingerprint"] = fingerprint(after_prov)
         cmp_data["after_provenance"] = after_prov
         (results_dir / "baseline-vs-final-heldout.json").write_text(json.dumps(cmp_data))
 

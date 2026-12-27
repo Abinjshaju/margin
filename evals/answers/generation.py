@@ -36,7 +36,6 @@ from margin.services.tokens import count_tokens
 
 CONTEXT_LIMIT = 16384
 ANSWER_TOKEN_RESERVE = 2048
-ANSWER_TOP_K = 5
 
 
 @dataclass(frozen=True)
@@ -72,11 +71,11 @@ def _prepare_answers(options: RunOptions) -> PreparedAnswers:
     check_budget(chat_ep, options.max_cost)
     description = load_manifest()
     text_hash = validate_sample(options.data_dir)
-    pool = load_questions(options.data_dir, "heldout")
+    pool = load_questions(options.data_dir, options.split)
     questions = select_balanced_questions(pool)[: options.limit_questions]
     if not questions:
-        raise ValueError("No held-out questions selected")
-    settings = {**options.settings(), "context_limit": CONTEXT_LIMIT}
+        raise ValueError(f"No {options.split} questions selected")
+    settings = {**options.settings(), "context_limit": CONTEXT_LIMIT, "passages": options.passages}
     identity = provenance(
         commit, description.revision, description.sample_ids_sha256, embed_ep, settings
     )
@@ -85,7 +84,8 @@ def _prepare_answers(options: RunOptions) -> PreparedAnswers:
     identity["prompt_sha256"] = prompt_template_hash()
     identity["models"]["chat"] = chat_ep.model
     identity["chat_provider_fingerprint"] = provider_fingerprint(chat_ep.base_url)
-    stem = f"{options.variant}-answers" + ("-partial" if options.partial else "")
+    split_tag = "-tuning" if options.split == "tuning" else ""
+    stem = f"{options.variant}{split_tag}-answers" + ("-partial" if options.partial else "")
     log = results.RunLog(options.data_dir / "runs" / f"{stem}.jsonl", identity)
     idx_identity = build_index_identity(commit, embed_ep.model, options.chunking, text_hash)
     return PreparedAnswers(questions, embed_ep, chat_ep, log, idx_identity, stem)
@@ -109,7 +109,7 @@ async def _retrieve_phase(
         if built.index.count():
             vector = (await cache.embed([question.text], "query", embed_ep, options.max_cost))[0]
         result = await search(
-            question.text, ANSWER_TOP_K, None, options.retrieval_config, built.index, vector
+            question.text, options.passages, None, options.retrieval_config, built.index, vector
         )
         validate_reranking(result, "hybrid-rerank")
         chunks = [dict(item) for item in result.items]

@@ -42,11 +42,16 @@ def _load_finished_grades(
 
 def _load_answer_texts(data_dir: Path, variant: str) -> dict[str, str]:
     path = data_dir / "runs" / f"{variant}-answers.jsonl"
-    return {
-        row["question_id"]: str(row["answer"])
-        for row in results.read_jsonl(path)
-        if row.get("kind") == "answer"
-    }
+    _, prov, item_rows = results.load_finished_log(
+        path, "answer", lambda row: str(row["question_id"])
+    )
+    split = (prov.get("settings") or {}).get("split", "heldout")
+    if split != "heldout":
+        raise ValueError(
+            f"Answer log for {variant} is from split {split!r}; "
+            "labels accepts held-out answers only"
+        )
+    return {str(row["question_id"]): str(row["answer"]) for row in item_rows}
 
 
 def _select_stratified(rows: list[dict[str, Any]], count: int, seed: int) -> list[dict[str, Any]]:

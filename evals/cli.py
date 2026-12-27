@@ -50,8 +50,10 @@ def _build_parser() -> argparse.ArgumentParser:
     run_cmd.add_argument("--limit-documents", type=int)
     run_cmd.add_argument("--limit-questions", type=int)
 
-    ans = commands.add_parser("answers", help="Generate held-out answers for evaluation")
+    ans = commands.add_parser("answers", help="Generate answers for evaluation")
     ans.add_argument("--variant", required=True)
+    ans.add_argument("--split", choices=("tuning", "heldout"), default="heldout")
+    ans.add_argument("--passages", type=int, default=5)
     ans.add_argument("--chunking", choices=RetrievalConfig.CHUNKING_OPTIONS, default="chars-4000")
     ans.add_argument("--tokenizer", choices=RetrievalConfig.TOKENIZER_OPTIONS, default="whitespace")
     ans.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
@@ -133,13 +135,14 @@ def _handle_answers(parser: argparse.ArgumentParser, args: argparse.Namespace) -
     def execute() -> None:
         options = RunOptions(
             setups=("hybrid-rerank",),
-            split="heldout",
+            split=args.split,
             variant=args.variant,
             max_cost=args.max_cost,
             data_dir=args.data_dir,
             limit_questions=args.limit_questions,
             chunking=args.chunking,
             tokenizer=args.tokenizer,
+            passages=args.passages,
         )
         path = run_answers(options)
         label = "Partial answers" if args.limit_questions else "Answers"

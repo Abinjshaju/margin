@@ -110,6 +110,9 @@ def build_rebuild_variance(
                 "reference": search_row("baseline-tuning", base),
                 "rebuilt": search_row(spec.name, other),
                 "abs_diffs": diffs,
+                "comparison_present": (
+                    inputs.comparisons.get("baseline-vs-baseline-cached-tuning") is not None
+                ),
             }
             return payload, diffs
     return None, {}

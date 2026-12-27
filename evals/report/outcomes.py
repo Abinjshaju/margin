@@ -19,6 +19,12 @@ def build_answers_payload(inputs: report_inputs.ReportInputs) -> dict[str, Any]:
         tok = data.tokens
         models = data.provenance.models
         model_name = models.chat or models.answer or "unknown"
+        # Older answer logs and summaries without the passages setting used the fixed value of 5.
+        passages = (
+            data.provenance.settings.passages
+            if data.provenance.settings.passages is not None
+            else 5
+        )
         cost = pricing.equivalent_paid_cost(
             tok.total_prompt_tokens, tok.total_completion_tokens, "answer"
         )
@@ -26,7 +32,9 @@ def build_answers_payload(inputs: report_inputs.ReportInputs) -> dict[str, Any]:
             "status": "complete",
             "name": fname,
             "model": model_name,
+            "passages": passages,
             "question_count": data.question_count,
+            "mean_passage_chars": data.mean_passage_chars,
             "tokens": tok.model_dump(),
             "equivalent_paid_cost_usd": cost,
             "equivalent_paid_cost_display": pricing.format_equivalent_cost(cost),

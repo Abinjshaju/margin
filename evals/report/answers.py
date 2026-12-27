@@ -135,7 +135,8 @@ def render_answer_sections(payload: dict[str, Any]) -> list[str]:
         else:
             tok = ans["tokens"]
             lines.append(
-                f"- **{label} (`{fname}`, `{ans.get('model', 'unknown')}`):** "
+                f"- **{label} (`{fname}`, `{ans.get('model', 'unknown')}`, "
+                f"{ans.get('passages', 5)} passages):** "
                 f"{ans['question_count']} questions, "
                 f"{tok['total_prompt_tokens']} prompt tokens, "
                 f"{tok['total_completion_tokens']} completion tokens, "

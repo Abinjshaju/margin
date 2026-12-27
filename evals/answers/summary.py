@@ -21,6 +21,9 @@ def summarize_answers(log: results.RunLog) -> dict[str, Any]:
         "provenance": log.identity,
         "question_count": len(rows),
         "failed_count": sum(1 for row in rows if row["failed"]),
+        "mean_passage_chars": fmean(
+            sum(len(chunk["text"]) for chunk in row["retrieved_chunks"]) for row in rows
+        ),
         "by_type": dict(sorted(by_type.items())),
         "tokens": {
             "total_prompt_tokens": sum(row["prompt_tokens"] for row in rows),

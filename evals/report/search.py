@@ -140,6 +140,8 @@ def _render_rebuild_variance(variance: dict[str, Any] | None) -> list[str]:
         "difference no larger than the measured rebuild difference for that metric should not be "
         "trusted even when its interval excludes zero (labelled `within rebuild variation`)."
     )
+    if not variance.get("comparison_present", True):
+        lines.append("- `baseline-vs-baseline-cached-tuning`: not measured yet.")
     return lines
 
 
