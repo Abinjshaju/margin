@@ -114,7 +114,7 @@ def test_agreement_rejects_bad_metadata_or_csv(tmp_path, monkeypatch, bad_case) 
         meta["grades_fingerprint"] = "other-fp"
         meta_path.write_text(json.dumps(meta))
     elif bad_case == "duplicate":
-        rows[1]["answer_id"] = rows[0]["answer_id"]
+        rows.append(dict(rows[0]))
     elif bad_case == "missing_row":
         rows = rows[:-1]
     elif bad_case == "unknown_bool":

@@ -71,6 +71,11 @@ def test_judge_groq_json_validate_failed_retries_once_then_fails_malformed(
     monkeypatch.setattr(judge, "get_client", lambda ep: make_judge_client(ep, handler))
     path = judge.run_judge("before", "after", data_dir=directory, limiter=fast_limiter())
     assert calls == 8  # 4 items * 2 attempts each
+    rows = results.read_jsonl(directory / "runs/before-vs-after-grades.jsonl")
+    req_rows = [r for r in rows if r["kind"] == "request"]
+    assert len(req_rows) == 8 and all(
+        r["tokens"] > 0 and r["outcome"] == "malformed" for r in req_rows
+    )
     summary = json.loads(path.read_text())
     assert summary["variants"]["before"]["failure_reasons"] == {"malformed": 2, "too_large": 0}
     assert summary["variants"]["after"]["failure_reasons"] == {"malformed": 2, "too_large": 0}
@@ -126,17 +131,18 @@ def test_judge_too_large_for_tpm_makes_no_call_and_records_too_large(tmp_path, m
     assert summary["variants"]["before"]["failure_reasons"] == {"malformed": 0, "too_large": 2}
 
 
-def test_judge_connection_error_records_error_request_row_and_raises_model_unavailable(
-    tmp_path, monkeypatch
+@pytest.mark.parametrize("failure", ["connect", "status_500"])
+def test_judge_connection_or_status_error_records_error_request_row_and_raises_model_unavailable(
+    tmp_path, monkeypatch, failure
 ) -> None:
     directory, _, judge_ep = write_answer_logs(tmp_path, monkeypatch)
-    monkeypatch.setattr(
-        judge,
-        "get_client",
-        lambda ep: make_judge_client(
-            ep, lambda request: (_ for _ in ()).throw(httpx.ConnectError("offline"))
-        ),
-    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if failure == "connect":
+            raise httpx.ConnectError("offline")
+        return httpx.Response(500, json={"error": "server error"})
+
+    monkeypatch.setattr(judge, "get_client", lambda ep: make_judge_client(ep, handler))
     with pytest.raises(ModelUnavailable, match="resum"):
         judge.run_judge("before", "after", data_dir=directory, limiter=fast_limiter())
     rows = results.read_jsonl(directory / "runs/before-vs-after-grades.jsonl")
@@ -206,6 +212,7 @@ def test_judge_same_day_and_next_day_resume_from_request_rows(tmp_path, monkeypa
         "context_limit",
         "dataset_revision",
         "sample_hash",
+        "sample_text_hash",
     ],
 )
 def test_judge_refuses_invalid_or_mismatched_answer_logs(tmp_path, monkeypatch, mismatch) -> None:
