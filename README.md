@@ -117,7 +117,7 @@ margin/                  FastAPI application and RAG services
     providers.py         Per-job model settings, clients, and embeddings
     vector_store.py      Local Chroma paths and collections
     records.py           Typed page, indexed chunk, and candidate records
-    search/              Config, index adapter, keyword tokens, fusion, reranking, pipeline
+    search/              Config, index adapter, BM25 cache, keyword tokens, fusion, reranking, pipeline
     retrieval.py         Application wrapper returning search items
   models/                Pydantic API contracts
 frontend/                Vite + React + TypeScript application

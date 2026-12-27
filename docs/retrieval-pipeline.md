@@ -85,7 +85,7 @@ This option has not been measured for retrieval quality; no improvement is claim
 
 Why: it complements embeddings for names, model numbers, financial terms, and exact phrases.
 
-Trade-off: BM25 indexes are cached in memory per scope (collection, tokenizer, and `document_id` or all documents; up to 8 LRU entries) and refreshed on `add`/`delete` or when `collection.count()` changes. Margin runs as one process; another process replacing text without changing the count is not detected.
+Trade-off: BM25 indexes are cached in memory per scope (collection, tokenizer, and `document_id` or all documents; up to 8 LRU entries) and refreshed on `add`/`delete`, or when `collection.count()` changes for the all-documents scope. Margin runs as one process; another process replacing text without changing the count is not detected.
 
 ## 5. Reciprocal Rank Fusion
 

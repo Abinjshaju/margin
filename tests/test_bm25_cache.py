@@ -74,7 +74,7 @@ def test_add_and_delete_refresh_document_and_all_scopes(tmp_path: Path) -> None:
     index.delete("d1")
     assert index.keyword_search("gamma", 5, "d1") == []
     assert index.keyword_search("gamma", 5, None) == []
-    # Add two more docs to d2 so beta has positive IDF in all-documents scope, or check d2 directly.
+    # Add two more filler documents so beta has positive IDF in the all-documents scope.
     index.add([_chunk("d3", 0, "filler three"), _chunk("d4", 0, "filler four")], [[0.1], [0.2]])
     assert [r["document_id"] for r in index.keyword_search("beta", 5, None)] == ["d2"]
 
@@ -213,10 +213,11 @@ def test_add_during_inflight_build_does_not_store_stale_entry() -> None:
     collection.count.side_effect = lambda: len(docs)
 
     def get_docs(**kwargs):
+        snapshot = {"documents": list(docs), "metadatas": list(metas)}
         if not build_started.is_set():
             build_started.set()
             assert allow_finish.wait(timeout=5)
-        return {"documents": list(docs), "metadatas": list(metas)}
+        return snapshot
 
     def add_docs(**kwargs):
         docs.extend(kwargs["documents"])
@@ -226,8 +227,15 @@ def test_add_during_inflight_build_does_not_store_stale_entry() -> None:
     collection.add.side_effect = add_docs
 
     index = ChromaBm25Index(collection, "whitespace")
-    results: list[list[dict]] = []
-    thread = threading.Thread(target=lambda: results.append(index.keyword_search("alpha", 5, "d1")))
+    outcome: list[object] = []
+
+    def run_search() -> None:
+        try:
+            outcome.append(index.keyword_search("alpha", 5, "d1"))
+        except BaseException as exc:  # pragma: no cover - surfaced below
+            outcome.append(exc)
+
+    thread = threading.Thread(target=run_search)
     thread.start()
     assert build_started.wait(timeout=5)
 
@@ -235,8 +243,62 @@ def test_add_during_inflight_build_does_not_store_stale_entry() -> None:
     allow_finish.set()
     thread.join(timeout=5)
 
+    assert len(outcome) == 1 and not isinstance(outcome[0], BaseException)
+    assert [r["chunk_id"] for r in outcome[0]] == [0]  # type: ignore[union-attr]
     # Stale build must not be cached; next search must see omega.
     assert [r["chunk_id"] for r in index.keyword_search("omega", 5, "d1")] == [3]
+
+
+def test_delete_during_inflight_build_does_not_store_stale_entry() -> None:
+    build_started = threading.Event()
+    allow_finish = threading.Event()
+    rows = [
+        ("alpha first", {"document_id": "d1", "filename": "doc.pdf", "page": 1, "chunk_id": 0}),
+        ("filler one", {"document_id": "d1", "filename": "doc.pdf", "page": 1, "chunk_id": 1}),
+        ("filler two", {"document_id": "d1", "filename": "doc.pdf", "page": 1, "chunk_id": 2}),
+    ]
+
+    collection = Mock()
+    collection.count.side_effect = lambda: len(rows)
+
+    def get_docs(**kwargs):
+        snapshot = {
+            "documents": [text for text, _ in rows],
+            "metadatas": [meta for _, meta in rows],
+        }
+        if not build_started.is_set():
+            build_started.set()
+            assert allow_finish.wait(timeout=5)
+        return snapshot
+
+    def delete_docs(**kwargs):
+        target = kwargs["where"]["document_id"]
+        rows[:] = [(text, meta) for text, meta in rows if meta["document_id"] != target]
+
+    collection.get.side_effect = get_docs
+    collection.delete.side_effect = delete_docs
+
+    index = ChromaBm25Index(collection, "whitespace")
+    outcome: list[object] = []
+
+    def run_search() -> None:
+        try:
+            outcome.append(index.keyword_search("alpha", 5, "d1"))
+        except BaseException as exc:  # pragma: no cover - surfaced below
+            outcome.append(exc)
+
+    thread = threading.Thread(target=run_search)
+    thread.start()
+    assert build_started.wait(timeout=5)
+
+    index.delete("d1")
+    allow_finish.set()
+    thread.join(timeout=5)
+
+    assert len(outcome) == 1 and not isinstance(outcome[0], BaseException)
+    assert [r["document_id"] for r in outcome[0]] == ["d1"]  # type: ignore[union-attr]
+    # Stale pre-delete build must not be cached.
+    assert index.keyword_search("alpha", 5, "d1") == []
 
 
 def test_caller_mutating_returned_candidate_does_not_alter_cache(tmp_path: Path) -> None:
@@ -321,4 +383,13 @@ def test_failed_add_or_delete_still_invalidates_cache(tmp_path: Path) -> None:
         pytest.raises(RuntimeError, match="db error"),
     ):
         index.delete("d1")
+    assert bm25_cache_module.cache_size() == 0
+
+    index.keyword_search("alpha", 5, "d1")
+    assert bm25_cache_module.cache_size() == 1
+    with (
+        patch.object(collection, "add", side_effect=RuntimeError("db add error")),
+        pytest.raises(RuntimeError, match="db add error"),
+    ):
+        index.add([_chunk("d1", 3, "omega")], [[0.5]])
     assert bm25_cache_module.cache_size() == 0
