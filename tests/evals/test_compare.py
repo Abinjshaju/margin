@@ -178,3 +178,22 @@ def test_compare_runs_refuses_mismatched_questions(tmp_path: Path) -> None:
         compare_runs(
             "baseline", "final", "tuning", data_dir=tmp_path, results_dir=tmp_path / "results"
         )
+
+
+def test_compare_runs_refuses_tampered_fingerprint_matching_rows(tmp_path: Path) -> None:
+    _write_log(
+        tmp_path / "runs" / "baseline-tuning.jsonl",
+        _identity(variant="baseline"),
+        _base_rows(),
+    )
+    after_path = tmp_path / "runs" / "final-tuning.jsonl"
+    _write_log(after_path, _identity(variant="final"), _base_rows(0.1))
+    records = [json.loads(line) for line in after_path.read_text().splitlines()]
+    for rec in records:
+        rec["fingerprint"] = "forged-uniform-fp"
+    after_path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in records))
+
+    with pytest.raises(ValueError, match="fingerprint"):
+        compare_runs(
+            "baseline", "final", "tuning", data_dir=tmp_path, results_dir=tmp_path / "results"
+        )

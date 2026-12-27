@@ -31,7 +31,14 @@ def _load_finished_run(log_path: Path, expected_split: str) -> LoadedRun:
 
     by_setup: dict[str, dict[str, dict[str, float]]] = defaultdict(dict)
     for row in items:
-        by_setup[str(row["setup"])][str(row["question_id"])] = dict(row["metrics"])
+        metrics = row.get("metrics")
+        if not isinstance(metrics, dict) or any(
+            not isinstance(metrics.get(m), (int, float)) for m in RETRIEVAL_METRICS
+        ):
+            raise ValueError(f"Run log question row is missing required metrics: {log_path}")
+        by_setup[str(row["setup"])][str(row["question_id"])] = {
+            m: float(metrics[m]) for m in RETRIEVAL_METRICS
+        }
     if not by_setup:
         raise ValueError(f"Run log contains no scored questions: {log_path}")
     return LoadedRun(fingerprint=fp, provenance=provenance, by_setup=dict(by_setup))

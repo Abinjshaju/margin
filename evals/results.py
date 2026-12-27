@@ -42,6 +42,8 @@ def load_finished_log(
     statuses = [row.get("status") for row in records if row.get("kind") == "status"]
     if not statuses or statuses[-1] != "complete":
         raise ValueError(f"Run log is not complete (status={statuses}): {path}")
+    if fp != fingerprint(records[0]["provenance"]):
+        raise ValueError(f"Run log fingerprint does not match provenance: {path}")
 
     items: list[dict[str, Any]] = []
     seen: set[Hashable] = set()
