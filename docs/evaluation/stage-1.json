@@ -4,9 +4,11 @@
   },
   "answers": {
     "baseline": {
+      "name": "baseline-answers",
       "status": "not measured yet"
     },
     "final": {
+      "name": "final-answers",
       "status": "not measured yet"
     }
   },
@@ -107,6 +109,7 @@
       "tokenizer": "whitespace"
     },
     "final": {
+      "name": "final-heldout",
       "status": "not measured yet"
     },
     "paired_comparison": {
@@ -363,6 +366,7 @@
           "p95": 5485.5585498327855
         }
       },
+      "status": "complete",
       "tokenizer": "whitespace"
     },
     {
@@ -398,6 +402,7 @@
           "p95": 11141.060489718802
         }
       },
+      "status": "complete",
       "tokenizer": "normalized"
     },
     {
@@ -433,6 +438,7 @@
           "p95": 7062.093553860905
         }
       },
+      "status": "complete",
       "tokenizer": "whitespace"
     },
     {
@@ -468,6 +474,7 @@
           "p95": 7918.703331291908
         }
       },
+      "status": "complete",
       "tokenizer": "whitespace"
     },
     {
@@ -503,6 +510,7 @@
           "p95": 1358.6682001652662
         }
       },
+      "status": "complete",
       "tokenizer": "whitespace"
     },
     {
@@ -538,6 +546,7 @@
           "p95": 1696.7099338478874
         }
       },
+      "status": "complete",
       "tokenizer": "normalized"
     },
     {
@@ -573,7 +582,19 @@
           "p95": 5330.837210395839
         }
       },
+      "status": "complete",
       "tokenizer": "whitespace"
+    },
+    {
+      "chunking": "tokens-384",
+      "commit": null,
+      "keyword_index_reused": null,
+      "machine": "not measured yet",
+      "name": "final-heldout",
+      "split": "heldout",
+      "stages_ms": {},
+      "status": "not measured yet",
+      "tokenizer": "normalized"
     }
   ],
   "summary": {

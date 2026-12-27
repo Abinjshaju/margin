@@ -1,0 +1,189 @@
+"""Pydantic schemas for committed evaluation summaries and comparisons."""
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from evals.metrics import RETRIEVAL_METRICS
+
+
+class _InputModel(BaseModel):
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
+
+class MachineInfo(_InputModel):
+    chip: str | None = None
+    memory_bytes: int | float | None = None
+
+
+class SearchModels(_InputModel):
+    embedding: str
+    reranker: str
+
+
+class SearchSettings(_InputModel):
+    split: str
+    variant: str
+    chunking: str
+    tokenizer: str
+    partial: bool = False
+
+
+class SearchProvenance(_InputModel):
+    commit: str
+    dataset_revision: str
+    sample_hash: str
+    models: SearchModels
+    settings: SearchSettings
+    machine: MachineInfo | None = None
+    fingerprint: str | None = None
+
+
+class MetricMeans(_InputModel):
+    recall_5: float = Field(alias="recall@5")
+    recall_25: float = Field(alias="recall@25")
+    mrr_10: float = Field(alias="mrr@10")
+    ndcg_10: float = Field(alias="ndcg@10")
+    passage_recall_5: float | None = Field(default=None, alias="passage_recall@5")
+
+    def as_dict(self) -> dict[str, float]:
+        values = {
+            "recall@5": float(self.recall_5),
+            "recall@25": float(self.recall_25),
+            "mrr@10": float(self.mrr_10),
+            "ndcg@10": float(self.ndcg_10),
+        }
+        if self.passage_recall_5 is not None:
+            values["passage_recall@5"] = float(self.passage_recall_5)
+        return values
+
+
+class TypeBreakdown(_InputModel):
+    question_count: int
+    means: MetricMeans
+
+
+class SetupMetrics(_InputModel):
+    question_count: int
+    means: MetricMeans
+    by_type: dict[str, TypeBreakdown] = Field(default_factory=dict)
+
+
+class SearchSetups(_InputModel):
+    hybrid_rerank: SetupMetrics = Field(alias="hybrid-rerank")
+
+
+class StageLatency(_InputModel):
+    p50: float
+    p95: float
+
+
+class SpeedSummary(_InputModel):
+    stages_ms: dict[str, StageLatency]
+
+
+class SearchSummary(_InputModel):
+    status: Literal["complete"]
+    question_count: int
+    provenance: SearchProvenance
+    setups: SearchSetups
+    speed: SpeedSummary
+
+
+class AnswerModels(_InputModel):
+    embedding: str | None = None
+    chat: str | None = None
+    answer: str | None = None
+
+    @model_validator(mode="after")
+    def _require_chat_or_answer(self) -> "AnswerModels":
+        if not (self.chat or self.answer):
+            raise ValueError("models must include 'chat' or 'answer'")
+        return self
+
+
+class AnswerTokens(_InputModel):
+    total_prompt_tokens: int
+    total_completion_tokens: int
+    mean_prompt_tokens: float
+    mean_completion_tokens: float
+
+
+class AnswerProvenance(_InputModel):
+    dataset_revision: str
+    sample_hash: str
+    models: AnswerModels
+    settings: SearchSettings
+
+
+class AnswerSummary(_InputModel):
+    status: Literal["complete"]
+    question_count: int
+    provenance: AnswerProvenance
+    tokens: AnswerTokens
+
+
+class GradeProvenance(_InputModel):
+    judge_model: str
+
+
+class GradeVariantStats(_InputModel):
+    question_count: int
+    graded_count: int
+    failed_count: int
+    correct_rate: float
+    mean_completeness: float | None = None
+    correct_refusal_rate: float | None = None
+    wrong_refusal_rate: float | None = None
+
+
+class GradesSummary(_InputModel):
+    status: Literal["complete"]
+    provenance: GradeProvenance
+    variants: dict[str, GradeVariantStats]
+    paired_differences: dict[str, Any] = Field(default_factory=dict)
+
+
+class AgreementDimension(_InputModel):
+    agreement_rate: float
+    cohens_kappa: float
+
+
+class AgreementSummary(_InputModel):
+    status: Literal["complete"]
+    judge_model: str
+    count: int
+    correct: AgreementDimension
+    declined: AgreementDimension
+
+
+class IntervalMetrics(_InputModel):
+    mean_diff: float
+    ci_low: float
+    ci_high: float
+
+
+class CompareSetup(_InputModel):
+    question_count: int
+    metrics: dict[str, IntervalMetrics]
+
+    @model_validator(mode="after")
+    def _require_retrieval_metrics(self) -> "CompareSetup":
+        for metric in RETRIEVAL_METRICS:
+            if metric not in self.metrics:
+                raise ValueError(f"missing required metric {metric!r}")
+        return self
+
+
+class CompareSetups(_InputModel):
+    hybrid_rerank: CompareSetup = Field(alias="hybrid-rerank")
+
+
+class CompareSummary(_InputModel):
+    status: Literal["complete"]
+    split: str
+    before: str
+    after: str
+    before_provenance: SearchProvenance
+    after_provenance: SearchProvenance
+    setups: CompareSetups

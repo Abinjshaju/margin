@@ -4,6 +4,7 @@ from typing import Any
 
 from evals import report_inputs, report_tuning
 from evals.metrics import RETRIEVAL_METRICS
+from evals.report_schemas import MachineInfo, SearchSummary
 from margin.services.search.config import RetrievalConfig
 
 # Commits made before the in-memory BM25 cache existed rebuilt the keyword index per query.
@@ -19,11 +20,11 @@ def _keyword_index_reused(commit: str | None) -> bool | None:
     return None
 
 
-def _format_machine(machine: dict[str, Any] | None) -> str:
-    if not machine:
+def _format_machine(machine: MachineInfo | None) -> str:
+    if machine is None:
         return "unknown"
-    chip = str(machine.get("chip") or "unknown")
-    mem_bytes = machine.get("memory_bytes")
+    chip = machine.chip or "unknown"
+    mem_bytes = machine.memory_bytes
     if isinstance(mem_bytes, (int, float)) and mem_bytes > 0:
         return f"{chip} ({round(mem_bytes / (1024**3))} GB)"
     return chip
@@ -38,15 +39,15 @@ def build_heldout_payload(
         data = inputs.summaries.get(fname)
         heldout[key] = (
             report_tuning.search_row(fname, data)
-            if data is not None
-            else {"status": "not measured yet"}
+            if isinstance(data, SearchSummary)
+            else {"status": "not measured yet", "name": fname}
         )
 
     heldout_comp = inputs.comparisons.get("baseline-vs-final-heldout")
     if heldout_comp is None:
         heldout["paired_comparison"] = {"status": "not measured yet"}
     else:
-        hr_metrics = heldout_comp["setups"]["hybrid-rerank"]["metrics"]
+        hr_metrics = heldout_comp.setups.hybrid_rerank.metrics
         paired_metrics = {
             m: report_tuning.interval_dict(hr_metrics[m], rebuild_diffs.get(m))
             for m in RETRIEVAL_METRICS
@@ -63,31 +64,50 @@ def build_heldout_payload(
 
 
 def build_speed_rows(inputs: report_inputs.ReportInputs) -> list[dict[str, Any]]:
-    """Build per-stage latency rows with commit-derived BM25 reuse flags."""
+    """Build per-stage latency rows (or not-measured-yet rows) with BM25 reuse flags."""
     rows: list[dict[str, Any]] = []
     for name in (*report_inputs.TUNING_VARIANTS, "baseline-heldout", "final-heldout"):
+        spec = report_inputs.SPECS_BY_NAME[name]
         data = inputs.summaries.get(name)
-        if data is None:
+        if not isinstance(data, SearchSummary):
+            rows.append(
+                {
+                    "status": "not measured yet",
+                    "name": name,
+                    "split": spec.split,
+                    "commit": None,
+                    "chunking": spec.chunking,
+                    "tokenizer": spec.tokenizer,
+                    "machine": "not measured yet",
+                    "keyword_index_reused": None,
+                    "stages_ms": {},
+                }
+            )
             continue
-        prov = data["provenance"]
-        speed = data.get("speed") or {}
+        prov = data.provenance
         rows.append(
             {
+                "status": "complete",
                 "name": name,
-                "split": prov["settings"]["split"],
-                "commit": prov.get("commit"),
-                "chunking": prov["settings"]["chunking"],
-                "tokenizer": prov["settings"]["tokenizer"],
-                "machine": _format_machine(prov.get("machine")),
-                "keyword_index_reused": _keyword_index_reused(prov.get("commit")),
-                "stages_ms": speed.get("stages_ms") or {},
+                "split": prov.settings.split,
+                "commit": prov.commit,
+                "chunking": prov.settings.chunking,
+                "tokenizer": prov.settings.tokenizer,
+                "machine": _format_machine(prov.machine),
+                "keyword_index_reused": _keyword_index_reused(prov.commit),
+                "stages_ms": {
+                    stage: {"p50": lat.p50, "p95": lat.p95}
+                    for stage, lat in data.speed.stages_ms.items()
+                },
             }
         )
     return rows
 
 
 def _build_speed_summary(speed_rows: list[dict[str, Any]], kept_rows: list[dict[str, Any]]) -> str:
-    tuning_speed = {r["name"]: r for r in speed_rows if r["split"] == "tuning"}
+    tuning_speed = {
+        r["name"]: r for r in speed_rows if r["split"] == "tuning" and r.get("status") == "complete"
+    }
     base = tuning_speed.get("baseline-tuning")
     if base is None:
         return "Speed comparison across keyword-index reuse is not available."

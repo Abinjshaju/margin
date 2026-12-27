@@ -4,6 +4,7 @@ from typing import Any
 
 from evals import report_inputs
 from evals.metrics import RETRIEVAL_METRICS
+from evals.report_schemas import CompareSummary, IntervalMetrics, SearchSummary
 from margin.services.search.config import RetrievalConfig
 
 
@@ -31,36 +32,37 @@ def interpret_with_rebuild(
     return describe_interval(diff, ci_low, ci_high)
 
 
-def interval_dict(raw: dict[str, float], rebuild_diff: float | None = None) -> dict[str, Any]:
-    diff, low, high = float(raw["mean_diff"]), float(raw["ci_low"]), float(raw["ci_high"])
+def interval_dict(raw: IntervalMetrics, rebuild_diff: float | None = None) -> dict[str, Any]:
     return {
-        "mean_diff": diff,
-        "ci_low": low,
-        "ci_high": high,
-        "interpretation": interpret_with_rebuild(diff, low, high, rebuild_diff),
+        "mean_diff": raw.mean_diff,
+        "ci_low": raw.ci_low,
+        "ci_high": raw.ci_high,
+        "interpretation": interpret_with_rebuild(
+            raw.mean_diff, raw.ci_low, raw.ci_high, rebuild_diff
+        ),
     }
 
 
 def search_row(
     name: str,
-    summary: dict[str, Any],
+    summary: SearchSummary,
     *,
     kept: bool = False,
-    comparison: dict[str, Any] | None = None,
+    comparison: CompareSummary | None = None,
     rebuild_diffs: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    settings = summary["provenance"]["settings"]
-    hr = summary["setups"]["hybrid-rerank"]
+    settings = summary.provenance.settings
+    hr = summary.setups.hybrid_rerank
     by_type = {
         qtype: {
-            "question_count": group["question_count"],
-            "means": {m: group["means"][m] for m in RETRIEVAL_METRICS},
+            "question_count": group.question_count,
+            "means": group.means.as_dict(),
         }
-        for qtype, group in sorted((hr.get("by_type") or {}).items())
+        for qtype, group in sorted(hr.by_type.items())
     }
     comp_metrics: dict[str, Any] | None = None
     if comparison is not None:
-        hr_comp = comparison["setups"]["hybrid-rerank"]["metrics"]
+        hr_comp = comparison.setups.hybrid_rerank.metrics
         comp_metrics = {
             m: interval_dict(hr_comp[m], (rebuild_diffs or {}).get(m)) for m in RETRIEVAL_METRICS
         }
@@ -68,27 +70,24 @@ def search_row(
             comp_metrics["passage_recall@5"] = interval_dict(
                 hr_comp["passage_recall@5"], (rebuild_diffs or {}).get("passage_recall@5")
             )
-    means: dict[str, float] = {m: hr["means"][m] for m in RETRIEVAL_METRICS}
-    if isinstance(hr["means"].get("passage_recall@5"), (int, float)):
-        means["passage_recall@5"] = float(hr["means"]["passage_recall@5"])
     return {
         "status": "complete",
         "name": name,
-        "commit": summary["provenance"].get("commit"),
-        "split": settings["split"],
-        "chunking": settings["chunking"],
-        "tokenizer": settings["tokenizer"],
+        "commit": summary.provenance.commit,
+        "split": settings.split,
+        "chunking": settings.chunking,
+        "tokenizer": settings.tokenizer,
         "kept": kept,
-        "question_count": summary["question_count"],
-        "means": means,
+        "question_count": summary.question_count,
+        "means": hr.means.as_dict(),
         "by_type": by_type,
         "comparison": comp_metrics,
     }
 
 
-def _same_search_settings(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    sa, sb = a["provenance"]["settings"], b["provenance"]["settings"]
-    return bool(sa["chunking"] == sb["chunking"] and sa["tokenizer"] == sb["tokenizer"])
+def _same_search_settings(a: SearchSummary, b: SearchSummary) -> bool:
+    sa, sb = a.provenance.settings, b.provenance.settings
+    return bool(sa.chunking == sb.chunking and sa.tokenizer == sb.tokenizer)
 
 
 def build_rebuild_variance(
@@ -96,16 +95,16 @@ def build_rebuild_variance(
 ) -> tuple[dict[str, Any] | None, dict[str, float]]:
     """Extract Chroma index rebuild variance from equal-settings tuning runs."""
     base = inputs.summaries.get("baseline-tuning")
-    if base is None:
+    if not isinstance(base, SearchSummary):
         return None, {}
     for spec in report_inputs.TUNING_SPECS:
         if spec.name == "baseline-tuning":
             continue
         other = inputs.summaries.get(spec.name)
-        if other is not None and _same_search_settings(base, other):
-            bm = base["setups"]["hybrid-rerank"]["means"]
-            om = other["setups"]["hybrid-rerank"]["means"]
-            diffs = {m: abs(float(om[m]) - float(bm[m])) for m in RETRIEVAL_METRICS}
+        if isinstance(other, SearchSummary) and _same_search_settings(base, other):
+            bm = base.setups.hybrid_rerank.means.as_dict()
+            om = other.setups.hybrid_rerank.means.as_dict()
+            diffs = {m: abs(om[m] - bm[m]) for m in RETRIEVAL_METRICS}
             payload = {
                 "reference": search_row("baseline-tuning", base),
                 "rebuilt": search_row(spec.name, other),
@@ -129,10 +128,14 @@ def build_tuning_rows(
             and spec.chunking == "chars-4000"
             and spec.tokenizer == "whitespace"
         )
-        if data is not None and spec.name != "baseline-tuning" and baseline_data is not None:
-            if _same_search_settings(baseline_data, data):
-                continue
-        elif data is None and is_rebuild_control:
+        if (
+            isinstance(data, SearchSummary)
+            and spec.name != "baseline-tuning"
+            and isinstance(baseline_data, SearchSummary)
+            and _same_search_settings(baseline_data, data)
+        ):
+            continue
+        if data is None and is_rebuild_control:
             continue
 
         is_kept = (
@@ -140,7 +143,7 @@ def build_tuning_rows(
             and spec.chunking == app_default.chunking
             and spec.tokenizer == app_default.tokenizer
         )
-        if data is None:
+        if not isinstance(data, SearchSummary):
             rows.append(
                 {
                     "status": "not measured yet",

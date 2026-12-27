@@ -121,7 +121,7 @@ def _render_tuning_intervals(tuning: list[dict[str, Any]]) -> list[str]:
 def _render_rebuild_variance(variance: dict[str, Any] | None) -> list[str]:
     lines = ["## Chroma Approximate Index Variance", ""]
     if variance is None:
-        lines.append("Chroma index rebuild comparison: not measured yet.")
+        lines.append("- `baseline-cached-tuning`: not measured yet.")
         return lines
     ref, reb = variance["reference"], variance["rebuilt"]
     rm, bm = ref["means"], reb["means"]
@@ -156,8 +156,9 @@ def _render_heldout_section(heldout: dict[str, Any]) -> list[str]:
         ):
             if heldout[key].get("status") != "not measured yet" and heldout[key].get("by_type"):
                 lines.extend(["", *_render_by_type_table(label, heldout[key])])
-    if heldout["final"].get("status") == "not measured yet":
-        lines.extend(["", "- `final-heldout`: not measured yet."])
+    for key, fname in (("baseline", "baseline-heldout"), ("final", "final-heldout")):
+        if heldout[key].get("status") == "not measured yet":
+            lines.extend(["", f"- `{fname}`: not measured yet."])
     paired = heldout["paired_comparison"]
     if paired["status"] == "not measured yet":
         lines.append(
@@ -207,9 +208,10 @@ def _reuse_label(value: bool | None) -> str:
 
 
 def _render_speed_section(speed_rows: list[dict[str, Any]]) -> list[str]:
-    no_reuse = [f"`{r['name']}`" for r in speed_rows if r["keyword_index_reused"] is False]
-    reused = [f"`{r['name']}`" for r in speed_rows if r["keyword_index_reused"] is True]
-    unknown = [f"`{r['name']}`" for r in speed_rows if r["keyword_index_reused"] is None]
+    complete_rows = [r for r in speed_rows if r.get("status") == "complete"]
+    no_reuse = [f"`{r['name']}`" for r in complete_rows if r["keyword_index_reused"] is False]
+    reused = [f"`{r['name']}`" for r in complete_rows if r["keyword_index_reused"] is True]
+    unknown = [f"`{r['name']}`" for r in complete_rows if r["keyword_index_reused"] is None]
     reuse_notes: list[str] = []
     if no_reuse:
         reuse_notes.append(f"Runs without BM25 reuse: {', '.join(no_reuse)}.")
@@ -233,6 +235,13 @@ def _render_speed_section(speed_rows: list[dict[str, Any]]) -> list[str]:
         "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in speed_rows:
+        if row.get("status") != "complete":
+            lines.append(
+                f"| {row['name']} | {row['split']} | not measured yet | not measured yet "
+                "| not measured yet | not measured yet | not measured yet | not measured yet "
+                "| not measured yet | not measured yet |"
+            )
+            continue
         stages = row["stages_ms"]
         lines.append(
             f"| {row['name']} | {row['split']} | {row['machine']} "

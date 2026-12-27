@@ -87,13 +87,14 @@ P50 / P95 latency in milliseconds (`hybrid-rerank`), with embedding time in its 
 | baseline-cached-tuning | tuning | Apple M2 Pro (16 GB) | yes | 37.8 / 46.0 | 4.0 / 5.9 | 279.3 / 359.4 | 0.0 / 0.0 | 960.7 / 969.8 | 1292.8 / 1358.7 |
 | tokens384-normalized-tuning | tuning | Apple M2 Pro (16 GB) | yes | 40.9 / 47.7 | 9.6 / 14.6 | 730.8 / 900.4 | 0.0 / 0.0 | 721.3 / 742.9 | 1516.0 / 1696.7 |
 | baseline-heldout | heldout | Apple M2 Pro (16 GB) | no | 43.6 / 48.8 | 4.8 / 5.5 | 4138.7 / 4314.4 | 0.0 / 0.1 | 960.9 / 970.7 | 5155.7 / 5330.8 |
+| final-heldout | heldout | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet |
 
 ## Held-Out Answers, Judge Grades, and Human Agreement
 
-Price table: OpenAI API pricing (https://openai.com/api/pricing/, date: not set, rates: price not set).
+Price table: OpenAI API pricing (https://openai.com/api/pricing/, date: not set, status: price not set; rates per 1M tokens: embedding input=price not set/1M; answer input=price not set/1M, output=price not set/1M; judge input=price not set/1M, output=price not set/1M).
 
-- **Baseline answers:** not measured yet.
-- **Final answers:** not measured yet.
+- **Baseline answers (`baseline-answers`):** not measured yet.
+- **Final answers (`final-answers`):** not measured yet.
 
 - **Blinded judge grades (`baseline-vs-final-grades`):** not measured yet.
 

@@ -3,6 +3,7 @@
 from typing import Any
 
 from evals import pricing, report_heldout, report_inputs, report_outcomes, report_tuning
+from evals.report_schemas import AgreementSummary
 
 SAMPLE_CAVEAT = (
     "These results use 20,000 sampled documents from EnterpriseRAG-Bench, which is easier "
@@ -43,6 +44,8 @@ def build_report_payload(inputs: report_inputs.ReportInputs) -> dict[str, Any]:
             inputs.summaries.get("baseline-vs-final-grades")
         ),
         "agreement": (
-            agreement_data if agreement_data is not None else {"status": "not measured yet"}
+            agreement_data.model_dump()
+            if isinstance(agreement_data, AgreementSummary)
+            else {"status": "not measured yet"}
         ),
     }
