@@ -18,7 +18,7 @@ T = TypeVar("T")
 Kind = Literal["document", "query"]
 
 
-class EmbeddingUnavailable(RuntimeError):
+class ModelUnavailable(RuntimeError):
     pass
 
 
@@ -28,9 +28,7 @@ async def model_call(operation: Callable[[], Awaitable[T]]) -> T:
         # three HTTP attempts total. An outer retry would multiply those attempts.
         return await operation()
     except (APIConnectionError, APITimeoutError, APIStatusError):
-        raise EmbeddingUnavailable(
-            "Embedding service unavailable; this run can be resumed"
-        ) from None
+        raise ModelUnavailable("Model service unavailable; this run can be resumed") from None
 
 
 def cache_key(model: str, kind: Kind, text: str) -> str:

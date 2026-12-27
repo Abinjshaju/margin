@@ -84,7 +84,11 @@ python -m evals run --split tuning --variant tokens384 --chunking tokens-384
 python -m evals run --split tuning --variant normalized --tokenizer normalized
 python -m evals run --split heldout --variant baseline --setups all
 python -m evals run --split tuning --variant timing --setups hybrid-rerank --limit-documents 500 --limit-questions 30
+python -m evals answers --variant baseline
+python -m evals answers --variant final --chunking tokens-384 --tokenizer normalized
 ```
+
+`evals answers` selects 100 type-balanced held-out questions (including `high_level` and `info_not_found`), runs `hybrid-rerank` (`k=5`) for all questions before loading `MARGIN_CHAT_*`, checks the 16,384-token context limit and `finish_reason`, logs raw answers/citations under `data/`, and writes `evals/results/<variant>-answers.json` without document text.
 
 Real runs require clean tracked files, prepared data and machine chip/memory
 information. The default `--max-cost 0` refuses paid hosts. `--data-dir` selects

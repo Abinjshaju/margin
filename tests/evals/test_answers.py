@@ -1,0 +1,452 @@
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import httpx
+import pytest
+from openai import AsyncOpenAI
+
+from evals import answers, embed_cache, preparation, provenance, results
+from evals.budget import PaidProviderRefused
+from evals.embed_cache import ModelUnavailable
+from evals.options import RunOptions
+from evals.records import Document, Question
+from evals.scoring import InvalidRun
+from evals.smoke import FakeRanker
+from margin.services import generation, providers
+from margin.services.search import pipeline, reranking
+
+
+def _heldout_300() -> list[Question]:
+    counts = {
+        "basic": 105,
+        "semantic": 75,
+        "intra_document_reasoning": 24,
+        "project_related": 24,
+        "constrained": 18,
+        "conflicting_info": 12,
+        "completeness": 12,
+        "miscellaneous": 12,
+        "high_level": 6,
+        "info_not_found": 12,
+    }
+    questions = []
+    for kind, count in counts.items():
+        for i in range(count):
+            expected = () if kind in {"high_level", "info_not_found"} else ("doc-a",)
+            questions.append(
+                Question(f"{kind}-{i:03}", kind, f"amber {kind} {i}", expected, "", ())
+            )
+    return questions
+
+
+@pytest.fixture
+def offline_answers(tmp_path, monkeypatch):
+    documents = [
+        Document("doc-a", "wiki", "Amber title", "amber project revenue grew"),
+        Document("doc-b", "wiki", "Birch title", "birch project cost fell"),
+    ]
+    questions = [
+        Question("q-1", "basic", "amber", ("doc-a",), "", ()),
+        Question("q-2", "high_level", "birch", (), "", ()),
+        Question("q-3", "info_not_found", "missing", (), "", ()),
+    ]
+    sample = tmp_path / "sample.jsonl"
+    sample.write_text(
+        "\n".join(
+            json.dumps({"id": d.id, "source": d.source, "title": d.title, "text": d.text})
+            for d in documents
+        )
+        + "\n"
+    )
+    from evals.manifest import ids_hash
+
+    manifest = SimpleNamespace(
+        revision="test-revision",
+        sample_size=2,
+        sample_ids_sha256=ids_hash(["doc-a", "doc-b"]),
+        source_counts={"wiki": 2},
+    )
+    monkeypatch.setattr(preparation, "load_manifest", lambda: manifest)
+    monkeypatch.setattr(answers, "load_manifest", lambda: manifest)
+    monkeypatch.setattr(answers, "load_questions", lambda *args: questions)
+    monkeypatch.setattr(answers, "require_clean_checkout", lambda: "test-commit")
+    monkeypatch.setattr(preparation, "token_counter", lambda: lambda text: 10)
+    monkeypatch.setattr(answers, "count_tokens", lambda text: len(text.split()))
+    monkeypatch.setattr(
+        provenance, "machine_info", lambda: {"chip": "test-chip", "memory_bytes": 1024}
+    )
+    monkeypatch.setattr(results, "RESULTS_DIR", tmp_path / "published")
+    monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: FakeRanker())
+
+    embed_ep = providers.ModelEndpoint("http://localhost:11434/v1", "ollama", "nomic-embed-text")
+    chat_ep = providers.ModelEndpoint("http://localhost:11434/v1", "ollama", "margin-gemma4")
+    monkeypatch.setattr(
+        answers,
+        "resolve_endpoint",
+        lambda job: embed_ep if job == "embedding" else chat_ep,
+    )
+    monkeypatch.setattr(
+        generation,
+        "resolve_endpoint",
+        lambda job: embed_ep if job == "embedding" else chat_ep,
+    )
+
+    async def fake_embed(texts, kind):
+        return [[1.0, 0.0] if "amber" in text else [0.0, 1.0] for text in texts]
+
+    monkeypatch.setattr(embed_cache, "embed_texts", AsyncMock(side_effect=fake_embed))
+    monkeypatch.setattr(pipeline, "embed_texts", AsyncMock(side_effect=fake_embed))
+    return tmp_path, questions, chat_ep
+
+
+def test_balanced_selection_picks_100_including_unscorable_and_is_order_independent() -> None:
+    pool = _heldout_300()
+    selected = answers.select_balanced_questions(pool, target=100)
+    assert len(selected) == 100
+    by_type = {}
+    for q in selected:
+        by_type[q.type] = by_type.get(q.type, 0) + 1
+    assert by_type["high_level"] == 6
+    assert by_type["info_not_found"] == 10
+    assert sum(by_type.values()) == 100
+    assert answers.select_balanced_questions(list(reversed(pool)), target=100) == selected
+
+
+def test_extract_citations_reads_single_and_grouped_and_counts_invalid() -> None:
+    valid, invalid = answers.extract_citations("See [1] and [1, 2, 9, 0].", source_count=2)
+    assert valid == [1, 2]
+    assert invalid == [9, 0]
+
+
+def test_phase1_finishes_before_first_chat_call_and_summary_has_no_text(
+    offline_answers, monkeypatch
+) -> None:
+    directory, _, chat_ep = offline_answers
+    events: list[str] = []
+
+    original_search = answers.search
+
+    async def tracked_search(*args, **kwargs):
+        events.append("search")
+        return await original_search(*args, **kwargs)
+
+    monkeypatch.setattr(answers, "search", tracked_search)
+
+    def chat_handler(request: httpx.Request) -> httpx.Response:
+        events.append("chat")
+        return httpx.Response(
+            200,
+            json={
+                "id": "chat-1",
+                "object": "chat.completion",
+                "created": 0,
+                "model": chat_ep.model,
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "Answer [1, 9]."},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 50, "completion_tokens": 10, "total_tokens": 60},
+            },
+        )
+
+    transport = httpx.MockTransport(chat_handler)
+    client = AsyncOpenAI(
+        api_key=chat_ep.api_key,
+        base_url=chat_ep.base_url,
+        http_client=httpx.AsyncClient(transport=transport),
+    )
+    monkeypatch.setattr(generation, "get_client", lambda ep: client)
+
+    path = answers.run_answers(
+        RunOptions(
+            setups=("hybrid-rerank",), split="heldout", variant="baseline", data_dir=directory
+        )
+    )
+    assert path == results.RESULTS_DIR / "baseline-answers.json"
+
+    first_chat = events.index("chat")
+    assert all(ev == "search" for ev in events[:first_chat])
+    assert events.count("search") == 3 and events.count("chat") == 3
+
+    summary = json.loads(path.read_text())
+    assert summary["status"] == "complete"
+    assert summary["question_count"] == 3
+    assert summary["failed_count"] == 0
+    assert summary["provenance"]["context_limit"] == answers.CONTEXT_LIMIT == 16384
+    assert summary["citations"]["total_valid_citations"] == 3
+    assert summary["citations"]["total_invalid_citations"] == 3
+    assert summary["citations"]["expected_citations"] == 1
+    encoded = json.dumps(summary)
+    assert "amber project revenue grew" not in encoded
+    assert "Answer [1, 9]." not in encoded
+
+
+def test_context_limit_or_length_finish_invalidates_run(offline_answers, monkeypatch) -> None:
+    directory, _, _ = offline_answers
+    monkeypatch.setattr(
+        answers,
+        "generate_answer_details",
+        AsyncMock(
+            return_value=generation.GeneratedAnswer(
+                text="Cut off",
+                citations=[],
+                prompt_tokens=16300,
+                completion_tokens=84,
+                finish_reason="stop",
+            )
+        ),
+    )
+    with pytest.raises(InvalidRun, match="context"):
+        answers.run_answers(
+            RunOptions(
+                setups=("hybrid-rerank",), split="heldout", variant="too-long", data_dir=directory
+            )
+        )
+    assert not results.RESULTS_DIR.exists()
+
+    monkeypatch.setattr(
+        answers,
+        "generate_answer_details",
+        AsyncMock(
+            return_value=generation.GeneratedAnswer(
+                text="Truncated",
+                citations=[],
+                prompt_tokens=100,
+                completion_tokens=50,
+                finish_reason="length",
+            )
+        ),
+    )
+    with pytest.raises(InvalidRun, match="length"):
+        answers.run_answers(
+            RunOptions(
+                setups=("hybrid-rerank",), split="heldout", variant="len-stop", data_dir=directory
+            )
+        )
+    assert not results.RESULTS_DIR.exists()
+
+
+def test_empty_answer_is_recorded_as_failure_not_skipped(offline_answers, monkeypatch) -> None:
+    directory, _, _ = offline_answers
+    monkeypatch.setattr(
+        answers,
+        "generate_answer_details",
+        AsyncMock(
+            return_value=generation.GeneratedAnswer(
+                text="   ",
+                citations=[],
+                prompt_tokens=20,
+                completion_tokens=0,
+                finish_reason="stop",
+            )
+        ),
+    )
+    path = answers.run_answers(
+        RunOptions(
+            setups=("hybrid-rerank",), split="heldout", variant="empty-ans", data_dir=directory
+        )
+    )
+    summary = json.loads(path.read_text())
+    assert summary["question_count"] == 3
+    assert summary["failed_count"] == 3
+    rows = [
+        json.loads(line)
+        for line in (directory / "runs/empty-ans-answers.jsonl").read_text().splitlines()
+        if json.loads(line)["kind"] == "answer"
+    ]
+    assert len(rows) == 3 and all(row["failed"] is True for row in rows)
+
+
+def test_resume_repeats_no_chat_call_and_partial_never_publishes(
+    offline_answers, monkeypatch
+) -> None:
+    directory, _, _ = offline_answers
+    calls = 0
+    fail = True
+
+    async def flaky_chat(question, context):
+        nonlocal calls
+        calls += 1
+        if fail and calls == 2:
+            raise RuntimeError("chat interrupted")
+        return generation.GeneratedAnswer("Answer [1]", [], 30, 5, "stop")
+
+    monkeypatch.setattr(answers, "generate_answer_details", flaky_chat)
+    with pytest.raises(RuntimeError, match="chat interrupted"):
+        answers.run_answers(
+            RunOptions(
+                setups=("hybrid-rerank",),
+                split="heldout",
+                variant="resume-test",
+                data_dir=directory,
+            )
+        )
+    assert not results.RESULTS_DIR.exists()
+
+    calls = 0
+    fail = False
+    path = answers.run_answers(
+        RunOptions(
+            setups=("hybrid-rerank",), split="heldout", variant="resume-test", data_dir=directory
+        )
+    )
+    assert calls == 2  # only q-2 and q-3 remain; q-1 is not repeated
+    assert json.loads(path.read_text())["question_count"] == 3
+
+    # Partial run writes under data_dir/runs and is marked partial.
+    partial_path = answers.run_answers(
+        RunOptions(
+            setups=("hybrid-rerank",),
+            split="heldout",
+            variant="part-test",
+            data_dir=directory,
+            limit_questions=1,
+        )
+    )
+    assert partial_path.parent == directory / "runs"
+    assert json.loads(partial_path.read_text())["status"] == "partial"
+
+
+def test_paid_chat_host_is_refused_at_zero_budget(offline_answers, monkeypatch) -> None:
+    directory, _, _ = offline_answers
+    paid = providers.ModelEndpoint(None, "sk-secret", "gpt-4o-mini")
+    embed = providers.ModelEndpoint("http://localhost", "o", "m")
+    monkeypatch.setattr(
+        answers,
+        "resolve_endpoint",
+        lambda job: paid if job == "chat" else embed,
+    )
+    with pytest.raises(PaidProviderRefused):
+        answers.run_answers(
+            RunOptions(
+                setups=("hybrid-rerank",),
+                split="heldout",
+                variant="paid-chat",
+                data_dir=directory,
+                max_cost=0.0,
+            )
+        )
+
+
+def test_answers_cli_parses_options(monkeypatch) -> None:
+    import sys
+
+    from evals import __main__
+
+    captured: list[RunOptions] = []
+
+    def fake_run(options: RunOptions):
+        captured.append(options)
+        return results.RESULTS_DIR / "v-answers.json"
+
+    monkeypatch.setattr(answers, "run_answers", fake_run)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "evals",
+            "answers",
+            "--variant",
+            "v1",
+            "--chunking",
+            "tokens-384",
+            "--tokenizer",
+            "normalized",
+            "--limit-questions",
+            "5",
+        ],
+    )
+    __main__.main()
+    assert len(captured) == 1
+    assert captured[0].variant == "v1"
+    assert captured[0].chunking == "tokens-384"
+    assert captured[0].tokenizer == "normalized"
+    assert captured[0].limit_questions == 5
+
+
+def test_missing_usage_from_chat_server_invalidates_run(offline_answers, monkeypatch) -> None:
+    directory, _, chat_ep = offline_answers
+    client = AsyncOpenAI(
+        api_key=chat_ep.api_key,
+        base_url=chat_ep.base_url,
+        http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(
+                    200,
+                    json={
+                        "id": "chat-1",
+                        "object": "chat.completion",
+                        "created": 0,
+                        "model": chat_ep.model,
+                        "choices": [
+                            {
+                                "index": 0,
+                                "message": {"role": "assistant", "content": "Answer [1]."},
+                                "finish_reason": "stop",
+                            }
+                        ],
+                    },
+                )
+            )
+        ),
+    )
+    monkeypatch.setattr(generation, "get_client", lambda ep: client)
+    with pytest.raises(InvalidRun, match="usage"):
+        answers.run_answers(
+            RunOptions(
+                setups=("hybrid-rerank",), split="heldout", variant="no-usage", data_dir=directory
+            )
+        )
+
+
+def test_prompt_estimate_plus_reserve_exceeding_context_invalidates_before_chat(
+    offline_answers, monkeypatch
+) -> None:
+    directory, _, _ = offline_answers
+    chat_mock = AsyncMock(side_effect=AssertionError("Chat server must not be called"))
+    monkeypatch.setattr(answers, "generate_answer_details", chat_mock)
+    monkeypatch.setattr(answers, "count_tokens", lambda text: 15000)
+    with pytest.raises(InvalidRun, match="context"):
+        answers.run_answers(
+            RunOptions(
+                setups=("hybrid-rerank",), split="heldout", variant="est-over", data_dir=directory
+            )
+        )
+    chat_mock.assert_not_awaited()
+
+
+def test_prompt_hash_reflects_user_message_formatting(monkeypatch) -> None:
+    before = answers.prompt_template_hash()
+    monkeypatch.setattr(
+        answers,
+        "_prepare_grounded_request",
+        lambda q, ctx: (f"CHANGED: {q}", []),
+    )
+    after = answers.prompt_template_hash()
+    assert before != after
+
+
+def test_chat_connection_error_raises_resumable_model_unavailable(
+    offline_answers, monkeypatch
+) -> None:
+    directory, _, chat_ep = offline_answers
+    client = AsyncOpenAI(
+        api_key=chat_ep.api_key,
+        base_url=chat_ep.base_url,
+        http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda request: (_ for _ in ()).throw(httpx.ConnectError("offline"))
+            )
+        ),
+    )
+    monkeypatch.setattr(generation, "get_client", lambda ep: client)
+    with pytest.raises(ModelUnavailable, match="resum"):
+        answers.run_answers(
+            RunOptions(
+                setups=("hybrid-rerank",), split="heldout", variant="conn-err", data_dir=directory
+            )
+        )

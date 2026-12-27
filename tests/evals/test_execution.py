@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from evals import embed_cache, execution, indexing, provenance, results, runner
+from evals import embed_cache, execution, indexing, preparation, provenance, results, runner
 from evals.embed_cache import EmbeddingCache
 from evals.indexing import BuiltIndex
 from evals.manifest import ids_hash
@@ -44,12 +44,13 @@ def offline_run(tmp_path, monkeypatch):
         sample_ids_sha256=ids_hash(["a", "b"]),
         source_counts={"wiki": 2},
     )
+    monkeypatch.setattr(preparation, "load_manifest", lambda: description)
     monkeypatch.setattr(runner, "load_manifest", lambda: description)
     monkeypatch.setattr(runner, "load_questions", lambda *args: questions)
     monkeypatch.setattr(runner, "require_clean_checkout", lambda: "test-commit")
     endpoint = ModelEndpoint("http://localhost/v1", "ollama", "fixed-vectors")
     monkeypatch.setattr(runner, "resolve_endpoint", lambda job: endpoint)
-    monkeypatch.setattr(runner, "token_counter", lambda: lambda text: 10)
+    monkeypatch.setattr(preparation, "token_counter", lambda: lambda text: 10)
     monkeypatch.setattr(
         provenance, "machine_info", lambda: {"chip": "test-chip", "memory_bytes": 1024}
     )
@@ -255,7 +256,7 @@ def test_tokenizer_initialization_failure_invalidates_before_embedding(
     offline_run, monkeypatch
 ) -> None:
     directory, cached, live = offline_run
-    monkeypatch.setattr(runner, "token_counter", Mock(side_effect=RuntimeError("bad archive")))
+    monkeypatch.setattr(preparation, "token_counter", Mock(side_effect=RuntimeError("bad archive")))
     with pytest.raises(InvalidRun, match="Tokenizer"):
         runner.run(
             RunOptions(

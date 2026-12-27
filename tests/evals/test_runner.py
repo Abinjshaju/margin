@@ -9,7 +9,7 @@ import pytest
 
 from evals import embed_cache, indexing
 from evals.budget import PaidProviderRefused, check_budget
-from evals.embed_cache import EmbeddingCache, EmbeddingUnavailable
+from evals.embed_cache import EmbeddingCache, ModelUnavailable
 from evals.options import RunOptions
 from evals.remembering import RememberingIndex
 from evals.results import RunLog, summarize
@@ -104,7 +104,7 @@ def test_embedding_service_failure_retries_three_times_and_can_resume(
             with EmbeddingCache(tmp_path / "cache.sqlite3") as cache:
                 await cache.embed(["text"], "document", endpoint, 0)
 
-    with pytest.raises(EmbeddingUnavailable, match="resum"):
+    with pytest.raises(ModelUnavailable, match="resum"):
         asyncio.run(request())
     assert calls.call_count == 3
     delays = [call.args[0] for call in waits.await_args_list]
