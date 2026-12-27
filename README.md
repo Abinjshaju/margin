@@ -112,6 +112,8 @@ margin/                  FastAPI application and RAG services
   routes/                HTTP upload and chat endpoints
   services/              PDF ingestion, providers, storage, and generation
     extraction.py        Page-preserving PDF extraction
+    chunking.py          Character baseline and token-bounded page chunks
+    tokens.py / ranker.py Shared tokenizer counts and FlashRank lifecycle
     providers.py         Per-job model settings, clients, and embeddings
     vector_store.py      Local Chroma paths and collections
     records.py           Typed page, indexed chunk, and candidate records

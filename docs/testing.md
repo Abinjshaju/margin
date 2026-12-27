@@ -40,6 +40,12 @@ all three status values and SSE event order. Frontend API tests exercise the
 public stream parser with fragmented input and verify that the new retrieval
 event leaves citation and text callbacks unchanged.
 
+`tests/test_chunking.py` uses a small offline WordPiece tokenizer to check token
+caps, exact Unicode slices, paragraph overlap, repeated table headers and the
+reranker's question budget. It requires no cached model or downloads. Run it with
+`.venv/bin/python -m pytest tests/test_chunking.py -q`. The app and golden fixture
+retain the character baseline; token options have no measured quality claim.
+
 ## Pinned public dataset and document metrics
 
 ```bash
@@ -74,6 +80,7 @@ python -m evals run --smoke
 export MARGIN_EMBEDDING_BASE_URL=http://localhost:11434/v1
 export MARGIN_EMBEDDING_MODEL=nomic-embed-text
 python -m evals run --split tuning --variant baseline
+python -m evals run --split tuning --variant tokens384 --chunking tokens-384
 python -m evals run --split heldout --variant baseline --setups all
 python -m evals run --split tuning --variant timing --setups hybrid-rerank --limit-documents 500 --limit-questions 30
 ```
@@ -89,7 +96,11 @@ indexes have completion markers; interrupted builds rebuild from cached vectors.
 Raw JSONL under the data folder resumes only with the same fingerprint; a changed
 commit, model, sample or settings requires another variant. Reranker failures
 invalidate the run. Token counts include the Nomic prefix without truncation or
-padding; the summary counts chunks over 2,048 embedding tokens.
+padding and include two special tokens; the summary counts chunks over 2,048
+embedding tokens. `--chunking` defaults to `chars-4000` and also accepts
+`tokens-256` and `tokens-384`. It applies to every setup and index, selects a
+separate index folder, and is recorded in settings and fingerprints. Tokenizer
+initialization failures invalidate real runs rather than using the app fallback.
 
 Quality comparisons reuse candidate searches only within each question. Speed
 uses fresh query embeddings and an unwrapped hybrid-rerank index: one warm-up,

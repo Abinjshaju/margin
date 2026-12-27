@@ -1,10 +1,13 @@
 """Explicit switches for the existing retrieval pipeline."""
 
 from dataclasses import dataclass
+from typing import ClassVar
 
 
 @dataclass(frozen=True)
 class RetrievalConfig:
+    CHUNKING_OPTIONS: ClassVar[tuple[str, ...]] = ("chars-4000", "tokens-256", "tokens-384")
+
     keyword: bool = True
     dense: bool = True
     rerank: bool = True
@@ -13,12 +16,16 @@ class RetrievalConfig:
     tokenizer: str = "whitespace"
 
     def __post_init__(self) -> None:
-        if self.chunking != "chars-4000":
+        if self.chunking not in self.CHUNKING_OPTIONS:
             raise ValueError(f"Unsupported chunking: {self.chunking}")
         if self.tokenizer != "whitespace":
             raise ValueError(f"Unsupported tokenizer: {self.tokenizer}")
         if self.candidate_k < 1:
             raise ValueError("candidate_k must be positive")
+
+    @property
+    def token_limit(self) -> int | None:
+        return int(self.chunking.split("-")[1]) if self.chunking.startswith("tokens-") else None
 
     @classmethod
     def baseline(cls) -> "RetrievalConfig":

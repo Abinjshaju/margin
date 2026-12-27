@@ -10,9 +10,9 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from evals.setups import SETUPS
+from evals.setups import configured_setups
 from margin.services.providers import ModelEndpoint
-from margin.services.search.reranking import RERANKER_MODEL
+from margin.services.ranker import RERANKER_MODEL
 
 ROOT = Path(__file__).resolve().parents[1]
 logger = logging.getLogger(__name__)
@@ -56,6 +56,7 @@ def machine_info() -> dict[str, object]:
 def provenance(
     commit: str, revision: str, sample_hash: str, endpoint: ModelEndpoint, settings: dict[str, Any]
 ) -> dict[str, Any]:
+    setups = configured_setups(settings.get("chunking", "chars-4000"))
     machine = machine_info()
     if not settings.get("smoke") and (machine["chip"] is None or machine["memory_bytes"] is None):
         raise ValueError("Real evaluations require available machine chip and memory information")
@@ -69,7 +70,7 @@ def provenance(
         ).hexdigest(),
         "settings": {
             **settings,
-            "setups": {name: asdict(SETUPS[name]) for name in settings["setup_names"]},
+            "setups": {name: asdict(setups[name]) for name in settings["setup_names"]},
         },
         "machine": machine,
         "libraries": {

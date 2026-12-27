@@ -11,7 +11,7 @@ from evals.records import Question
 from evals.remembering import RememberingIndex
 from evals.results import RunLog, summarize
 from evals.scoring import InvalidRun, score_question, validate_reranking
-from evals.setups import SETUPS
+from evals.setups import configured_setups
 from margin.services.providers import ModelEndpoint
 from margin.services.search import SearchResult, search
 
@@ -26,32 +26,40 @@ class Execution:
     cache: EmbeddingCache
     log: RunLog
     partial: bool = False
+    chunking: str = "chars-4000"
 
 
 async def _quality(context: Execution) -> None:
+    setups = configured_setups(context.chunking)
     remembered = RememberingIndex(context.built.index)
     for question in context.questions:
         if not question.expected_doc_ids:
             continue
-        remembered.begin_question(question.text)
+        remembered.begin_question()
         vector = None
         for name in context.setups:
             if (question.id, name) in context.log.finished:
                 continue
-            if SETUPS[name].dense and vector is None and remembered.count():
+            if setups[name].dense and vector is None and remembered.count():
                 vector = (
                     await context.cache.embed(
                         [question.text], "query", context.endpoint, context.max_cost
                     )
                 )[0]
-            result = await search(question.text, 25, None, SETUPS[name], remembered, vector)
+            result = await search(question.text, 25, None, setups[name], remembered, vector)
             context.log.append(score_question(question, name, result))
 
 
 async def _timed_search(context: Execution, question: Question) -> SearchResult:
     check_budget(context.endpoint, context.max_cost)
     result = await model_call(
-        lambda: search(question.text, 25, None, SETUPS["hybrid-rerank"], context.built.index)
+        lambda: search(
+            question.text,
+            25,
+            None,
+            configured_setups(context.chunking)["hybrid-rerank"],
+            context.built.index,
+        )
     )
     validate_reranking(result, "hybrid-rerank")
     return result

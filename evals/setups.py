@@ -17,3 +17,7 @@ def select_setups(value: str) -> list[str]:
     if not names or len(set(names)) != len(names) or any(name not in SETUPS for name in names):
         raise ValueError(f"setups must be all or unique names from {', '.join(SETUPS)}")
     return names
+
+
+def configured_setups(chunking: str) -> dict[str, RetrievalConfig]:
+    return {name: replace(config, chunking=chunking) for name, config in SETUPS.items()}

@@ -8,12 +8,12 @@ The pipeline is orchestrated by `search` in `search/pipeline.py`, using the `Sea
 protocol from `search/index.py`. `ChromaBm25Index` owns Chroma queries and per-request
 BM25 construction. `RetrievalConfig.baseline()` explicitly selects the existing
 dense + keyword + reranking behavior with 25 candidates, `chars-4000` chunking
-and `whitespace` tokenization. Only those chunking and tokenizer values currently
-work; alternate values raise `ValueError`. Retrieval switches also allow isolated
+and `whitespace` tokenization. Chunking also accepts `tokens-256` and `tokens-384`;
+unsupported values raise `ValueError`. Retrieval switches also allow isolated
 keyword-only and dense-only runs. The public `retrieve_context` wrapper retains
 its list return value and existing application behavior.
-Fusion lives in `search/fusion.py`, and FlashRank lifecycle and fallback live in
-`search/reranking.py`. Explicitly configured searches use `margin.services.search`;
+Fusion lives in `search/fusion.py`, FlashRank lifecycle in `ranker.py`, and scoring
+and fallback in `search/reranking.py`. Explicitly configured searches use `margin.services.search`;
 `retrieve_context` keeps its original four parameters.
 
 ## 1. Layout-aware extraction
@@ -29,6 +29,22 @@ Trade-off: extraction output can differ from the PDF.js text layer used for high
 Pages up to 4,000 characters remain whole. Longer pages split on paragraph boundaries with up to 300 characters of overlap.
 
 Why: preserving a table or related page section improves multi-fact answers and makes every chunk attributable to one page.
+
+The app keeps this `chars-4000` baseline. `chunk_text` in `chunking.py` also offers
+`tokens-256` and `tokens-384`, counted without special tokens using a clone of
+FlashRank's tokenizer. Paragraphs stay whole where possible; overlap is N // 8
+tokens, carrying a previous paragraph only when it fits. Long paragraphs split
+at tokenizer offsets into exact text slices and are checked again after cutting.
+Tables split between rows and repeat their header and separator. Oversized rows
+split beside that header; headers over half the budget use plain-text splitting.
+All modes retain page numbers and ignore whitespace-only pages.
+
+If tokenizer initialization fails, app counting uses ceil(characters / 2), with
+one warning. Evaluation requires the strict loader and invalidates failures.
+Token-mode reranking limits the question to 512 − 3 − N tokens so a bounded
+chunk fits in its entirety. Dense and keyword search receive the full question;
+character-mode reranking keeps its existing behavior. These options have not
+been measured for retrieval quality; no improvement is claimed.
 
 Trade-off: character counts are not model token counts, and larger chunks can reduce embedding specificity.
 

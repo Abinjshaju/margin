@@ -22,6 +22,7 @@ from evals.records import Question
 from evals.scoring import InvalidRun
 from evals.setups import SETUPS
 from margin.services.providers import ModelEndpoint, resolve_endpoint
+from margin.services.search import RetrievalConfig
 
 
 def _validate_sample(data_dir: Path) -> str:
@@ -43,7 +44,9 @@ def _validate_options(
     variant: str,
     limit_documents: int | None,
     limit_questions: int | None,
+    chunking: str = "chars-4000",
 ) -> None:
+    RetrievalConfig(chunking=chunking)
     if not setups or len(set(setups)) != len(setups) or any(name not in SETUPS for name in setups):
         raise ValueError("Select unique known setups")
     if split not in {"tuning", "heldout"} or not re.fullmatch(
@@ -72,6 +75,7 @@ def _prepare_run(
     data_dir: Path,
     limit_documents: int | None,
     limit_questions: int | None,
+    chunking: str = "chars-4000",
 ) -> PreparedRun:
     commit = require_clean_checkout()
     endpoint = resolve_endpoint("embedding")
@@ -84,6 +88,7 @@ def _prepare_run(
     partial = limit_documents is not None or limit_questions is not None
     settings = {
         "setup_names": setups,
+        "chunking": chunking,
         "split": split,
         "variant": variant,
         "max_cost": max_cost,
@@ -100,7 +105,7 @@ def _prepare_run(
     index_identity: dict[str, Any] = {
         "commit": commit,
         "model": endpoint.model,
-        "chunking": "chars-4000",
+        "chunking": chunking,
         "sample": text_hash,
         "limit_documents": limit_documents,
     }
@@ -115,9 +120,10 @@ async def _run(
     data_dir: Path,
     limit_documents: int | None,
     limit_questions: int | None,
+    chunking: str = "chars-4000",
 ) -> Path:
     prepared = _prepare_run(
-        setups, split, variant, max_cost, data_dir, limit_documents, limit_questions
+        setups, split, variant, max_cost, data_dir, limit_documents, limit_questions, chunking
     )
     documents = islice(iter_documents(data_dir), limit_documents)
     with EmbeddingCache(data_dir / "embeddings.sqlite3") as cache:
@@ -129,6 +135,7 @@ async def _run(
             max_cost,
             prepared.index_identity,
             _checked_counter(prepared.log),
+            chunking,
         )
         summary = await execute(
             Execution(
@@ -140,6 +147,7 @@ async def _run(
                 cache,
                 prepared.log,
                 prepared.partial,
+                chunking,
             )
         )
     target = data_dir / "runs" if prepared.partial else results.RESULTS_DIR
@@ -164,8 +172,18 @@ def run(
     data_dir: Path = DEFAULT_DATA_DIR,
     limit_documents: int | None = None,
     limit_questions: int | None = None,
+    chunking: str = "chars-4000",
 ) -> Path:
-    _validate_options(setups, split, variant, limit_documents, limit_questions)
+    _validate_options(setups, split, variant, limit_documents, limit_questions, chunking)
     return asyncio.run(
-        _run(list(setups), split, variant, max_cost, data_dir, limit_documents, limit_questions)
+        _run(
+            list(setups),
+            split,
+            variant,
+            max_cost,
+            data_dir,
+            limit_documents,
+            limit_questions,
+            chunking,
+        )
     )

@@ -4,15 +4,15 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from margin.services import extraction
+from margin.services.chunking import chunk_text
 from margin.services.generation import _evidence_snippet, _prepare_grounded_request
-from margin.services.ingestion import chunk_page_text
 from margin.services.vector_store import get_chroma_path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_oversized_paragraphs_respect_chunk_size() -> None:
-    chunks = chunk_page_text("x" * 9_500, page=7, chunk_size=4_000, overlap=300)
+    chunks = chunk_text("x" * 9_500, 7, "chars-4000")
 
     assert len(chunks) == 3
     assert all(len(chunk["text"]) <= 4_000 for chunk in chunks)

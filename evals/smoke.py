@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from tokenizers import Tokenizer, models, pre_tokenizers
+
 from evals.embed_cache import EmbeddingCache
 from evals.execution import Execution, execute
 from evals.identity import fingerprint
@@ -30,7 +32,7 @@ class FakeRanker:
         return sorted(rows, key=lambda row: row["score"], reverse=True)
 
 
-async def _smoke(data_dir: Path, fixture: dict[str, Any]) -> dict[str, Any]:
+async def _smoke(data_dir: Path, fixture: dict[str, Any], chunking: str) -> dict[str, Any]:
     documents = [
         Document(row["id"], "invented", row["title"], row["text"]) for row in fixture["documents"]
     ]
@@ -49,24 +51,29 @@ async def _smoke(data_dir: Path, fixture: dict[str, Any]) -> dict[str, Any]:
         "invented-v1",
         fingerprint(fixture),
         endpoint,
-        {"setup_names": list(SETUPS), "smoke": True},
+        {"setup_names": list(SETUPS), "smoke": True, "chunking": chunking},
     )
     identity["models"]["reranker"] = "fake-overlap"
+    tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
     with (
+        patch("margin.services.tokens.load_tokenizer", lambda: tokenizer),
         patch("evals.embed_cache.embed_texts", fake_embed),
         patch("margin.services.search.pipeline.embed_texts", fake_embed),
         patch("margin.services.search.reranking.get_flashrank_ranker", return_value=FakeRanker()),
         EmbeddingCache(data_dir / "vectors.sqlite3") as cache,
     ):
-        built = await build_index(data_dir, documents, endpoint, cache, 0, identity, None)
+        built = await build_index(data_dir, documents, endpoint, cache, 0, identity, None, chunking)
         log = RunLog(data_dir / "raw.jsonl", identity)
-        return await execute(Execution(built, questions, list(SETUPS), endpoint, 0, cache, log))
+        return await execute(
+            Execution(built, questions, list(SETUPS), endpoint, 0, cache, log, chunking=chunking)
+        )
 
 
-def run_smoke() -> dict[str, Any]:
+def run_smoke(*, chunking: str = "chars-4000") -> dict[str, Any]:
     fixture = json.loads(FIXTURE.read_text())
     with tempfile.TemporaryDirectory(prefix="margin-smoke-", dir=Path.cwd()) as directory:
-        summary = asyncio.run(_smoke(Path(directory), fixture))
+        summary = asyncio.run(_smoke(Path(directory), fixture, chunking))
     for setup in summary["setups"].values():
         if setup["means"]["recall@5"] != 1.0 or setup["means"]["mrr@10"] != 1.0:
             raise AssertionError(

@@ -37,12 +37,15 @@ Routes translate HTTP failures but delegate domain work to services.
 - `providers.py`: per-job model settings, cached clients, embedding batching/prefixes and collection names.
 - `vector_store.py`: local Chroma paths and model-specific collections.
 - `extraction.py`: page-preserving PDF extraction and the plain-text fallback.
-- `ingestion.py`: file validation, existing character chunking, embedding and indexing.
+- `ingestion.py`: file validation, embedding and indexing.
+- `chunking.py`: page-local character baseline and optional token-bounded chunks.
+- `tokens.py`: cloned untruncated tokenizer, counts and exact prefixes.
+- `ranker.py`: shared FlashRank model lifecycle.
 - `records.py`: typed page, indexed chunk and candidate contracts shared by services.
 - `search/config.py`: frozen retrieval switches and explicit baseline values.
 - `search/index.py`: `SearchIndex` and the `ChromaBm25Index` adapter for storage and candidate searches.
 - `search/fusion.py`: pure reciprocal rank fusion.
-- `search/reranking.py`: FlashRank instance, scoring and existing fused-order fallback.
+- `search/reranking.py`: FlashRank scoring and existing fused-order fallback.
 - `search/pipeline.py`: search coordination, reranking status and stage timings.
 - `retrieval.py`: `retrieve` returns search items/status/timings for chat routes; the four-parameter `retrieve_context` wrapper still returns only items.
 - `generation.py`: prompt construction, citation metadata, OpenAI generation, and SSE formatting.
@@ -50,7 +53,7 @@ Routes translate HTTP failures but delegate domain work to services.
 The public search contracts (`RetrievalConfig`, `SearchIndex`, `ChromaBm25Index`,
 `SearchResult`, `search`) are exported from `margin.services.search`. Callers that
 need explicit configuration use `search`; the application wrapper retains its
-original four parameters. Chunking remains in ingestion until Task 6.
+original four parameters. Chunking uses `chunk_text` in `chunking.py`; the app keeps `chars-4000`.
 
 Ingestion builds chunk records with text, document ID, filename, 1-indexed page
 and chunk ID, then writes them through the index adapter. The adapter depends on

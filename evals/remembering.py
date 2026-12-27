@@ -10,7 +10,7 @@ class RememberingIndex:
         self.dense: dict[tuple[tuple[float, ...], int, str | None], list[Candidate]] = {}
         self.keyword: dict[tuple[str, int, str | None], list[Candidate]] = {}
 
-    def begin_question(self, question: str) -> None:
+    def begin_question(self) -> None:
         self.dense.clear()
         self.keyword.clear()
 
@@ -18,11 +18,11 @@ class RememberingIndex:
         return self.index.count()
 
     def add(self, chunks: list[IndexedChunk], embeddings: list[list[float]]) -> None:
-        self.begin_question("")
+        self.begin_question()
         self.index.add(chunks, embeddings)
 
     def delete(self, document_id: str) -> None:
-        self.begin_question("")
+        self.begin_question()
         self.index.delete(document_id)
 
     def dense_search(

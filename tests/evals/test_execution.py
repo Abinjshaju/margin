@@ -10,7 +10,8 @@ from evals.embed_cache import EmbeddingCache
 from evals.indexing import BuiltIndex
 from evals.manifest import ids_hash
 from evals.records import Document, Question
-from evals.results import InvalidRun, RunLog
+from evals.results import RunLog
+from evals.scoring import InvalidRun
 from evals.setups import SETUPS
 from evals.smoke import FakeRanker
 from margin.services.providers import ModelEndpoint
@@ -202,12 +203,17 @@ def test_token_counter_disables_limits_on_a_clone_only(monkeypatch) -> None:
     tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
     tokenizer.enable_truncation(max_length=2)
     tokenizer.enable_padding(length=4)
+    from margin.services import tokens
+
+    tokens.load_tokenizer.cache_clear()
     monkeypatch.setattr(
-        indexing, "get_flashrank_ranker", lambda: SimpleNamespace(tokenizer=tokenizer)
+        tokens, "get_flashrank_ranker", lambda: SimpleNamespace(tokenizer=tokenizer)
     )
+    monkeypatch.setattr(indexing, "load_tokenizer", tokens.load_tokenizer)
     count = indexing.token_counter()
-    assert count("word " * 2049) == 2049
+    assert count("word " * 2049) == 2051
     assert tokenizer.truncation["max_length"] == 2 and tokenizer.padding["length"] == 4
+    tokens.load_tokenizer.cache_clear()
 
 
 def test_unavailable_hardware_is_explicit_and_real_runs_are_refused(monkeypatch) -> None:
@@ -238,3 +244,36 @@ def test_tokenizer_initialization_failure_invalidates_before_embedding(
     assert rows[-1]["status"] == "invalid"
     cached.assert_not_awaited()
     live.assert_not_awaited()
+
+
+@pytest.mark.parametrize("chunking", ["tokens-256", "tokens-384"])
+def test_chunking_reaches_every_setup_and_isolates_index_and_run_identity(
+    offline_run, monkeypatch, chunking
+) -> None:
+    from tokenizers import Tokenizer, models, pre_tokenizers
+
+    from margin.services import tokens
+
+    tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    monkeypatch.setattr(tokens, "load_tokenizer", lambda: tokenizer)
+    directory, _, _ = offline_run
+    original = execution.search
+    seen = []
+
+    async def capture(question, k, document_id, config, index, query_vector=None):
+        seen.append(config.chunking)
+        return await original(question, k, document_id, config, index, query_vector)
+
+    monkeypatch.setattr(execution, "search", capture)
+    baseline = runner.run(list(SETUPS), "tuning", "baseline", data_dir=directory)
+    before = results.fingerprint(json.loads(baseline.read_text())["provenance"])
+    seen.clear()
+    path = runner.run(list(SETUPS), "tuning", "candidate", data_dir=directory, chunking=chunking)
+    summary = json.loads(path.read_text())
+    assert seen and set(seen) == {chunking}
+    settings = summary["provenance"]["settings"]
+    assert settings["chunking"] == chunking
+    assert all(config["chunking"] == chunking for config in settings["setups"].values())
+    assert results.fingerprint(summary["provenance"]) != before
+    assert len(list((directory / "indices").glob("*/complete.json"))) == 2

@@ -11,8 +11,8 @@ from evals import embed_cache, indexing
 from evals.budget import PaidProviderRefused, check_budget
 from evals.embed_cache import EmbeddingCache, EmbeddingUnavailable
 from evals.remembering import RememberingIndex
-from evals.results import InvalidRun, RunLog, summarize
-from evals.scoring import score_question
+from evals.results import RunLog, summarize
+from evals.scoring import InvalidRun, score_question
 from evals.setups import SETUPS
 from evals.smoke import run_smoke
 from margin.services.providers import ModelEndpoint
@@ -123,14 +123,14 @@ def test_remembered_candidates_match_independent_setups_and_are_not_mutated(monk
     )
     monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: ranker)
     remembered = RememberingIndex(base)
-    remembered.begin_question("question")
+    remembered.begin_question()
     for config in SETUPS.values():
         expected = asyncio.run(search("question", 25, None, config, base, [0.1]))
         actual = asyncio.run(search("question", 25, None, config, remembered, [0.1]))
         assert actual.items == expected.items and actual.reranked == expected.reranked
     base.dense_search.reset_mock()
     base.keyword_search.reset_mock()
-    remembered.begin_question("next")
+    remembered.begin_question()
     for config in SETUPS.values():
         asyncio.run(search("next", 25, None, config, remembered, [0.1]))
     assert base.dense_search.call_count == base.keyword_search.call_count == 1
@@ -252,3 +252,27 @@ def test_smoke_is_offline_complete_and_has_portable_provenance() -> None:
     assert "hostname" not in json.dumps(summary).lower()
     assert str(Path.cwd()) not in json.dumps(summary)
     assert summary["speed"]["question_count"] == 6
+
+
+@pytest.mark.parametrize(
+    "detail", ["OPENAI_API_KEY is not set", "MARGIN_EMBEDDING_API_KEY is not set"]
+)
+def test_cli_prints_missing_key_detail_without_a_traceback(monkeypatch, capsys, detail) -> None:
+    import sys
+
+    from fastapi import HTTPException
+
+    from evals import __main__, runner
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["evals", "run", "--split", "tuning", "--variant", "test", "--chunking", "tokens-384"],
+    )
+    run = Mock(side_effect=HTTPException(status_code=500, detail=detail))
+    monkeypatch.setattr(runner, "run", run)
+    with pytest.raises(SystemExit) as stopped:
+        __main__.main()
+    assert stopped.value.code == 1
+    assert capsys.readouterr().err == f"Evaluation stopped: {detail}\n"
+    assert run.call_args.kwargs["chunking"] == "tokens-384"

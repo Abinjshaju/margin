@@ -18,7 +18,10 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `margin/services/providers.py`: model settings, clients and embeddings.
 - `margin/services/vector_store.py`: local Chroma paths and collections.
 - `margin/services/extraction.py`: page-preserving PDF extraction.
-- `margin/services/ingestion.py`: validation, existing character chunking and indexing.
+- `margin/services/ingestion.py`: validation, embedding and indexing.
+- `margin/services/chunking.py`: `chunk_text` character baseline and token options; app stays `chars-4000`.
+- `margin/services/tokens.py`, `ranker.py`: cloned untruncated tokenizer and shared FlashRank lifecycle.
+- `tests/test_chunking.py`: offline token limits, Unicode, tables and reranking budgets.
 - `margin/services/search/`: configuration, index adapter, fusion, reranking and pipeline.
 - `margin/services/retrieval.py`: `retrieve` returns search results for routes; four-parameter `retrieve_context` returns only items.
 - `margin/services/records.py`: typed page, indexed chunk and candidate contracts.

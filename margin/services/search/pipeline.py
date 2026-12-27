@@ -83,7 +83,9 @@ async def search(
     candidates = await _find_candidates(question, document_id, config, index, query_vector, timings)
     if config.rerank and len(candidates) > 1:
         with _time_stage(timings, "rerank"):
-            items, reranked = rerank_candidates(question, candidates, k, config.rerank)
+            items, reranked = rerank_candidates(
+                question, candidates, k, config.rerank, config.chunking
+            )
     else:
         items, reranked = candidates[:k], None
     timings["total"] = (perf_counter() - started) * 1000

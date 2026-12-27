@@ -10,16 +10,15 @@ from chromadb import PersistentClient
 from chromadb.api import ClientAPI
 from chromadb.api.models.Collection import Collection
 from chromadb.config import Settings
-from tokenizers import Tokenizer
 
 from evals.embed_cache import EmbeddingCache
 from evals.identity import fingerprint
 from evals.records import Document
-from margin.services.ingestion import chunk_page_text
+from margin.services.chunking import chunk_text
 from margin.services.providers import ModelEndpoint
 from margin.services.records import IndexedChunk
 from margin.services.search import ChromaBm25Index
-from margin.services.search.reranking import get_flashrank_ranker
+from margin.services.tokens import load_tokenizer
 
 EMBEDDING_TOKEN_LIMIT = 2048
 
@@ -33,16 +32,13 @@ class BuiltIndex:
 
 
 def token_counter() -> Callable[[str], int]:
-    # Clone the tokenizer so counting never disables the ranker's own 512-token window.
-    tokenizer = Tokenizer.from_str(get_flashrank_ranker().tokenizer.to_str())
-    tokenizer.no_truncation()
-    tokenizer.no_padding()
-    return lambda text: len(tokenizer.encode(text).ids)
+    tokenizer = load_tokenizer()
+    return lambda text: len(tokenizer.encode(text, add_special_tokens=False).ids) + 2
 
 
-def _chunks(documents: Iterable[Document]) -> Iterator[IndexedChunk]:
+def _chunks(documents: Iterable[Document], chunking: str) -> Iterator[IndexedChunk]:
     for document in documents:
-        for position, page in enumerate(chunk_page_text(document.text, page=1)):
+        for position, page in enumerate(chunk_text(document.text, 1, chunking)):
             yield IndexedChunk(
                 text=page["text"],
                 document_id=document.id,
@@ -93,11 +89,12 @@ async def _fill(
     max_cost: float,
     limit: int,
     count_tokens: Callable[[str], int] | None,
+    chunking: str = "chars-4000",
 ) -> tuple[int, int]:
     count, over = 0, 0
     batch: list[IndexedChunk] = []
     prefix = "search_document: " if endpoint.model.split(":", 1)[0] == "nomic-embed-text" else ""
-    for chunk in _chunks(documents):
+    for chunk in _chunks(documents, chunking):
         if count_tokens and count_tokens(prefix + chunk["text"]) > EMBEDDING_TOKEN_LIMIT:
             over += 1
         batch.append(chunk)
@@ -118,10 +115,9 @@ async def build_index(
     max_cost: float,
     identity: dict[str, Any],
     count_tokens: Callable[[str], int] | None,
+    chunking: str = "chars-4000",
 ) -> BuiltIndex:
-    directory = (
-        data_dir / "indices" / fingerprint({"model": endpoint.model, "chunking": "chars-4000"})
-    )
+    directory = data_dir / "indices" / fingerprint({"model": endpoint.model, "chunking": chunking})
     directory.mkdir(parents=True, exist_ok=True)
     marker, expected = directory / "complete.json", fingerprint(identity)
     client, collection, recorded = _open_target(directory, marker, expected)
@@ -129,7 +125,9 @@ async def build_index(
     if recorded:
         return BuiltIndex(index, recorded["chunk_count"], recorded["over_limit_chunks"], marker)
     limit = min(100, client.get_max_batch_size())
-    count, over = await _fill(index, documents, endpoint, cache, max_cost, limit, count_tokens)
+    count, over = await _fill(
+        index, documents, endpoint, cache, max_cost, limit, count_tokens, chunking
+    )
     if index.count() != count:
         raise ValueError("Index is incomplete; rerun to rebuild from cached embeddings")
     marker.write_text(

@@ -1,31 +1,32 @@
-"""FlashRank lifecycle, scoring and the existing fused-order fallback."""
+"""FlashRank scoring and the existing fused-order fallback."""
 
 import logging
 from typing import cast
 
-from flashrank import Ranker, RerankRequest
+from flashrank import RerankRequest
 
+from margin.services.ranker import get_flashrank_ranker
 from margin.services.records import Candidate
+from margin.services.search.config import RetrievalConfig
+from margin.services.tokens import shorten
 
 logger = logging.getLogger(__name__)
 
-_flashrank_ranker: Ranker | None = None
-RERANKER_MODEL = "ms-marco-MiniLM-L-12-v2"
-
-
-def get_flashrank_ranker() -> Ranker:
-    global _flashrank_ranker
-    if _flashrank_ranker is None:
-        _flashrank_ranker = Ranker(model_name=RERANKER_MODEL)
-    return _flashrank_ranker
+# MiniLM's maximum input length includes both texts and their special tokens.
+RERANKER_TOKEN_LIMIT = 512
+# BERT pairs use [CLS] question [SEP] passage [SEP].
+PAIR_SPECIAL_TOKENS = 3
 
 
 def rerank_candidates(
-    question: str, candidates: list[Candidate], k: int, enabled: bool
+    question: str, candidates: list[Candidate], k: int, enabled: bool, chunking: str = "chars-4000"
 ) -> tuple[list[Candidate], bool | None]:
     if not enabled or len(candidates) <= 1:
         return candidates[:k], None
     try:
+        limit = RetrievalConfig(chunking=chunking).token_limit
+        if limit is not None:
+            question = shorten(question, RERANKER_TOKEN_LIMIT - PAIR_SPECIAL_TOKENS - limit)
         ranker = get_flashrank_ranker()
         passages = [
             {"id": position, "text": candidate["text"], "meta": candidate}

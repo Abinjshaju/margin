@@ -3,8 +3,11 @@
 import argparse
 from pathlib import Path
 
+from fastapi import HTTPException
+
 from evals.dataset import prepare
 from evals.download import DEFAULT_DATA_DIR
+from margin.services.search import RetrievalConfig
 
 
 def main() -> None:
@@ -17,6 +20,9 @@ def main() -> None:
     )
     evaluation = commands.add_parser("run", help="Run search comparisons or an offline smoke test")
     evaluation.add_argument("--smoke", action="store_true")
+    evaluation.add_argument(
+        "--chunking", choices=RetrievalConfig.CHUNKING_OPTIONS, default="chars-4000"
+    )
     evaluation.add_argument("--split", choices=("tuning", "heldout"))
     evaluation.add_argument("--variant")
     evaluation.add_argument("--setups", default="all")
@@ -48,7 +54,7 @@ def _run_command(parser: argparse.ArgumentParser, arguments: argparse.Namespace)
 
     try:
         if arguments.smoke:
-            summary = run_smoke()
+            summary = run_smoke(chunking=arguments.chunking)
             print(
                 f"Smoke passed: {len(summary['setups'])} setups, "
                 f"{summary['question_count']} scored questions, {summary['skipped_count']} skipped"
@@ -64,11 +70,14 @@ def _run_command(parser: argparse.ArgumentParser, arguments: argparse.Namespace)
             data_dir=arguments.data_dir,
             limit_documents=arguments.limit_documents,
             limit_questions=arguments.limit_questions,
+            chunking=arguments.chunking,
         )
         label = "Partial run" if arguments.limit_documents or arguments.limit_questions else "Run"
         print(f"{label} saved: {path.name}")
     except (ValueError, OSError, EmbeddingUnavailable, InvalidRun) as error:
         parser.exit(1, f"Evaluation stopped: {error}\n")
+    except HTTPException as error:
+        parser.exit(1, f"Evaluation stopped: {error.detail}\n")
     except KeyboardInterrupt:
         parser.exit(130, "Interrupted; this run can be resumed with the same command\n")
 
