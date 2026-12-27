@@ -47,7 +47,9 @@ def test_shared_generation_preparation_uses_evidence_snippet() -> None:
         ],
     )
 
-    assert "[Source 1]" in prompt
+    assert "[1] (File: report.pdf, Page: 2)" in prompt
+    assert "[Source 1]" not in prompt
+    assert citations[0].source_id == 1
     assert citations[0].snippet == "Mobility revenue was $1,092 million."
     assert citations[0].page == 2
 

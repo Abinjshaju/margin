@@ -1,12 +1,23 @@
 import json
 import re
 from collections.abc import AsyncGenerator
+from dataclasses import dataclass
 
 from openai.types.chat import ChatCompletionMessageParam
 
 from margin.models.schemas import CitationReference
 from margin.services.providers import get_client, resolve_endpoint
 from margin.services.records import Candidate
+
+
+@dataclass(frozen=True)
+class GeneratedAnswer:
+    text: str
+    citations: list[CitationReference]
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    finish_reason: str | None
+
 
 SYSTEM_PROMPT = (
     "You are a precise, grounded document QA assistant. Answer "
@@ -88,8 +99,7 @@ def _prepare_grounded_request(
 
     for source_id, item in enumerate(context, start=1):
         context_blocks.append(
-            f"[Source {source_id}] (File: {item['document']}, Page: {item['page']})\n"
-            f"{item['text']}\n"
+            f"[{source_id}] (File: {item['document']}, Page: {item['page']})\n{item['text']}\n"
         )
         citations.append(
             CitationReference(
@@ -114,11 +124,9 @@ def _chat_messages(user_prompt: str) -> list[ChatCompletionMessageParam]:
     ]
 
 
-async def generate_grounded_answer(
-    question: str, context: list[Candidate]
-) -> tuple[str, list[CitationReference]]:
+async def generate_answer_details(question: str, context: list[Candidate]) -> GeneratedAnswer:
     if not context:
-        return NO_CONTEXT_ANSWER, []
+        return GeneratedAnswer(NO_CONTEXT_ANSWER, [], 0, 0, None)
 
     user_prompt, citations = _prepare_grounded_request(question, context)
 
@@ -131,8 +139,28 @@ async def generate_grounded_answer(
         messages=_chat_messages(user_prompt),
     )
 
-    raw_answer = response.choices[0].message.content or ""
-    return raw_answer.strip(), citations
+    choice = response.choices[0]
+    raw_answer = choice.message.content or ""
+    usage = getattr(response, "usage", None)
+    raw_prompt = getattr(usage, "prompt_tokens", None) if usage else None
+    raw_completion = getattr(usage, "completion_tokens", None) if usage else None
+    prompt_tokens = int(raw_prompt) if raw_prompt is not None else None
+    completion_tokens = int(raw_completion) if raw_completion is not None else None
+    finish_reason = getattr(choice, "finish_reason", None)
+    return GeneratedAnswer(
+        text=raw_answer.strip(),
+        citations=citations,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        finish_reason=finish_reason,
+    )
+
+
+async def generate_grounded_answer(
+    question: str, context: list[Candidate]
+) -> tuple[str, list[CitationReference]]:
+    result = await generate_answer_details(question, context)
+    return result.text, result.citations
 
 
 async def generate_grounded_stream(
