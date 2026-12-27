@@ -64,14 +64,18 @@ def get_client(endpoint: ModelEndpoint) -> AsyncOpenAI:
     return AsyncOpenAI(base_url=endpoint.base_url, api_key=endpoint.api_key)
 
 
-async def embed_texts(texts: list[str], kind: Literal["document", "query"]) -> list[list[float]]:
-    endpoint = resolve_endpoint("embedding")
-    client = get_client(endpoint)
-    prefix = f"search_{kind}: " if endpoint.model.split(":", 1)[0] == "nomic-embed-text" else ""
+async def embed_texts(
+    texts: list[str],
+    kind: Literal["document", "query"],
+    endpoint: ModelEndpoint | None = None,
+) -> list[list[float]]:
+    resolved = endpoint or resolve_endpoint("embedding")
+    client = get_client(resolved)
+    prefix = f"search_{kind}: " if resolved.model.split(":", 1)[0] == "nomic-embed-text" else ""
     embeddings: list[list[float]] = []
     for start in range(0, len(texts), 100):
         response = await client.embeddings.create(
-            model=endpoint.model,
+            model=resolved.model,
             input=[prefix + text for text in texts[start : start + 100]],
         )
         embeddings.extend(item.embedding for item in response.data)

@@ -71,7 +71,8 @@ def write_answer_logs(
     monkeypatch.setattr(judge, "load_questions", lambda *args: questions)
     monkeypatch.setattr(labels, "load_questions", lambda *args: questions)
 
-    async def fake_embed(texts, kind):
+    async def fake_embed(texts, kind, endpoint=None):
+        del kind, endpoint
         return [[1.0, 0.0] for _ in texts]
 
     monkeypatch.setattr("evals.embed_cache.embed_texts", AsyncMock(side_effect=fake_embed))

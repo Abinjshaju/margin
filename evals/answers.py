@@ -19,7 +19,7 @@ from evals.indexing import BuiltIndex, IndexBuild, build_index
 from evals.manifest import load_manifest
 from evals.options import RunOptions
 from evals.preparation import build_index_identity, checked_counter, validate_sample
-from evals.provenance import provenance, require_clean_checkout
+from evals.provenance import provenance, provider_dir, provider_fingerprint, require_clean_checkout
 from evals.question_selection import select_balanced_questions
 from evals.records import Question
 from evals.scoring import InvalidRun, validate_reranking
@@ -83,9 +83,7 @@ def _prepare_answers(options: RunOptions) -> PreparedAnswers:
     identity["context_limit"] = CONTEXT_LIMIT
     identity["prompt_sha256"] = prompt_template_hash()
     identity["models"]["chat"] = chat_ep.model
-    identity["chat_provider_fingerprint"] = hashlib.sha256(
-        (chat_ep.base_url or "openai").encode()
-    ).hexdigest()
+    identity["chat_provider_fingerprint"] = provider_fingerprint(chat_ep.base_url)
     stem = f"{options.variant}-answers" + ("-partial" if options.partial else "")
     log = results.RunLog(options.data_dir / "runs" / f"{stem}.jsonl", identity)
     idx_identity = build_index_identity(commit, embed_ep.model, options.chunking, text_hash)
@@ -208,8 +206,11 @@ async def _generate_phase(
 async def _run_answers(options: RunOptions) -> Path:
     prepared = _prepare_answers(options)
     documents = iter_documents(options.data_dir)
+    cache_path = (
+        provider_dir(options.data_dir, prepared.embed_endpoint.base_url) / "embeddings.sqlite3"
+    )
     try:
-        with EmbeddingCache(options.data_dir / "embeddings.sqlite3") as cache:
+        with EmbeddingCache(cache_path) as cache:
             build = IndexBuild(
                 options,
                 prepared.embed_endpoint,

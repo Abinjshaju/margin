@@ -92,7 +92,8 @@ def offline_answers(tmp_path, monkeypatch):
         lambda job: embed_ep if job == "embedding" else chat_ep,
     )
 
-    async def fake_embed(texts, kind):
+    async def fake_embed(texts, kind, endpoint=None):
+        del kind, endpoint
         return [[1.0, 0.0] if "amber" in text else [0.0, 1.0] for text in texts]
 
     monkeypatch.setattr(embed_cache, "embed_texts", AsyncMock(side_effect=fake_embed))

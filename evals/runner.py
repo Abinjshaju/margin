@@ -15,7 +15,7 @@ from evals.indexing import IndexBuild, build_index
 from evals.manifest import load_manifest
 from evals.options import RunOptions
 from evals.preparation import build_index_identity, checked_counter, validate_sample
-from evals.provenance import provenance, require_clean_checkout
+from evals.provenance import provenance, provider_dir, require_clean_checkout
 from evals.records import Question
 from evals.scoring import InvalidRun
 from margin.services.providers import ModelEndpoint, resolve_endpoint
@@ -54,7 +54,8 @@ def _prepare_run(options: RunOptions) -> PreparedRun:
 async def _run(options: RunOptions) -> Path:
     prepared = _prepare_run(options)
     documents = islice(iter_documents(options.data_dir), options.limit_documents)
-    with EmbeddingCache(options.data_dir / "embeddings.sqlite3") as cache:
+    cache_path = provider_dir(options.data_dir, prepared.endpoint.base_url) / "embeddings.sqlite3"
+    with EmbeddingCache(cache_path) as cache:
         try:
             counter = checked_counter()
         except InvalidRun as error:

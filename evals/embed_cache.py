@@ -81,7 +81,7 @@ class EmbeddingCache:
             batch = missing[start : start + min(batch_size, 100)]
             check_budget(endpoint, max_cost)
             embedded = await model_call(
-                partial(embed_texts, [text for _, text in batch], kind=kind)
+                partial(embed_texts, [text for _, text in batch], kind=kind, endpoint=endpoint)
             )
             if len(embedded) != len(batch):
                 raise ValueError("Embedding provider returned the wrong number of vectors")

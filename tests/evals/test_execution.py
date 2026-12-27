@@ -57,7 +57,8 @@ def offline_run(tmp_path, monkeypatch):
     monkeypatch.setattr(results, "RESULTS_DIR", tmp_path / "published")
     monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: FakeRanker())
 
-    async def embed(texts, kind):
+    async def embed(texts, kind, endpoint=None):
+        del kind, endpoint
         return [[1.0, 0.0] if "amber" in text else [0.0, 1.0] for text in texts]
 
     cached = AsyncMock(side_effect=embed)
@@ -104,10 +105,10 @@ def test_interrupted_quality_resumes_cached_embeddings_and_finished_rows(offline
     directory, cached, live = offline_run
     original = cached.side_effect
 
-    async def interrupt(texts, kind):
+    async def interrupt(texts, kind, endpoint=None):
         if texts == ["birch"] and kind == "query":
             raise RuntimeError("interrupted")
-        return await original(texts, kind)
+        return await original(texts, kind, endpoint=endpoint)
 
     cached.side_effect = interrupt
     with pytest.raises(RuntimeError, match="interrupted"):
@@ -121,7 +122,11 @@ def test_interrupted_quality_resumes_cached_embeddings_and_finished_rows(offline
         RunOptions(setups=tuple(SETUPS), split="tuning", variant="resume", data_dir=directory)
     )
     assert json.loads(result.read_text())["question_count"] == 2
-    cached.assert_awaited_once_with(["birch"], kind="query")
+    cached.assert_awaited_once_with(
+        ["birch"],
+        kind="query",
+        endpoint=ModelEndpoint("http://localhost/v1", "ollama", "fixed-vectors"),
+    )
     rows = [
         json.loads(line)
         for line in (directory / "runs/resume-tuning.jsonl").read_text().splitlines()
@@ -313,7 +318,7 @@ def test_chunking_reaches_every_setup_and_isolates_index_and_run_identity(
     assert settings["chunking"] == chunking
     assert all(config["chunking"] == chunking for config in settings["setups"].values())
     assert results.fingerprint(summary["provenance"]) != before
-    assert len(list((directory / "indices").glob("*/complete.json"))) == 2
+    assert len(list((directory / "providers").glob("*/indices/*/complete.json"))) == 2
 
 
 def test_tokenizer_changes_run_identity_and_search_without_rebuilding_storage(
@@ -326,7 +331,7 @@ def test_tokenizer_changes_run_identity_and_search_without_rebuilding_storage(
     directory, cached, _ = offline_run
     options = RunOptions(data_dir=directory, variant="keyword-baseline")
     baseline = json.loads(runner.run(options).read_text())
-    marker = next((directory / "indices").glob("*/complete.json"))
+    marker = next((directory / "providers").glob("*/indices/*/complete.json"))
     stored_marker = (marker.read_bytes(), marker.stat().st_mtime_ns)
     cached.reset_mock()
     add = Mock(side_effect=AssertionError("Tokenizer mode must not rebuild stored chunks"))
@@ -350,7 +355,7 @@ def test_tokenizer_changes_run_identity_and_search_without_rebuilding_storage(
     assert settings["tokenizer"] == "normalized"
     assert all(config["tokenizer"] == "normalized" for config in settings["setups"].values())
     assert len(seen) == 12 and set(seen) == {("normalized", "normalized")}
-    assert list((directory / "indices").glob("*/complete.json")) == [marker]
+    assert list((directory / "providers").glob("*/indices/*/complete.json")) == [marker]
     assert (marker.read_bytes(), marker.stat().st_mtime_ns) == stored_marker
     add.assert_not_called()
     cached.assert_not_awaited()

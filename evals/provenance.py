@@ -54,6 +54,16 @@ def machine_info() -> dict[str, object]:
         return {"chip": None, "memory_bytes": None, "architecture": platform.machine()}
 
 
+def provider_fingerprint(base_url: str | None) -> str:
+    """Return the stable SHA-256 fingerprint for an endpoint base URL."""
+    return hashlib.sha256((base_url or "openai").encode()).hexdigest()
+
+
+def provider_dir(data_dir: Path, base_url: str | None) -> Path:
+    """Isolate cached embeddings and Chroma indexes per provider endpoint."""
+    return data_dir / "providers" / provider_fingerprint(base_url)[:16]
+
+
 def provenance(
     commit: str, revision: str, sample_hash: str, endpoint: ModelEndpoint, settings: dict[str, Any]
 ) -> dict[str, Any]:
@@ -71,9 +81,7 @@ def provenance(
         "dataset_revision": revision,
         "sample_hash": sample_hash,
         "models": {"embedding": endpoint.model, "reranker": RERANKER_MODEL},
-        "provider_fingerprint": hashlib.sha256(
-            (endpoint.base_url or "openai").encode()
-        ).hexdigest(),
+        "provider_fingerprint": provider_fingerprint(endpoint.base_url),
         "settings": {
             **settings,
             "setups": {name: asdict(setups[name]) for name in settings["setup_names"]},

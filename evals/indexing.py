@@ -14,6 +14,7 @@ from chromadb.config import Settings
 from evals.embed_cache import EmbeddingCache
 from evals.identity import fingerprint
 from evals.options import RunOptions
+from evals.provenance import provider_dir
 from evals.records import Document
 from margin.services.chunking import chunk_text
 from margin.services.providers import ModelEndpoint
@@ -117,7 +118,7 @@ async def _fill(
 
 async def build_index(documents: Iterable[Document], build: IndexBuild) -> BuiltIndex:
     directory = (
-        build.options.data_dir
+        provider_dir(build.options.data_dir, build.endpoint.base_url)
         / "indices"
         / fingerprint({"model": build.endpoint.model, "chunking": build.options.chunking})
     )

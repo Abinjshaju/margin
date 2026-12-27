@@ -43,7 +43,8 @@ async def _smoke(data_dir: Path, fixture: dict[str, Any], options: RunOptions) -
     ]
     vectors = {row["text"]: row["vector"] for row in fixture["documents"] + fixture["questions"]}
 
-    async def fake_embed(texts: list[str], kind: str) -> list[list[float]]:
+    async def fake_embed(texts: list[str], kind: str, endpoint: object = None) -> list[list[float]]:
+        del kind, endpoint
         return [vectors[text] for text in texts]
 
     endpoint = ModelEndpoint("http://localhost", "ollama", "fixed-vectors")
