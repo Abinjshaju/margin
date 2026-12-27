@@ -12,9 +12,13 @@
 ```bash
 cp .env.example .env
 uv sync
-# Add --frozen --group evals when running Stage 1 evaluation tools:
-uv sync --frozen --group evals
 uv run uvicorn margin.main:app --reload
+```
+
+For Stage 1 evaluation tools (which require PyArrow), install the optional `evals` group separately:
+
+```bash
+uv sync --frozen --group evals
 ```
 
 Useful addresses:
