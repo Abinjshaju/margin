@@ -19,6 +19,21 @@ npm test
 
 Add fast tests for deterministic validation, parsing, fusion helpers, and protocol behavior whenever possible.
 
+The deterministic search regression suite is also local and makes no model calls:
+
+```bash
+.venv/bin/python -m pytest tests/test_retrieval_steps.py tests/test_models.py tests/test_security_boundaries.py tests/test_core_behaviors.py -q
+```
+
+`tests/fixtures/retrieval_golden.json` records the pre-refactor baseline for 12
+fixed chunks and six questions, with document filters and reranking both on and
+off. Tests pass `RetrievalConfig.baseline()` explicitly and compare full items,
+including order and scores. `tests/fixtures/make_retrieval_golden.py` regenerates
+that fixture through the public `retrieve_context` using fake vectors and a fake
+ranker. The script works with the pre-refactor implementation too, so it can be
+copied to an old checkout to verify provenance. Changes to the golden file need
+review; regenerating it is not evidence that a retrieval behavior change is safe.
+
 ## Live RAG benchmark
 
 ```bash

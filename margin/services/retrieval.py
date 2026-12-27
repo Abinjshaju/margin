@@ -1,9 +1,14 @@
-from typing import Any
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
+from time import perf_counter
+from typing import Any, Iterator
+
 from flashrank import Ranker, RerankRequest
-from rank_bm25 import BM25Okapi
 
 from margin.services.ingestion import get_chroma_collection
 from margin.services.models import embed_texts
+from margin.services.index import ChromaBm25Index, SearchIndex
+from margin.services.search_config import RetrievalConfig
 
 _flashrank_ranker: Ranker | None = None
 
@@ -49,123 +54,98 @@ def _reciprocal_rank_fusion(
     return fused_items
 
 
+@dataclass
+class SearchResult:
+    items: list[dict[str, Any]]
+    reranked: bool | None
+    timings_ms: dict[str, float]
+
+
+@contextmanager
+def _time_stage(timings: dict[str, float], stage: str) -> Iterator[None]:
+    started = perf_counter()
+    try:
+        yield
+    finally:
+        timings[stage] = (perf_counter() - started) * 1000
+
+
+async def search(
+    question: str,
+    k: int,
+    document_id: str | None,
+    config: RetrievalConfig,
+    index: SearchIndex,
+    query_vector: list[float] | None = None,
+) -> SearchResult:
+    """Run enabled candidate searches, fusion, and optional reranking."""
+    started = perf_counter()
+    timings = {stage: 0.0 for stage in ("embedding", "dense", "keyword", "fusion", "rerank")}
+
+    def finish(items: list[dict[str, Any]], reranked: bool | None = None) -> SearchResult:
+        timings["total"] = (perf_counter() - started) * 1000
+        return SearchResult(items=items, reranked=reranked, timings_ms=timings)
+
+    total_docs = index.count()
+    if total_docs == 0:
+        return finish([])
+    candidate_k = min(config.candidate_k, total_docs)
+
+    dense_candidates: list[dict[str, Any]] = []
+    if config.dense:
+        if query_vector is None:
+            with _time_stage(timings, "embedding"):
+                query_vector = await _embed_query(question)
+        with _time_stage(timings, "dense"):
+            dense_candidates = index.dense_search(query_vector, candidate_k, document_id)
+        # Preserve the baseline's early return when the dense query has no hits.
+        if not dense_candidates:
+            return finish([])
+
+    sparse_candidates: list[dict[str, Any]] = []
+    if config.keyword:
+        with _time_stage(timings, "keyword"):
+            sparse_candidates = index.keyword_search(question, candidate_k, document_id)
+
+    with _time_stage(timings, "fusion"):
+        fused_candidates = _reciprocal_rank_fusion(dense_candidates, sparse_candidates, top_n=candidate_k)
+        if not fused_candidates:
+            fused_candidates = dense_candidates
+
+    reranked: bool | None = None
+    if config.rerank and len(fused_candidates) > 1:
+        with _time_stage(timings, "rerank"):
+            try:
+                ranker = get_flashrank_ranker()
+                passages = [
+                    {"id": idx, "text": item["text"], "meta": item}
+                    for idx, item in enumerate(fused_candidates)
+                ]
+                reranked_results = ranker.rerank(RerankRequest(query=question, passages=passages))
+                final_items = []
+                for result in reranked_results[:k]:
+                    item = dict(result["meta"])
+                    item["score"] = round(float(result["score"]), 4)
+                    final_items.append(item)
+                reranked = True
+            except Exception:
+                final_items = fused_candidates[:k]
+                reranked = False
+        return finish(final_items, reranked)
+    return finish(fused_candidates[:k])
+
+
 async def retrieve_context(
     question: str,
     k: int = 5,
     document_id: str | None = None,
     use_reranker: bool = True,
+    *,
+    config: RetrievalConfig | None = None,
 ) -> list[dict[str, Any]]:
-    collection = get_chroma_collection()
-    total_docs = collection.count()
-    if total_docs == 0:
-        return []
-
-    candidate_k = min(25, total_docs)
-    query_embedding = await _embed_query(question)
-
-    # 1. Dense Vector Search (Candidate Pool)
-    query_params: dict[str, Any] = {
-        "query_embeddings": [query_embedding],
-        "n_results": candidate_k,
-        "include": ["documents", "metadatas", "distances"],
-    }
-    if document_id:
-        query_params["where"] = {"document_id": document_id}
-
-    results = collection.query(**query_params)
-    if not results or not results.get("documents") or not results["documents"][0]:
-        return []
-
-    dense_candidates: list[dict[str, Any]] = []
-    documents = results["documents"][0]
-    metadatas = results["metadatas"][0] if results.get("metadatas") else [{}] * len(documents)
-    distances = results["distances"][0] if results.get("distances") else [0.0] * len(documents)
-
-    space = (collection.metadata or {}).get("hnsw:space", "l2")
-
-    for idx, document in enumerate(documents):
-        metadata = metadatas[idx] or {}
-        raw_distance = float(distances[idx])
-
-        if space == "cosine":
-            similarity_score = 1.0 - raw_distance
-        elif space == "ip":
-            similarity_score = (raw_distance + 1.0) / 2.0
-        else:
-            similarity_score = 1.0 - (raw_distance / 2.0)
-
-        similarity_score = max(0.0, min(1.0, similarity_score))
-        page_val = metadata.get("page")
-        page_num = int(page_val) if page_val is not None else 1
-
-        dense_candidates.append(
-            {
-                "text": document,
-                "document": metadata.get("filename", "unknown.pdf"),
-                "document_id": metadata.get("document_id", ""),
-                "page": page_num,
-                "chunk_id": int(metadata.get("chunk_id", idx)),
-                "score": round(similarity_score, 4),
-            }
-        )
-
-    # 2. Sparse BM25 Keyword Search
-    get_params: dict[str, Any] = {"include": ["documents", "metadatas"]}
-    if document_id:
-        get_params["where"] = {"document_id": document_id}
-    all_stored = collection.get(**get_params)
-
-    sparse_candidates: list[dict[str, Any]] = []
-    if all_stored and all_stored.get("documents") and len(all_stored["documents"]) > 0:
-        corpus = all_stored["documents"]
-        stored_metas = all_stored["metadatas"] or [{}] * len(corpus)
-        tokenized_corpus = [doc.lower().split() for doc in corpus]
-        bm25 = BM25Okapi(tokenized_corpus)
-        query_tokens = question.lower().split()
-        bm25_scores = bm25.get_scores(query_tokens)
-
-        top_indices = sorted(range(len(bm25_scores)), key=lambda i: bm25_scores[i], reverse=True)[:candidate_k]
-        for idx in top_indices:
-            if bm25_scores[idx] <= 0:
-                continue
-            meta = stored_metas[idx] or {}
-            page_val = meta.get("page")
-            sparse_candidates.append(
-                {
-                    "text": corpus[idx],
-                    "document": meta.get("filename", "unknown.pdf"),
-                    "document_id": meta.get("document_id", ""),
-                    "page": int(page_val) if page_val is not None else 1,
-                    "chunk_id": int(meta.get("chunk_id", idx)),
-                    "score": round(float(bm25_scores[idx]), 4),
-                }
-            )
-
-    # 3. Merge via Reciprocal Rank Fusion (RRF)
-    fused_candidates = _reciprocal_rank_fusion(dense_candidates, sparse_candidates, top_n=candidate_k)
-    if not fused_candidates:
-        fused_candidates = dense_candidates
-
-    # 4. FlashRank Cross-Encoder Reranking
-    if use_reranker and len(fused_candidates) > 1:
-        try:
-            ranker = get_flashrank_ranker()
-            passages = [
-                {"id": idx, "text": item["text"], "meta": item}
-                for idx, item in enumerate(fused_candidates)
-            ]
-            rerank_request = RerankRequest(query=question, passages=passages)
-            reranked_results = ranker.rerank(rerank_request)
-
-            final_items = []
-            for r in reranked_results[:k]:
-                item = dict(r["meta"])
-                item["score"] = round(float(r["score"]), 4)
-                final_items.append(item)
-            return final_items
-        except Exception:
-            return fused_candidates[:k]
-
-    return fused_candidates[:k]
-
-
+    """Compatibility entry point returning only the retrieved evidence items."""
+    config = config if config is not None else RetrievalConfig.baseline()
+    if not use_reranker:
+        config = replace(config, rerank=False)
+    index = ChromaBm25Index(get_chroma_collection(), tokenizer=config.tokenizer)
+    return (await search(question, k, document_id, config, index)).items

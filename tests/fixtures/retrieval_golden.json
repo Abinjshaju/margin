@@ -1,0 +1,1166 @@
+[
+  {
+    "question": "battery thermal efficiency",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "Battery efficiency improved after thermal testing in the laboratory.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.9956,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "Thermal management protects battery cells during rapid charging.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.9852,
+        "rrf_score": 0.03225806451612903
+      },
+      {
+        "text": "Solar storage capacity doubled while battery costs declined.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.9342,
+        "rrf_score": 0.031746031746031744
+      },
+      {
+        "text": "Factory safety training reduced incidents during the winter quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.7538,
+        "rrf_score": 0.015625
+      },
+      {
+        "text": "The launch schedule moved to June after safety certification.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.6866,
+        "rrf_score": 0.015384615384615385
+      }
+    ]
+  },
+  {
+    "question": "battery thermal efficiency",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "Battery efficiency improved after thermal testing in the laboratory.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.602,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "Thermal management protects battery cells during rapid charging.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.409,
+        "rrf_score": 0.03225806451612903
+      },
+      {
+        "text": "Solar storage capacity doubled while battery costs declined.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.205,
+        "rrf_score": 0.031746031746031744
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.009,
+        "rrf_score": 0.015151515151515152
+      },
+      {
+        "text": "The factory expansion schedule targets completion in September.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.008,
+        "rrf_score": 0.014925373134328358
+      }
+    ]
+  },
+  {
+    "question": "battery thermal efficiency",
+    "k": 5,
+    "document_id": "doc-1",
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "Battery efficiency improved after thermal testing in the laboratory.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.9956,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "Solar storage capacity doubled while battery costs declined.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.9342,
+        "rrf_score": 0.016129032258064516
+      },
+      {
+        "text": "The launch schedule moved to June after safety certification.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.6866,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Revenue reached 120 million and operating margin rose to 18 percent.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.3071,
+        "rrf_score": 0.015625
+      }
+    ]
+  },
+  {
+    "question": "battery thermal efficiency",
+    "k": 5,
+    "document_id": "doc-1",
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "Battery efficiency improved after thermal testing in the laboratory.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.602,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "Solar storage capacity doubled while battery costs declined.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.205,
+        "rrf_score": 0.016129032258064516
+      },
+      {
+        "text": "The launch schedule moved to June after safety certification.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.006,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Revenue reached 120 million and operating margin rose to 18 percent.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.002,
+        "rrf_score": 0.015625
+      }
+    ]
+  },
+  {
+    "question": "revenue operating margin",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "Revenue reached 120 million and operating margin rose to 18 percent.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.9905,
+        "rrf_score": 0.03252247488101534
+      },
+      {
+        "text": "Revenue from solar systems reached 80 million this quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.9923,
+        "rrf_score": 0.032266458495966696
+      },
+      {
+        "text": "Operating margin fell as sensor production costs increased.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.9834,
+        "rrf_score": 0.03200204813108039
+      },
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.8995,
+        "rrf_score": 0.03125
+      },
+      {
+        "text": "Solar storage capacity doubled while battery costs declined.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.5028,
+        "rrf_score": 0.015384615384615385
+      }
+    ]
+  },
+  {
+    "question": "revenue operating margin",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "Revenue reached 120 million and operating margin rose to 18 percent.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.602,
+        "rrf_score": 0.03252247488101534
+      },
+      {
+        "text": "Operating margin fell as sensor production costs increased.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.404,
+        "rrf_score": 0.03200204813108039
+      },
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.207,
+        "rrf_score": 0.03125
+      },
+      {
+        "text": "Revenue from solar systems reached 80 million this quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.204,
+        "rrf_score": 0.032266458495966696
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.009,
+        "rrf_score": 0.014285714285714285
+      }
+    ]
+  },
+  {
+    "question": "revenue operating margin",
+    "k": 5,
+    "document_id": "doc-1",
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "Revenue reached 120 million and operating margin rose to 18 percent.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.9905,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "Solar storage capacity doubled while battery costs declined.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.5028,
+        "rrf_score": 0.016129032258064516
+      },
+      {
+        "text": "The launch schedule moved to June after safety certification.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.4259,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Battery efficiency improved after thermal testing in the laboratory.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.2286,
+        "rrf_score": 0.015625
+      }
+    ]
+  },
+  {
+    "question": "revenue operating margin",
+    "k": 5,
+    "document_id": "doc-1",
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "Revenue reached 120 million and operating margin rose to 18 percent.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.602,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "The launch schedule moved to June after safety certification.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.006,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Solar storage capacity doubled while battery costs declined.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.005,
+        "rrf_score": 0.016129032258064516
+      },
+      {
+        "text": "Battery efficiency improved after thermal testing in the laboratory.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.002,
+        "rrf_score": 0.015625
+      }
+    ]
+  },
+  {
+    "question": "launch schedule safety",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "The launch schedule moved to June after safety certification.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.9988,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "The factory expansion schedule targets completion in September.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.99,
+        "rrf_score": 0.03200204813108039
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.9951,
+        "rrf_score": 0.031754032258064516
+      },
+      {
+        "text": "Factory safety training reduced incidents during the winter quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.9859,
+        "rrf_score": 0.031009615384615385
+      },
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.7611,
+        "rrf_score": 0.030798389007344232
+      }
+    ]
+  },
+  {
+    "question": "launch schedule safety",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "The launch schedule moved to June after safety certification.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.606,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.209,
+        "rrf_score": 0.031754032258064516
+      },
+      {
+        "text": "The factory expansion schedule targets completion in September.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.208,
+        "rrf_score": 0.03200204813108039
+      },
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.207,
+        "rrf_score": 0.030798389007344232
+      },
+      {
+        "text": "Factory safety training reduced incidents during the winter quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.202,
+        "rrf_score": 0.031009615384615385
+      }
+    ]
+  },
+  {
+    "question": "launch schedule safety",
+    "k": 5,
+    "document_id": "doc-2",
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "The factory expansion schedule targets completion in September.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.99,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "Factory safety training reduced incidents during the winter quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.9859,
+        "rrf_score": 0.03225806451612903
+      },
+      {
+        "text": "Thermal management protects battery cells during rapid charging.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.7739,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Revenue from solar systems reached 80 million this quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.5111,
+        "rrf_score": 0.015625
+      }
+    ]
+  },
+  {
+    "question": "launch schedule safety",
+    "k": 5,
+    "document_id": "doc-2",
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "The factory expansion schedule targets completion in September.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.208,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "Factory safety training reduced incidents during the winter quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.202,
+        "rrf_score": 0.03225806451612903
+      },
+      {
+        "text": "Thermal management protects battery cells during rapid charging.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.009,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Revenue from solar systems reached 80 million this quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.004,
+        "rrf_score": 0.015625
+      }
+    ]
+  },
+  {
+    "question": "factory safety training",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "Factory safety training reduced incidents during the winter quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.9954,
+        "rrf_score": 0.03252247488101534
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.9989,
+        "rrf_score": 0.032266458495966696
+      },
+      {
+        "text": "The factory expansion schedule targets completion in September.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.967,
+        "rrf_score": 0.031754032258064516
+      },
+      {
+        "text": "The launch schedule moved to June after safety certification.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.9915,
+        "rrf_score": 0.03149801587301587
+      },
+      {
+        "text": "Ocean sensors measure salinity and transmit hourly readings.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.9303,
+        "rrf_score": 0.015384615384615385
+      }
+    ]
+  },
+  {
+    "question": "factory safety training",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "Factory safety training reduced incidents during the winter quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.602,
+        "rrf_score": 0.03252247488101534
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.209,
+        "rrf_score": 0.032266458495966696
+      },
+      {
+        "text": "The factory expansion schedule targets completion in September.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.208,
+        "rrf_score": 0.031754032258064516
+      },
+      {
+        "text": "The launch schedule moved to June after safety certification.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.206,
+        "rrf_score": 0.03149801587301587
+      },
+      {
+        "text": "Thermal management protects battery cells during rapid charging.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.009,
+        "rrf_score": 0.015151515151515152
+      }
+    ]
+  },
+  {
+    "question": "factory safety training",
+    "k": 5,
+    "document_id": "doc-2",
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "Factory safety training reduced incidents during the winter quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.9954,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "The factory expansion schedule targets completion in September.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.967,
+        "rrf_score": 0.016129032258064516
+      },
+      {
+        "text": "Thermal management protects battery cells during rapid charging.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.8018,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Revenue from solar systems reached 80 million this quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.4109,
+        "rrf_score": 0.015625
+      }
+    ]
+  },
+  {
+    "question": "factory safety training",
+    "k": 5,
+    "document_id": "doc-2",
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "Factory safety training reduced incidents during the winter quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.602,
+        "rrf_score": 0.03278688524590164
+      },
+      {
+        "text": "The factory expansion schedule targets completion in September.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.208,
+        "rrf_score": 0.016129032258064516
+      },
+      {
+        "text": "Thermal management protects battery cells during rapid charging.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.009,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Revenue from solar systems reached 80 million this quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.004,
+        "rrf_score": 0.015625
+      }
+    ]
+  },
+  {
+    "question": "ocean sensor revenue",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "Ocean sensors measure salinity and transmit hourly readings.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.965,
+        "rrf_score": 0.03225806451612903
+      },
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.891,
+        "rrf_score": 0.032018442622950824
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.8909,
+        "rrf_score": 0.03125763125763126
+      },
+      {
+        "text": "Operating margin fell as sensor production costs increased.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.7495,
+        "rrf_score": 0.03055037313432836
+      },
+      {
+        "text": "Revenue from solar systems reached 80 million this quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.7098,
+        "rrf_score": 0.030090497737556562
+      }
+    ]
+  },
+  {
+    "question": "ocean sensor revenue",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.407,
+        "rrf_score": 0.032018442622950824
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.209,
+        "rrf_score": 0.03125763125763126
+      },
+      {
+        "text": "Ocean sensors measure salinity and transmit hourly readings.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.205,
+        "rrf_score": 0.03225806451612903
+      },
+      {
+        "text": "Operating margin fell as sensor production costs increased.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.204,
+        "rrf_score": 0.03055037313432836
+      },
+      {
+        "text": "Revenue from solar systems reached 80 million this quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.204,
+        "rrf_score": 0.030090497737556562
+      }
+    ]
+  },
+  {
+    "question": "ocean sensor revenue",
+    "k": 5,
+    "document_id": "doc-3",
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.891,
+        "rrf_score": 0.03252247488101534
+      },
+      {
+        "text": "Ocean sensors measure salinity and transmit hourly readings.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.965,
+        "rrf_score": 0.01639344262295082
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.8909,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Operating margin fell as sensor production costs increased.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.7495,
+        "rrf_score": 0.015625
+      }
+    ]
+  },
+  {
+    "question": "ocean sensor revenue",
+    "k": 5,
+    "document_id": "doc-3",
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.407,
+        "rrf_score": 0.03252247488101534
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.209,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Ocean sensors measure salinity and transmit hourly readings.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.205,
+        "rrf_score": 0.01639344262295082
+      },
+      {
+        "text": "Operating margin fell as sensor production costs increased.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.204,
+        "rrf_score": 0.015625
+      }
+    ]
+  },
+  {
+    "question": "unmatched terminology",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.9319,
+        "rrf_score": 0.01639344262295082
+      },
+      {
+        "text": "The factory expansion schedule targets completion in September.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.9139,
+        "rrf_score": 0.016129032258064516
+      },
+      {
+        "text": "The launch schedule moved to June after safety certification.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.9117,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Factory safety training reduced incidents during the winter quarter.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.8722,
+        "rrf_score": 0.015625
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.8524,
+        "rrf_score": 0.015384615384615385
+      }
+    ]
+  },
+  {
+    "question": "unmatched terminology",
+    "k": 5,
+    "document_id": null,
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.009,
+        "rrf_score": 0.015384615384615385
+      },
+      {
+        "text": "Thermal management protects battery cells during rapid charging.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.009,
+        "rrf_score": 0.014492753623188406
+      },
+      {
+        "text": "The factory expansion schedule targets completion in September.",
+        "document": "report-2.pdf",
+        "document_id": "doc-2",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.008,
+        "rrf_score": 0.016129032258064516
+      },
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.007,
+        "rrf_score": 0.01639344262295082
+      },
+      {
+        "text": "The launch schedule moved to June after safety certification.",
+        "document": "report-1.pdf",
+        "document_id": "doc-1",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.006,
+        "rrf_score": 0.015873015873015872
+      }
+    ]
+  },
+  {
+    "question": "unmatched terminology",
+    "k": 5,
+    "document_id": "doc-3",
+    "use_reranker": false,
+    "items": [
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.9319,
+        "rrf_score": 0.01639344262295082
+      },
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.8524,
+        "rrf_score": 0.016129032258064516
+      },
+      {
+        "text": "Operating margin fell as sensor production costs increased.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.818,
+        "rrf_score": 0.015873015873015872
+      },
+      {
+        "text": "Ocean sensors measure salinity and transmit hourly readings.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.7995,
+        "rrf_score": 0.015625
+      }
+    ]
+  },
+  {
+    "question": "unmatched terminology",
+    "k": 5,
+    "document_id": "doc-3",
+    "use_reranker": true,
+    "items": [
+      {
+        "text": "Safety certification requires ocean trials and pressure testing.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 3,
+        "chunk_id": 2,
+        "score": 0.009,
+        "rrf_score": 0.016129032258064516
+      },
+      {
+        "text": "Sensor revenue grew after the launch of the offshore platform.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 2,
+        "chunk_id": 1,
+        "score": 0.007,
+        "rrf_score": 0.01639344262295082
+      },
+      {
+        "text": "Ocean sensors measure salinity and transmit hourly readings.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 1,
+        "chunk_id": 0,
+        "score": 0.005,
+        "rrf_score": 0.015625
+      },
+      {
+        "text": "Operating margin fell as sensor production costs increased.",
+        "document": "report-3.pdf",
+        "document_id": "doc-3",
+        "page": 4,
+        "chunk_id": 3,
+        "score": 0.004,
+        "rrf_score": 0.015873015873015872
+      }
+    ]
+  }
+]

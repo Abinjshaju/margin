@@ -1,0 +1,217 @@
+import asyncio
+from dataclasses import FrozenInstanceError, replace
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from margin.services import ingestion, retrieval
+from margin.services.index import ChromaBm25Index, SearchIndex
+from margin.services.search_config import RetrievalConfig
+from tests.fixtures.make_retrieval_golden import FakeCollection, FakeRanker, record_cases
+
+GOLDEN = Path(__file__).with_name("fixtures") / "retrieval_golden.json"
+
+
+def item(chunk_id, score=0.8, document_id="doc-1"):
+    return {"text": f"Evidence {chunk_id}", "document": "report.pdf",
+            "document_id": document_id, "page": 2, "chunk_id": chunk_id, "score": score}
+
+
+def fake_index(dense=None, keyword=None, count=12):
+    return SimpleNamespace(count=Mock(return_value=count),
+                           dense_search=Mock(return_value=dense or []),
+                           keyword_search=Mock(return_value=keyword or []))
+
+
+def run_search(index, config=None, query_vector=None):
+    return asyncio.run(retrieval.search("question", 5, "doc-1",
+                                       config or RetrievalConfig.baseline(), index, query_vector))
+
+
+def test_baseline_config_is_frozen_and_exact():
+    config = RetrievalConfig.baseline()
+    assert (config.keyword, config.dense, config.rerank, config.candidate_k,
+            config.chunking, config.tokenizer) == (True, True, True, 25, "chars-4000", "whitespace")
+    with pytest.raises(FrozenInstanceError):
+        config.dense = False
+
+
+@pytest.mark.parametrize("field,value", [("chunking", "semantic"), ("tokenizer", "unicode")])
+def test_nonbaseline_chunking_and_tokenizer_are_rejected(field, value):
+    with pytest.raises(ValueError):
+        replace(RetrievalConfig.baseline(), **{field: value})
+
+
+def test_index_rejects_unimplemented_tokenizer():
+    with pytest.raises(ValueError):
+        ChromaBm25Index(FakeCollection(), tokenizer="unicode")
+
+
+def test_baseline_matches_pre_refactor_golden_including_order_and_scores():
+    expected = json.loads(GOLDEN.read_text())
+    assert len(expected) == 24
+    assert asyncio.run(record_cases(RetrievalConfig.baseline())) == expected
+
+
+def test_keyword_only_never_embeds_or_runs_dense_search(monkeypatch):
+    embed = AsyncMock(side_effect=AssertionError("keyword search must not embed"))
+    monkeypatch.setattr(retrieval, "embed_texts", embed)
+    index = fake_index(keyword=[item(1)])
+    result = run_search(index, replace(RetrievalConfig.baseline(), dense=False))
+    assert [row["chunk_id"] for row in result.items] == [1]
+    embed.assert_not_awaited()
+    index.dense_search.assert_not_called()
+    index.keyword_search.assert_called_once_with("question", 12, "doc-1")
+
+
+def test_meaning_only_never_calls_keyword_search(monkeypatch):
+    embed = AsyncMock(return_value=[[0.1, 0.2]])
+    monkeypatch.setattr(retrieval, "embed_texts", embed)
+    index = fake_index(dense=[item(1)])
+    result = run_search(index, replace(RetrievalConfig.baseline(), keyword=False))
+    assert len(result.items) == 1
+    embed.assert_awaited_once_with(["question"], kind="query")
+    index.dense_search.assert_called_once_with([0.1, 0.2], 12, "doc-1")
+    index.keyword_search.assert_not_called()
+
+
+def test_precomputed_vector_skips_embedding(monkeypatch):
+    embed = AsyncMock(side_effect=AssertionError("vector was provided"))
+    monkeypatch.setattr(retrieval, "embed_texts", embed)
+    index = fake_index(dense=[item(1)])
+    run_search(index, query_vector=[0.3, 0.7])
+    embed.assert_not_awaited()
+    index.dense_search.assert_called_once_with([0.3, 0.7], 12, "doc-1")
+
+
+def test_fusion_rewards_overlap_and_deduplicates():
+    shared = item(0)
+    dense = [item(1), shared]
+    keyword = [item(2), dict(shared)]
+    results = retrieval._reciprocal_rank_fusion(dense, keyword)
+    assert [row["chunk_id"] for row in results] == [0, 1, 2]
+    assert results[0]["rrf_score"] == 2 / 62
+    assert results[0]["rrf_score"] > results[1]["rrf_score"]
+    assert "rrf_score" not in shared
+
+
+@pytest.mark.parametrize("rerank,count,expected", [(True, 2, True), (False, 2, None), (True, 1, None)])
+def test_reranked_status_and_timings(monkeypatch, rerank, count, expected):
+    ranker = Mock(wraps=FakeRanker())
+    monkeypatch.setattr(retrieval, "get_flashrank_ranker", lambda: ranker)
+    index = fake_index(dense=[item(i) for i in range(count)])
+    result = run_search(index, replace(RetrievalConfig.baseline(), rerank=rerank), [0.1])
+    assert isinstance(result, retrieval.SearchResult)
+    assert result.reranked is expected
+    assert result.timings_ms and all(isinstance(ms, float) and ms >= 0 for ms in result.timings_ms.values())
+    assert "total" in result.timings_ms
+    assert ranker.rerank.call_count == (1 if expected else 0)
+
+
+def test_reranker_failure_keeps_fused_order_and_reports_false(monkeypatch):
+    index = fake_index(dense=[item(2), item(1)])
+    monkeypatch.setattr(retrieval, "get_flashrank_ranker", Mock(side_effect=RuntimeError("unavailable")))
+    result = run_search(index, query_vector=[0.1])
+    assert result.reranked is False
+    assert result.items == retrieval._reciprocal_rank_fusion([item(2), item(1)], [])
+
+
+def test_empty_index_never_embeds_or_queries(monkeypatch):
+    embed = AsyncMock(side_effect=AssertionError("empty library"))
+    monkeypatch.setattr(retrieval, "embed_texts", embed)
+    index = fake_index(count=0)
+    result = run_search(index)
+    assert result.items == [] and result.reranked is None
+    embed.assert_not_awaited()
+    index.dense_search.assert_not_called()
+    index.keyword_search.assert_not_called()
+
+
+def test_empty_dense_results_preserve_baseline_early_return():
+    index = fake_index(keyword=[item(1)])
+    assert run_search(index, query_vector=[0.1]).items == []
+    index.keyword_search.assert_not_called()
+
+
+def test_configured_candidate_limit_reaches_both_searches():
+    index = fake_index(dense=[item(1)], count=100)
+    config = replace(RetrievalConfig.baseline(), candidate_k=7)
+    run_search(index, config, [0.1])
+    index.dense_search.assert_called_once_with([0.1], 7, "doc-1")
+    index.keyword_search.assert_called_once_with("question", 7, "doc-1")
+
+
+def test_public_wrapper_maps_reranker_flag_and_returns_only_items(monkeypatch):
+    collection = FakeCollection()
+    monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: collection)
+    search = AsyncMock(return_value=retrieval.SearchResult([item(1)], None, {}))
+    monkeypatch.setattr(retrieval, "search", search)
+    result = asyncio.run(retrieval.retrieve_context("question", use_reranker=False,
+                                                  config=RetrievalConfig.baseline()))
+    assert result == [item(1)]
+    arguments = search.call_args
+    config = arguments.kwargs.get("config") or arguments.args[3]
+    assert config == replace(RetrievalConfig.baseline(), rerank=False)
+
+
+def test_index_add_delete_and_count_preserve_document_metadata():
+    collection = Mock()
+    collection.count.return_value = 2
+    index: SearchIndex = ChromaBm25Index(collection, tokenizer="whitespace")
+    chunks = [{"text": "One", "document_id": "doc-1", "filename": "report.pdf", "page": 7, "chunk_id": 0},
+              {"text": "Two", "document_id": "doc-1", "filename": "report.pdf", "page": 8, "chunk_id": 1}]
+    index.add(chunks, [[0.1], [0.2]])
+    collection.add.assert_called_once_with(
+        ids=["doc-1-0", "doc-1-1"], documents=["One", "Two"], embeddings=[[0.1], [0.2]],
+        metadatas=[{key: value for key, value in chunk.items() if key != "text"} for chunk in chunks],
+    )
+    assert index.count() == 2
+    index.delete("doc-1")
+    collection.delete.assert_called_once_with(where={"document_id": "doc-1"})
+
+
+@pytest.mark.parametrize("space,distance,score", [("cosine", 0.2, 0.8), ("ip", 0.2, 0.6), ("l2", 0.2, 0.9), ("cosine", 3, 0.0)])
+def test_dense_index_preserves_distance_conversion_and_page_fallback(space, distance, score):
+    collection = Mock(metadata={"hnsw:space": space})
+    collection.query.return_value = {"documents": [["Evidence"]], "metadatas": [[{}]], "distances": [[distance]]}
+    index = ChromaBm25Index(collection, tokenizer="whitespace")
+    rows = index.dense_search([0.1], 5, "doc-1")
+    assert rows[0]["score"] == score and rows[0]["page"] == 1
+    collection.query.assert_called_once_with(query_embeddings=[[0.1]], n_results=5,
+                                             include=["documents", "metadatas", "distances"],
+                                             where={"document_id": "doc-1"})
+
+
+def test_keyword_index_filters_document_and_rebuilds_bm25(monkeypatch):
+    from margin.services import index as index_module
+
+    collection = FakeCollection()
+    original = index_module.BM25Okapi
+    factory = Mock(wraps=original)
+    monkeypatch.setattr(index_module, "BM25Okapi", factory)
+    index = ChromaBm25Index(collection, tokenizer="whitespace")
+    for _ in range(2):
+        rows = index.keyword_search("salinity", 5, "doc-3")
+        assert rows and all(row["document_id"] == "doc-3" for row in rows)
+        assert all(row["score"] > 0 and row["page"] >= 1 for row in rows)
+    assert factory.call_count == 2
+
+
+def test_ingestion_writes_through_search_index(monkeypatch):
+    from io import BytesIO
+    from fastapi import UploadFile
+
+    index = Mock()
+    factory = Mock(return_value=index)
+    monkeypatch.setattr(ingestion, "ChromaBm25Index", factory)
+    monkeypatch.setattr(ingestion, "get_chroma_collection", lambda: "collection")
+    monkeypatch.setattr(ingestion, "_extract_pages_from_pdf", lambda contents: [{"text": "Evidence", "page": 7}])
+    monkeypatch.setattr(ingestion, "_embed_texts", AsyncMock(return_value=[[0.1]]))
+    result = asyncio.run(ingestion.process_document(UploadFile(filename="test.pdf", file=BytesIO(b"%PDF-test"))))
+    chunks, vectors = index.add.call_args.args
+    assert chunks == [{"text": "Evidence", "page": 7, "document_id": result.document_id,
+                       "filename": "test.pdf", "chunk_id": 0}]
+    assert vectors == [[0.1]] and result.chunks == 1

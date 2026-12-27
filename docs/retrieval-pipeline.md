@@ -4,6 +4,15 @@
 
 Margin prioritizes evidence recall and citation traceability across prose, tables, exact entities, and multi-fact questions. Each stage addresses a different failure mode.
 
+The pipeline is orchestrated by `search` in `retrieval.py`, using the `SearchIndex`
+protocol from `index.py`. `ChromaBm25Index` owns Chroma queries and per-request
+BM25 construction. `RetrievalConfig.baseline()` explicitly selects the existing
+dense + keyword + reranking behavior with 25 candidates, `chars-4000` chunking
+and `whitespace` tokenization. Only those chunking and tokenizer values currently
+work; alternate values raise `ValueError`. Retrieval switches also allow isolated
+keyword-only and dense-only runs. The public `retrieve_context` wrapper retains
+its list return value and existing application behavior.
+
 ## 1. Layout-aware extraction
 
 `pymupdf4llm.to_markdown(..., page_chunks=True)` retains page boundaries, headings, lists, and table structure better than flat text extraction.

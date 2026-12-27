@@ -35,9 +35,24 @@ Routes translate HTTP failures but delegate domain work to services.
 ### Service layer
 
 - `ingestion.py`: file validation, extraction, chunking, embedding, and persistence.
-- `retrieval.py`: dense retrieval, BM25, RRF, and FlashRank.
+- `search_config.py`: frozen retrieval switches and the explicit baseline (dense, keyword and reranking enabled, 25 candidates, `chars-4000`, `whitespace`). Other chunking/tokenizer values are rejected until implemented.
+- `index.py`: the `SearchIndex` protocol and `ChromaBm25Index` adapter for adding/deleting chunks, counting, Chroma dense search, and per-request BM25 search.
+- `retrieval.py`: search orchestration, RRF and FlashRank. `search` returns items, reranking status and stage timings; the existing `retrieve_context` entry point returns only the items.
 - `generation.py`: prompt construction, citation metadata, OpenAI generation, and SSE formatting.
 - `models.py`: per-job endpoint resolution, cached clients, embedding batching and prefixes, and model-specific collection names.
+
+Ingestion builds chunk records with text, document ID, filename, 1-indexed page
+and chunk ID, then writes them through the index adapter. The adapter depends on
+its supplied Chroma collection, keeping storage queries separate from search
+orchestration without importing ingestion or retrieval.
+
+Search can run keyword-only or dense-only, or accept a precomputed query vector.
+Keyword-only search does not embed questions, and dense-only search does not
+construct BM25. The application retains the baseline behavior. Internal
+`reranked` is `True` on reranking success, `False` on reranking failure with the
+existing fused-order fallback, and `None` when reranking is off or unnecessary.
+Timings are internal milliseconds for embedding, dense search, keyword search,
+fusion, reranking and total time; HTTP responses remain unchanged.
 
 ### Model providers
 

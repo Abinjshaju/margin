@@ -13,6 +13,7 @@ from fastapi import HTTPException, UploadFile
 from openai import AsyncOpenAI
 
 from margin.models.schemas import DocumentUploadResponse
+from margin.services.index import ChromaBm25Index
 from margin.services.models import collection_name, embed_texts, get_client, get_model_name, resolve_endpoint
 
 MAX_PDF_BYTES = 25 * 1024 * 1024
@@ -164,28 +165,13 @@ async def process_document(file: UploadFile) -> DocumentUploadResponse:
     document_id = str(uuid.uuid4())
     chunk_texts = [c["text"] for c in all_chunks]
     embeddings = await _embed_texts(chunk_texts)
-    collection = get_chroma_collection()
-
-    ids: list[str] = []
-    metadatas: list[dict[str, Any]] = []
-    for index, chunk in enumerate(all_chunks):
-        chunk_id = f"{document_id}-{index}"
-        ids.append(chunk_id)
-        metadatas.append(
-            {
-                "document_id": document_id,
-                "filename": safe_filename,
-                "page": int(chunk["page"]),
-                "chunk_id": index,
-            }
-        )
-
-    collection.add(
-        ids=ids,
-        embeddings=embeddings,
-        documents=chunk_texts,
-        metadatas=metadatas,
-    )
+    index = ChromaBm25Index(get_chroma_collection(), tokenizer="whitespace")
+    indexed_chunks = [
+        {"text": chunk["text"], "document_id": document_id, "filename": safe_filename,
+         "page": int(chunk["page"]), "chunk_id": chunk_id}
+        for chunk_id, chunk in enumerate(all_chunks)
+    ]
+    index.add(indexed_chunks, embeddings)
 
     return DocumentUploadResponse(
         document_id=document_id,
