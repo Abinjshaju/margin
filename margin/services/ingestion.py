@@ -10,7 +10,7 @@ from margin.services.chunking import chunk_text
 from margin.services.extraction import extract_pages
 from margin.services.providers import embed_texts
 from margin.services.records import IndexedChunk, Page
-from margin.services.search import ChromaBm25Index
+from margin.services.search import ChromaBm25Index, RetrievalConfig
 from margin.services.vector_store import get_chroma_collection
 
 MAX_PDF_BYTES = 25 * 1024 * 1024
@@ -36,9 +36,10 @@ async def process_document(file: UploadFile) -> DocumentUploadResponse:
     if not pages:
         raise HTTPException(status_code=400, detail="No readable text found in the uploaded PDF")
 
+    config = RetrievalConfig.app_default()
     all_chunks: list[Page] = []
     for page_item in pages:
-        page_chunks = chunk_text(page_item["text"], page_item["page"], "chars-4000")
+        page_chunks = chunk_text(page_item["text"], page_item["page"], config.chunking)
         all_chunks.extend(page_chunks)
 
     if not all_chunks:
@@ -49,7 +50,7 @@ async def process_document(file: UploadFile) -> DocumentUploadResponse:
     document_id = str(uuid.uuid4())
     chunk_texts = [c["text"] for c in all_chunks]
     embeddings = await embed_texts(chunk_texts, kind="document")
-    index = ChromaBm25Index(get_chroma_collection(), tokenizer="whitespace")
+    index = ChromaBm25Index(get_chroma_collection(), tokenizer=config.tokenizer)
     indexed_chunks: list[IndexedChunk] = [
         {
             "text": chunk["text"],

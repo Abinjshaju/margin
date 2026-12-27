@@ -1,4 +1,4 @@
-"""Application entry point for the baseline search pipeline."""
+"""Application entry point for the search pipeline."""
 
 from dataclasses import replace
 
@@ -13,8 +13,8 @@ async def retrieve(
     document_id: str | None = None,
     use_reranker: bool = True,
 ) -> SearchResult:
-    """Return baseline evidence together with retrieval status and timings."""
-    config = replace(RetrievalConfig.baseline(), rerank=use_reranker)
+    """Return evidence together with retrieval status and timings."""
+    config = replace(RetrievalConfig.app_default(), rerank=use_reranker)
     index = ChromaBm25Index(get_chroma_collection(), tokenizer=config.tokenizer)
     return await search(question, k, document_id, config, index)
 

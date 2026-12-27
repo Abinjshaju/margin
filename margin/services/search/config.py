@@ -41,3 +41,14 @@ class RetrievalConfig:
             chunking="chars-4000",
             tokenizer="whitespace",
         )
+
+    @classmethod
+    def app_default(cls) -> "RetrievalConfig":
+        return cls(
+            keyword=True,
+            dense=True,
+            rerank=True,
+            candidate_k=25,
+            chunking="tokens-384",
+            tokenizer="normalized",
+        )

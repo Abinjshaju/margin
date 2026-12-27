@@ -19,13 +19,13 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `margin/services/vector_store.py`: local Chroma paths and collections.
 - `margin/services/extraction.py`: page-preserving PDF extraction.
 - `margin/services/ingestion.py`: validation, embedding and indexing.
-- `margin/services/chunking.py`: `chunk_text` character baseline and token options; app stays `chars-4000`.
+- `margin/services/chunking.py`: `chunk_text` character baseline and token options; app defaults to `tokens-384` via `RetrievalConfig.app_default()`.
 - `margin/services/tokens.py`, `ranker.py`: cloned untruncated tokenizer and shared FlashRank lifecycle.
 - `tests/test_chunking.py`: offline token limits, Unicode, tables and reranking budgets.
 - `margin/services/search/`: configuration, index adapter, BM25 cache, keyword tokens, fusion, reranking and pipeline.
 - `margin/services/search/bm25_cache.py`: process-wide LRU cache (8 scopes) for BM25 indexes.
 - `tests/test_bm25_cache.py`: offline BM25 cache reuse, invalidation, eviction and concurrency tests.
-- `margin/services/search/keywords.py`: whitespace baseline and optional normalized keyword matching.
+- `margin/services/search/keywords.py`: whitespace baseline and normalized keyword matching (app default via `RetrievalConfig.app_default()`).
 - `tests/test_keyword_tokens.py`: offline keyword rules, empty inputs and index matching.
 - `margin/services/retrieval.py`: `retrieve` returns search results for routes; four-parameter `retrieve_context` returns only items.
 - `margin/services/records.py`: typed page, indexed chunk and candidate contracts.

@@ -42,7 +42,7 @@ Routes translate HTTP failures but delegate domain work to services.
 - `tokens.py`: cloned untruncated tokenizer, counts and exact prefixes.
 - `ranker.py`: shared FlashRank model lifecycle.
 - `records.py`: typed page, indexed chunk and candidate contracts shared by services.
-- `search/config.py`: frozen retrieval switches and explicit baseline values.
+- `search/config.py`: frozen retrieval switches, `RetrievalConfig.baseline()`, and `RetrievalConfig.app_default()` (`tokens-384`, `normalized`).
 - `search/index.py`: `SearchIndex` and the `ChromaBm25Index` adapter for storage and candidate searches.
 - `search/bm25_cache.py`: process-wide LRU cache (8 scopes) for BM25 indexes, invalidated on add/delete or all-documents count changes.
 - `search/keywords.py`: whitespace baseline and optional normalized keyword tokenization.
@@ -55,7 +55,7 @@ Routes translate HTTP failures but delegate domain work to services.
 The public search contracts (`RetrievalConfig`, `SearchIndex`, `ChromaBm25Index`,
 `SearchResult`, `search`) are exported from `margin.services.search`. Callers that
 need explicit configuration use `search`; the application wrapper retains its
-original four parameters. Chunking uses `chunk_text` in `chunking.py`; the app keeps `chars-4000`.
+original four parameters. Chunking uses `chunk_text` in `chunking.py`; the app defaults to `tokens-384` via `RetrievalConfig.app_default()`.
 
 Ingestion builds chunk records with text, document ID, filename, 1-indexed page
 and chunk ID, then writes them through the index adapter. The adapter depends on
@@ -65,7 +65,7 @@ vector store rather than ingestion; fusion has no provider or storage imports.
 
 Search can run keyword-only or dense-only, or accept a precomputed query vector.
 Keyword-only search does not embed questions, and dense-only search does not
-construct BM25. The application retains the baseline behavior. Internal
+construct BM25. The application uses `RetrievalConfig.app_default()` (`tokens-384` chunking and `normalized` keyword tokenization). Internal
 `reranked` is `True` on reranking success, `False` on reranking failure with the
 existing fused-order fallback, and `None` when reranking is off or unnecessary.
 Timings are internal milliseconds for embedding, dense search, keyword search,

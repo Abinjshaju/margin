@@ -6,10 +6,11 @@ Margin prioritizes evidence recall and citation traceability across prose, table
 
 The pipeline is orchestrated by `search` in `search/pipeline.py`, using the `SearchIndex`
 protocol from `search/index.py`. `ChromaBm25Index` owns Chroma queries and per-request
-BM25 construction. `RetrievalConfig.baseline()` explicitly selects the existing
-dense + keyword + reranking behavior with 25 candidates, `chars-4000` chunking
-and `whitespace` keyword tokenization. Chunking also accepts `tokens-256` and
-`tokens-384`; keyword tokenization also accepts `normalized`. Unsupported values
+BM25 construction. `RetrievalConfig.app_default()` selects the application's
+dense + keyword + reranking behavior with 25 candidates, `tokens-384` chunking
+and `normalized` keyword tokenization, while `RetrievalConfig.baseline()` keeps
+the `chars-4000` and `whitespace` baseline. Chunking also accepts `tokens-256`;
+keyword tokenization also accepts `whitespace`. Unsupported values
 raise `ValueError`. Retrieval switches also allow isolated
 keyword-only and dense-only runs. The public `retrieve_context` wrapper retains
 its list return value and existing application behavior.
@@ -31,8 +32,8 @@ Pages up to 4,000 characters remain whole. Longer pages split on paragraph bound
 
 Why: preserving a table or related page section improves multi-fact answers and makes every chunk attributable to one page.
 
-The app keeps this `chars-4000` baseline. `chunk_text` in `chunking.py` also offers
-`tokens-256` and `tokens-384`, counted without special tokens using a clone of
+The app defaults to `tokens-384` via `RetrievalConfig.app_default()`. `chunk_text` in `chunking.py` also offers
+`chars-4000` (baseline) and `tokens-256`, counted without special tokens using a clone of
 FlashRank's tokenizer. Paragraphs stay whole where possible; overlap is N // 8
 tokens, carrying a previous paragraph only when it fits. Long paragraphs split
 at tokenizer offsets into exact text slices and are checked again after cutting.
@@ -72,8 +73,9 @@ Trade-off: dense retrieval can miss rare identifiers, exact numbers, and vocabul
 ## 4. Sparse BM25 retrieval
 
 BM25 uses `keyword_tokens` in `search/keywords.py` for both stored chunks and
-questions. The app keeps the exact `text.lower().split()` whitespace baseline.
-Optional `normalized` matching lowercases Unicode letters and digits, drops
+questions. The app defaults to `normalized` matching via `RetrievalConfig.app_default()`,
+while `RetrievalConfig.baseline()` keeps the exact `text.lower().split()` whitespace mode.
+Normalized matching lowercases Unicode letters and digits, drops
 surrounding punctuation and removes thousands-grouping commas. Identifiers joined
 with `-`, `.`, `_` or `/` yield the joined form followed by their parts: `FERN-3`
 gives `fern-3`, `fern`, `3`; `$1,092.50` gives `1092.50`, `1092`, `50`.

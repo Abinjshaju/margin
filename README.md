@@ -169,6 +169,7 @@ LICENSE / NOTICE         Apache-2.0 terms and project attribution
 - Prompt injection resistance is instruction-based, not a security boundary.
 - BM25 is cached in memory across up to 8 recent scopes for a single process and is intended for showcase-scale corpora.
 - Embedded Chroma storage is appropriate for one backend instance, not horizontally scaled writers.
+- Existing documents indexed under earlier defaults keep their stored passages and must be uploaded again to use the new `tokens-384` chunking.
 - Citation highlighting matches returned snippets against the PDF.js text layer; complex scans and unusual layouts may produce approximate highlights.
 - Evaluation preparation samples 20,000 documents from the pinned EnterpriseRAG-Bench corpus. This is easier than its full corpus; sample scores must not be compared with its public leaderboard.
 

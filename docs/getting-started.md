@@ -58,6 +58,8 @@ Both ports bind to `127.0.0.1`, so they are not exposed on every host network in
 
 The browser retains the original PDF only for the current page session. Chroma persists extracted chunks, metadata, and embeddings in the `margin_chroma_data` Docker volume.
 
+Existing documents indexed under earlier defaults keep their stored passages and must be uploaded again to use the new `tokens-384` chunking.
+
 ### Inspect and stop
 
 ```bash

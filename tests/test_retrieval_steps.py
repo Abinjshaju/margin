@@ -193,7 +193,7 @@ def test_public_wrapper_maps_reranker_flag_and_returns_only_items(monkeypatch):
     assert result == [item(1)]
     arguments = search_mock.call_args
     config = arguments.kwargs.get("config") or arguments.args[3]
-    assert config == replace(RetrievalConfig.baseline(), rerank=False)
+    assert config == replace(RetrievalConfig.app_default(), rerank=False)
 
 
 def test_index_add_delete_and_count_preserve_document_metadata():

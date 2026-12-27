@@ -43,8 +43,9 @@ event leaves citation and text callbacks unchanged.
 `tests/test_chunking.py` uses a small offline WordPiece tokenizer to check token
 caps, exact Unicode slices, paragraph overlap, repeated table headers and the
 reranker's question budget. It requires no cached model or downloads. Run it with
-`.venv/bin/python -m pytest tests/test_chunking.py -q`. The app and golden fixture
-retain the character baseline; token options have no measured quality claim.
+`.venv/bin/python -m pytest tests/test_chunking.py -q`. The golden fixture retains
+`RetrievalConfig.baseline()` (`chars-4000`, `whitespace`); app default tests cover
+`RetrievalConfig.app_default()` (`tokens-384`, `normalized`) with no measured quality claim.
 
 ## Pinned public dataset and document metrics
 
