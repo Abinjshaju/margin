@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pageAfterClearHighlight, resolveVisiblePage } from './pdfNavigation'
+import { pdfNavigationReducer, resolveVisiblePage } from './pdfNavigation'
 import type { Citation } from './types'
 
 const citationOnPage4: Citation = {
@@ -12,18 +12,27 @@ const citationOnPage4: Citation = {
   document_id: 'doc-1',
 }
 
-describe('pdfNavigation', () => {
+describe('pdfNavigationReducer', () => {
   it('stays on the cited page when clearing an active citation', () => {
-    const initialPage = 1
-    expect(resolveVisiblePage(initialPage, citationOnPage4)).toBe(4)
+    let navigationPage = 1
+    expect(resolveVisiblePage(navigationPage, citationOnPage4)).toBe(4)
 
-    const nextNavigationPage = pageAfterClearHighlight(initialPage, citationOnPage4)
-    expect(nextNavigationPage).toBe(4)
-    expect(resolveVisiblePage(nextNavigationPage, null)).toBe(4)
+    navigationPage = pdfNavigationReducer(navigationPage, {
+      type: 'clearCitation',
+      activeCitation: citationOnPage4,
+    })
+    expect(navigationPage).toBe(4)
+    expect(resolveVisiblePage(navigationPage, null)).toBe(4)
   })
 
-  it('keeps the current navigation page when no citation is active', () => {
-    expect(pageAfterClearHighlight(3, null)).toBe(3)
-    expect(resolveVisiblePage(3, null)).toBe(3)
+  it('updates navigation page on jump and keeps page when clearing without citation', () => {
+    let navigationPage = pdfNavigationReducer(1, { type: 'jump', page: 3 })
+    expect(navigationPage).toBe(3)
+
+    navigationPage = pdfNavigationReducer(navigationPage, {
+      type: 'clearCitation',
+      activeCitation: null,
+    })
+    expect(navigationPage).toBe(3)
   })
 })

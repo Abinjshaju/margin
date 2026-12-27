@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, FileText, Minus, Plus } from 'lucide-react'
 import { Document, Page, pdfjs } from 'react-pdf'
-import { pageAfterClearHighlight, resolveVisiblePage } from '../pdfNavigation'
+import { pdfNavigationReducer, resolveVisiblePage } from '../pdfNavigation'
 import { renderPdfText } from '../pdfText'
 import type { Citation } from '../types'
 
@@ -16,19 +16,19 @@ type Props = {
 
 export function PdfWorkspace({ file, filename, activeCitation, onClearHighlight }: Props) {
   const [pages, setPages] = useState(0)
-  const [page, setPage] = useState(1)
+  const [page, dispatchPage] = useReducer(pdfNavigationReducer, 1)
   const [scale, setScale] = useState(1)
   const viewportRef = useRef<HTMLDivElement>(null)
   const highlightedSnippet = useMemo(() => activeCitation?.snippet.replace(/^\.\.\.|\.\.\.$/g, '') ?? '', [activeCitation])
   const visiblePage = resolveVisiblePage(page, activeCitation)
 
   const clearHighlight = useCallback(() => {
-    setPage((current) => pageAfterClearHighlight(current, activeCitation))
+    dispatchPage({ type: 'clearCitation', activeCitation })
     onClearHighlight()
   }, [activeCitation, onClearHighlight])
 
   const jumpToPage = useCallback((nextPage: number) => {
-    setPage(nextPage)
+    dispatchPage({ type: 'jump', page: nextPage })
     onClearHighlight()
     viewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }, [onClearHighlight])

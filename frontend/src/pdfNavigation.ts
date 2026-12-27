@@ -1,12 +1,17 @@
 import type { Citation } from './types'
 
+export type PdfNavigationAction =
+  | { type: 'jump'; page: number }
+  | { type: 'clearCitation'; activeCitation: Citation | null }
+
 export function resolveVisiblePage(navigationPage: number, activeCitation: Citation | null): number {
   return activeCitation?.page ?? navigationPage
 }
 
-export function pageAfterClearHighlight(
+export function pdfNavigationReducer(
   navigationPage: number,
-  activeCitation: Citation | null,
+  action: PdfNavigationAction,
 ): number {
-  return activeCitation ? activeCitation.page : navigationPage
+  if (action.type === 'jump') return action.page
+  return action.activeCitation ? action.activeCitation.page : navigationPage
 }
