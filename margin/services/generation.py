@@ -124,11 +124,20 @@ def _chat_messages(user_prompt: str) -> list[ChatCompletionMessageParam]:
     ]
 
 
+def build_grounded_messages(
+    question: str,
+    context: list[Candidate],
+) -> tuple[list[ChatCompletionMessageParam], list[CitationReference]]:
+    """Build grounded system/user chat messages and matching citation metadata."""
+    user_prompt, citations = _prepare_grounded_request(question, context)
+    return _chat_messages(user_prompt), citations
+
+
 async def generate_answer_details(question: str, context: list[Candidate]) -> GeneratedAnswer:
     if not context:
         return GeneratedAnswer(NO_CONTEXT_ANSWER, [], 0, 0, None)
 
-    user_prompt, citations = _prepare_grounded_request(question, context)
+    messages, citations = build_grounded_messages(question, context)
 
     endpoint = resolve_endpoint("chat")
     client = get_client(endpoint)
@@ -136,7 +145,7 @@ async def generate_answer_details(question: str, context: list[Candidate]) -> Ge
     response = await client.chat.completions.create(
         model=endpoint.model,
         temperature=0.1,
-        messages=_chat_messages(user_prompt),
+        messages=messages,
     )
 
     choice = response.choices[0]
@@ -174,7 +183,7 @@ async def generate_grounded_stream(
         yield "event: done\ndata: {}\n\n"
         return
 
-    user_prompt, citations = _prepare_grounded_request(question, context)
+    messages, citations = build_grounded_messages(question, context)
     citations_data = [citation.model_dump() for citation in citations]
 
     # 1. Send citations immediately so UI can render source cards
@@ -186,7 +195,7 @@ async def generate_grounded_stream(
     stream = await client.chat.completions.create(
         model=endpoint.model,
         temperature=0.1,
-        messages=_chat_messages(user_prompt),
+        messages=messages,
         stream=True,
     )
 

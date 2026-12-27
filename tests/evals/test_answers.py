@@ -200,13 +200,19 @@ def test_context_limit_or_length_finish_invalidates_run(offline_answers, monkeyp
             )
         ),
     )
+    too_long = RunOptions(
+        setups=("hybrid-rerank",), split="heldout", variant="too-long", data_dir=directory
+    )
     with pytest.raises(InvalidRun, match="context"):
-        answers.run_answers(
-            RunOptions(
-                setups=("hybrid-rerank",), split="heldout", variant="too-long", data_dir=directory
-            )
-        )
+        answers.run_answers(too_long)
     assert not results.RESULTS_DIR.exists()
+    rows = [
+        json.loads(line)
+        for line in (directory / "runs/too-long-answers.jsonl").read_text().splitlines()
+    ]
+    assert rows[-1]["status"] == "invalid"
+    with pytest.raises(InvalidRun, match="invalid"):
+        answers.run_answers(too_long)
 
     monkeypatch.setattr(
         answers,
@@ -221,13 +227,19 @@ def test_context_limit_or_length_finish_invalidates_run(offline_answers, monkeyp
             )
         ),
     )
+    len_stop = RunOptions(
+        setups=("hybrid-rerank",), split="heldout", variant="len-stop", data_dir=directory
+    )
     with pytest.raises(InvalidRun, match="length"):
-        answers.run_answers(
-            RunOptions(
-                setups=("hybrid-rerank",), split="heldout", variant="len-stop", data_dir=directory
-            )
-        )
+        answers.run_answers(len_stop)
     assert not results.RESULTS_DIR.exists()
+    len_rows = [
+        json.loads(line)
+        for line in (directory / "runs/len-stop-answers.jsonl").read_text().splitlines()
+    ]
+    assert len_rows[-1]["status"] == "invalid"
+    with pytest.raises(InvalidRun, match="invalid"):
+        answers.run_answers(len_stop)
 
 
 def test_empty_answer_is_recorded_as_failure_not_skipped(offline_answers, monkeypatch) -> None:
@@ -395,12 +407,18 @@ def test_missing_usage_from_chat_server_invalidates_run(offline_answers, monkeyp
         ),
     )
     monkeypatch.setattr(generation, "get_client", lambda ep: client)
+    no_usage = RunOptions(
+        setups=("hybrid-rerank",), split="heldout", variant="no-usage", data_dir=directory
+    )
     with pytest.raises(InvalidRun, match="usage"):
-        answers.run_answers(
-            RunOptions(
-                setups=("hybrid-rerank",), split="heldout", variant="no-usage", data_dir=directory
-            )
-        )
+        answers.run_answers(no_usage)
+    rows = [
+        json.loads(line)
+        for line in (directory / "runs/no-usage-answers.jsonl").read_text().splitlines()
+    ]
+    assert rows[-1]["status"] == "invalid"
+    with pytest.raises(InvalidRun, match="invalid"):
+        answers.run_answers(no_usage)
 
 
 def test_prompt_estimate_plus_reserve_exceeding_context_invalidates_before_chat(
@@ -422,7 +440,7 @@ def test_prompt_estimate_plus_reserve_exceeding_context_invalidates_before_chat(
 def test_prompt_hash_reflects_user_message_formatting(monkeypatch) -> None:
     before = answers.prompt_template_hash()
     monkeypatch.setattr(
-        answers,
+        generation,
         "_prepare_grounded_request",
         lambda q, ctx: (f"CHANGED: {q}", []),
     )

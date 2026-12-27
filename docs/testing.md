@@ -84,6 +84,8 @@ python -m evals run --split tuning --variant tokens384 --chunking tokens-384
 python -m evals run --split tuning --variant normalized --tokenizer normalized
 python -m evals run --split heldout --variant baseline --setups all
 python -m evals run --split tuning --variant timing --setups hybrid-rerank --limit-documents 500 --limit-questions 30
+export MARGIN_CHAT_BASE_URL=http://localhost:11434/v1
+export MARGIN_CHAT_MODEL=margin-gemma4
 python -m evals answers --variant baseline
 python -m evals answers --variant final --chunking tokens-384 --tokenizer normalized
 ```

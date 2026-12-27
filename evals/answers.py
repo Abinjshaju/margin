@@ -24,9 +24,8 @@ from evals.question_selection import select_balanced_questions
 from evals.records import Question
 from evals.scoring import InvalidRun, validate_reranking
 from margin.services.generation import (
-    SYSTEM_PROMPT,
-    _chat_messages,
-    _prepare_grounded_request,
+    GeneratedAnswer,
+    build_grounded_messages,
     generate_answer_details,
 )
 from margin.services.providers import ModelEndpoint, resolve_endpoint
@@ -59,8 +58,8 @@ def prompt_template_hash() -> str:
         "score": 1.0,
         "text": "Example evidence.",
     }
-    user_prompt, _ = _prepare_grounded_request("Example question?", [example])
-    payload = json.dumps(_chat_messages(user_prompt), sort_keys=True)
+    messages, _ = build_grounded_messages("Example question?", [example])
+    payload = json.dumps(messages, sort_keys=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -130,10 +129,59 @@ async def _retrieve_phase(
 def _check_prompt_budget(question: Question, context: list[Candidate]) -> None:
     if not context:
         return
-    user_prompt, _ = _prepare_grounded_request(question.text, context)
-    estimated = count_tokens(SYSTEM_PROMPT) + count_tokens(user_prompt)
+    messages, _ = build_grounded_messages(question.text, context)
+    estimated = sum(
+        count_tokens(msg["content"]) for msg in messages if isinstance(msg["content"], str)
+    )
     if estimated + ANSWER_TOKEN_RESERVE > CONTEXT_LIMIT:
         raise InvalidRun(f"Estimated prompt plus reserve exceeds context limit on {question.id}")
+
+
+def _validate_generated(question: Question, generated: GeneratedAnswer) -> None:
+    if generated.prompt_tokens is None or generated.completion_tokens is None:
+        raise InvalidRun(f"Answer generation missing token usage on {question.id}")
+    if (
+        generated.prompt_tokens + generated.completion_tokens >= CONTEXT_LIMIT
+        or generated.finish_reason == "length"
+    ):
+        raise InvalidRun(
+            f"Answer generation exceeded context limit or hit length stop on {question.id}"
+        )
+
+
+def _answer_row(
+    question: Question,
+    context: list[Candidate],
+    generated: GeneratedAnswer,
+    elapsed: float,
+    model: str,
+) -> dict[str, Any]:
+    valid, invalid = extract_citations(generated.text, len(context))
+    expected = set(question.expected_doc_ids)
+    return {
+        "kind": "answer",
+        "question_id": question.id,
+        "type": question.type,
+        "answer": generated.text,
+        "failed": not generated.text.strip(),
+        "retrieved_chunks": [
+            {
+                "document_id": item["document_id"],
+                "chunk_id": item["chunk_id"],
+                "text": item["text"],
+            }
+            for item in context
+        ],
+        "cited_sources": valid + invalid,
+        "valid_citations": valid,
+        "invalid_citations": invalid,
+        "cited_expected": [context[n - 1]["document_id"] in expected for n in valid],
+        "prompt_tokens": generated.prompt_tokens,
+        "completion_tokens": generated.completion_tokens,
+        "finish_reason": generated.finish_reason,
+        "seconds": elapsed,
+        "model": model,
+    }
 
 
 async def _generate_phase(
@@ -153,43 +201,8 @@ async def _generate_phase(
         started = perf_counter()
         generated = await model_call(partial(generate_answer_details, question.text, context))
         elapsed = perf_counter() - started
-        if generated.prompt_tokens is None or generated.completion_tokens is None:
-            raise InvalidRun(f"Answer generation missing token usage on {question.id}")
-        if (
-            generated.prompt_tokens + generated.completion_tokens >= CONTEXT_LIMIT
-            or generated.finish_reason == "length"
-        ):
-            raise InvalidRun(
-                f"Answer generation exceeded context limit or hit length stop on {question.id}"
-            )
-        valid, invalid = extract_citations(generated.text, len(context))
-        expected = set(question.expected_doc_ids)
-        log.append(
-            {
-                "kind": "answer",
-                "question_id": question.id,
-                "type": question.type,
-                "answer": generated.text,
-                "failed": not generated.text.strip(),
-                "retrieved_chunks": [
-                    {
-                        "document_id": item["document_id"],
-                        "chunk_id": item["chunk_id"],
-                        "text": item["text"],
-                    }
-                    for item in context
-                ],
-                "cited_sources": valid + invalid,
-                "valid_citations": valid,
-                "invalid_citations": invalid,
-                "cited_expected": [context[n - 1]["document_id"] in expected for n in valid],
-                "prompt_tokens": generated.prompt_tokens,
-                "completion_tokens": generated.completion_tokens,
-                "finish_reason": generated.finish_reason,
-                "seconds": elapsed,
-                "model": chat_ep.model,
-            }
-        )
+        _validate_generated(question, generated)
+        log.append(_answer_row(question, context, generated, elapsed, chat_ep.model))
 
 
 async def _run_answers(options: RunOptions) -> Path:
@@ -202,7 +215,7 @@ async def _run_answers(options: RunOptions) -> Path:
                 prepared.embed_endpoint,
                 cache,
                 prepared.index_identity,
-                checked_counter(prepared.log),
+                checked_counter(),
             )
             built = await build_index(documents, build)
             retrieved = await _retrieve_phase(

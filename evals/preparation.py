@@ -5,7 +5,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from evals import results
 from evals.dataset import iter_documents
 from evals.download import file_hash
 from evals.indexing import token_counter
@@ -26,12 +25,11 @@ def validate_sample(data_dir: Path) -> str:
     return file_hash(data_dir / "sample.jsonl")
 
 
-def checked_counter(log: results.RunLog) -> Callable[[str], int]:
+def checked_counter() -> Callable[[str], int]:
     try:
         return token_counter()
     except Exception as error:
         # Initialization may fail in download, archive parsing or tokenizer loading.
-        log.invalidate("FlashRank tokenizer initialization failed")
         raise InvalidRun("Tokenizer initialization failed; evaluation is invalid") from error
 
 

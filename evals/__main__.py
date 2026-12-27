@@ -1,6 +1,7 @@
 """Prepare data or run reproducible retrieval evaluations."""
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -59,11 +60,10 @@ def main() -> None:
     )
 
 
-def _run_cli(parser: argparse.ArgumentParser, action: object) -> None:
+def _run_cli(parser: argparse.ArgumentParser, action: Callable[[], None]) -> None:
     from evals.embed_cache import ModelUnavailable
     from evals.scoring import InvalidRun
 
-    assert callable(action)
     try:
         action()
     except (ValueError, OSError, ModelUnavailable, InvalidRun) as error:
