@@ -11,6 +11,7 @@ Evaluates 4 levels of retrieval and generation accuracy on a fictional document:
 
 import asyncio
 from pathlib import Path
+
 from dotenv import load_dotenv
 from fastapi import UploadFile
 
@@ -50,7 +51,18 @@ BENCHMARK_CASES = [
     {
         "level": "Level 3: Multi-Hop Synthesis",
         "question": "Compare the Oregon and Arizona Canopy facilities by status and capacity.",
-        "expected_facts": [("oregon",), ("240,000",), ("equipment installation",), ("arizona",), ("600,000",), ("construction",)],
+        "expected_facts": [("oregon",
+            ),
+            ("240,000",
+            ),
+            ("equipment installation",
+            ),
+            ("arizona",
+            ),
+            ("600,000",
+            ),
+            ("construction",
+            )],
         "expected_pages": [3],
     },
     {
@@ -62,7 +74,15 @@ BENCHMARK_CASES = [
     {
         "level": "Level 4: Dense Technical Summarization",
         "question": "What architectural advances were introduced in Navigator 6.2?",
-        "expected_facts": [("reinforcement learning",), ("vision encoder",), ("compiler",), ("18%", "18 percent", "latency")],
+        "expected_facts": [("reinforcement learning",
+            ),
+            ("vision encoder",
+            ),
+            ("compiler",
+            ),
+            ("18%",
+            "18 percent",
+            "latency")],
         "expected_pages": [4],
     },
 ]
@@ -81,7 +101,10 @@ async def run_evaluation():
     with open(TEST_PDF, "rb") as f:
         upload = UploadFile(file=f, filename=TEST_PDF.name)
         doc_res = await process_document(upload)
-        print(f"✅ Indexed {doc_res.pages_processed} pages, {doc_res.chunks} chunks (Doc ID: {doc_res.document_id[:8]}...)\n")
+        print(
+            f"✅ Indexed {doc_res.pages_processed} pages, {doc_res.chunks} chunks "
+            f"(Doc ID: {doc_res.document_id[:8]}...)\n"
+        )
 
     passed_count = 0
     total_count = len(BENCHMARK_CASES)

@@ -1,9 +1,9 @@
 """Resolve OpenAI-compatible model providers independently for each job."""
 
-from dataclasses import dataclass
-from functools import lru_cache
 import os
 import re
+from dataclasses import dataclass
+from functools import cache
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -25,7 +25,11 @@ def get_model_name(job: Literal["embedding", "chat", "judge"]) -> str:
     if job == "judge":
         return os.getenv("MARGIN_JUDGE_MODEL") or "openai/gpt-oss-120b"
     default = "text-embedding-3-small" if job == "embedding" else "gpt-4o-mini"
-    return os.getenv(f"MARGIN_{job.upper()}_MODEL") or os.getenv(f"OPENAI_{job.upper()}_MODEL") or default
+    return (
+        os.getenv(f"MARGIN_{job.upper()}_MODEL")
+        or os.getenv(f"OPENAI_{job.upper()}_MODEL")
+        or default
+    )
 
 
 def resolve_endpoint(job: Literal["embedding", "chat", "judge"]) -> ModelEndpoint:
@@ -53,7 +57,7 @@ def resolve_endpoint(job: Literal["embedding", "chat", "judge"]) -> ModelEndpoin
     return ModelEndpoint(base_url=base_url, api_key=api_key, model=model)
 
 
-@lru_cache(maxsize=None)
+@cache
 def get_client(endpoint: ModelEndpoint) -> AsyncOpenAI:
     """Reuse a client for each resolved endpoint, including credential changes."""
     return AsyncOpenAI(base_url=endpoint.base_url, api_key=endpoint.api_key)

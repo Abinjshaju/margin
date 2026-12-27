@@ -1,0 +1,125 @@
+"""Storage and candidate search, independent of retrieval orchestration."""
+
+from typing import Any, Protocol, cast
+
+from chromadb.api.models.Collection import Collection
+from chromadb.api.types import Embeddings, Metadata
+from rank_bm25 import BM25Okapi
+
+from margin.services.records import Candidate, IndexedChunk
+
+
+class SearchIndex(Protocol):
+    def add(self, chunks: list[IndexedChunk], embeddings: list[list[float]]) -> None: ...
+
+    def delete(self, document_id: str) -> None: ...
+
+    def count(self) -> int: ...
+
+    def keyword_search(self,
+        question: str,
+        limit: int,
+        document_id: str | None) -> list[Candidate]: ...
+
+    def dense_search(self,
+        vector: list[float],
+        limit: int,
+        document_id: str | None) -> list[Candidate]: ...
+
+
+class ChromaBm25Index:
+    def __init__(self, collection: Collection, tokenizer: str) -> None:
+        if tokenizer != "whitespace":
+            raise ValueError(f"Unsupported tokenizer: {tokenizer}")
+        self.collection = collection
+
+    def add(self, chunks: list[IndexedChunk], embeddings: list[list[float]]) -> None:
+        """Store text plus document_id, filename, 1-indexed page, and chunk_id."""
+        self.collection.add(
+            ids=[f"{chunk['document_id']}-{chunk['chunk_id']}" for chunk in chunks],
+            # Chroma's union of vector sequence types is invariant; values are valid vectors.
+            embeddings=cast(Embeddings, embeddings),
+            documents=[chunk["text"] for chunk in chunks],
+            metadatas=[{"document_id": chunk["document_id"], "filename": chunk["filename"],
+                        "page": chunk["page"], "chunk_id": chunk["chunk_id"]} for chunk in chunks],
+        )
+
+    def delete(self, document_id: str) -> None:
+        self.collection.delete(where={"document_id": document_id})
+
+    def count(self) -> int:
+        return self.collection.count()
+
+    def dense_search(self,
+        vector: list[float],
+        limit: int,
+        document_id: str | None) -> list[Candidate]:
+        query_params: dict[str, Any] = {
+            "query_embeddings": [vector],
+            "n_results": limit,
+            "include": ["documents", "metadatas", "distances"],
+        }
+        if document_id:
+            query_params["where"] = {"document_id": document_id}
+
+        results = self.collection.query(**query_params)
+        document_batches = results.get("documents") if results else None
+        if not document_batches or not document_batches[0]:
+            return []
+
+        documents = document_batches[0]
+        metadata_batches = results.get("metadatas")
+        distance_batches = results.get("distances")
+        metadatas = metadata_batches[0] if metadata_batches else [{}] * len(documents)
+        distances = distance_batches[0] if distance_batches else [0.0] * len(documents)
+        space = (self.collection.metadata or {}).get("hnsw:space", "l2")
+        candidates: list[Candidate] = []
+
+        for idx, document in enumerate(documents):
+            metadata = metadatas[idx] or {}
+            raw_distance = float(distances[idx])
+            if space == "cosine":
+                similarity_score = 1.0 - raw_distance
+            elif space == "ip":
+                similarity_score = (raw_distance + 1.0) / 2.0
+            else:
+                similarity_score = 1.0 - (raw_distance / 2.0)
+            similarity_score = max(0.0, min(1.0, similarity_score))
+            candidates.append(_candidate(document, metadata, idx, similarity_score))
+        return candidates
+
+    def keyword_search(self, question: str, limit: int, document_id: str | None) -> list[Candidate]:
+        get_params: dict[str, Any] = {"include": ["documents", "metadatas"]}
+        if document_id:
+            get_params["where"] = {"document_id": document_id}
+        all_stored = self.collection.get(**get_params)
+        corpus = all_stored.get("documents") if all_stored else None
+        if not corpus:
+            return []
+
+        stored_metas = all_stored["metadatas"] or [{}] * len(corpus)
+        tokenized_corpus = [doc.lower().split() for doc in corpus]
+        bm25 = BM25Okapi(tokenized_corpus)
+        bm25_scores = bm25.get_scores(question.lower().split())
+        top_indices = sorted(range(len(bm25_scores)),
+            key=lambda i: bm25_scores[i],
+            reverse=True)[:limit]
+        candidates: list[Candidate] = []
+        for idx in top_indices:
+            if bm25_scores[idx] <= 0:
+                continue
+            meta = stored_metas[idx] or {}
+            candidates.append(_candidate(corpus[idx], meta, idx, float(bm25_scores[idx])))
+        return candidates
+
+
+def _candidate(text: str, metadata: Metadata, position: int, score: float) -> Candidate:
+    page = cast(str | int | float | None, metadata.get("page"))
+    return {
+        "text": text,
+        "document": cast(str, metadata.get("filename", "unknown.pdf")),
+        "document_id": cast(str, metadata.get("document_id", "")),
+        "page": int(page) if page is not None else 1,
+        "chunk_id": int(cast(str | int | float, metadata.get("chunk_id", position))),
+        "score": round(score, 4),
+    }

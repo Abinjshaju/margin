@@ -15,9 +15,17 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 ## Repository boundaries
 
 - `margin/`: FastAPI and RAG implementation.
+- `margin/services/providers.py`: model settings, clients and embeddings.
+- `margin/services/vector_store.py`: local Chroma paths and collections.
+- `margin/services/extraction.py`: page-preserving PDF extraction.
+- `margin/services/ingestion.py`: validation, existing character chunking and indexing.
+- `margin/services/search/`: configuration, index adapter, fusion, reranking and pipeline.
+- `margin/services/retrieval.py`: four-parameter application wrapper returning search items.
+- `margin/services/records.py`: typed page, indexed chunk and candidate contracts.
 - `frontend/`: independent React application; communicate through `frontend/src/api.ts`.
 - `tests/test_security_boundaries.py`: fast local boundary tests.
 - `tests/test_core_behaviors.py`: deterministic ingestion, citation, packaging, and configuration regressions.
+- `tests/test_providers.py`, `tests/test_retrieval_steps.py`: offline provider and search regressions.
 - `tests/test_rag_benchmark.py`: live OpenAI benchmark; it spends API credits.
 - `data/`, `.env`, and `private-docs/`: local and intentionally ignored.
 
@@ -38,6 +46,8 @@ Do not move frontend rendering or state into FastAPI. Do not serve the React sou
 - Update schemas, API docs, frontend types, and examples together when contracts change.
 - Add a focused fast test for validation or security boundaries.
 - Run `uv run pytest tests/test_security_boundaries.py tests/test_core_behaviors.py` for backend boundary changes.
+- Run `.venv/bin/ruff check .` and `.venv/bin/mypy margin` for Python changes.
+- Run the provider and retrieval step tests after changing those services.
 - Run `npm test` and `npm run build` from `frontend/` for frontend changes.
 - Run `docker compose config --quiet` for Compose changes.
 - Run the paid RAG benchmark only when credentials and model calls are intended.

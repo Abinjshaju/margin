@@ -1,4 +1,4 @@
-from margin.main import app
+from margin.main import app as app
 
 
 def main() -> None:

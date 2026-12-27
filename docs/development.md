@@ -22,6 +22,15 @@ Useful addresses:
 
 The root `main.py` is a thin compatibility entrypoint. The installable package and all domain code live under `margin/`; `pyproject.toml` explicitly configures uv's flat package layout.
 
+Python checks use Ruff rules `E, F, I, B, UP, SIM, C901` with a 100-character
+line limit, and strict mypy for `margin/`. Missing stubs are ignored only for
+the named third-party packages that do not provide them.
+
+```bash
+.venv/bin/ruff check .
+.venv/bin/mypy margin
+```
+
 ## Frontend development
 
 ```bash
@@ -59,7 +68,10 @@ Source is copied into images; Compose does not mount source for hot reload. Rebu
 | --- | --- | --- |
 | Upload validation | `margin/services/ingestion.py` | Nginx body limit, tests, security docs |
 | Request/response field | `margin/models/schemas.py` | Routes, `frontend/src/types.ts`, API docs |
-| Retrieval logic | `margin/services/retrieval.py` | Benchmarks, retrieval docs, latency/cost |
+| Retrieval logic | `margin/services/search/` | `retrieval.py` application wrapper, retrieval docs, latency/cost |
+| Model settings and embeddings | `margin/services/providers.py` | Provider tests, configuration docs |
+| Vector persistence | `margin/services/vector_store.py` | `search/index.py`, security docs |
+| PDF extraction | `margin/services/extraction.py` | Page metadata, ingestion, citation tests |
 | Prompt/citations | `margin/services/generation.py` | Markdown renderer, benchmark assertions |
 | Streaming protocol | `margin/services/generation.py`, route | `frontend/src/api.ts`, Nginx buffering |
 | PDF highlighting | `PdfWorkspace.tsx` | Citation snippet contract |

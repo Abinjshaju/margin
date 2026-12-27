@@ -40,3 +40,19 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-name = "margin"
 module-root = ""
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "C901"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+
+[[tool.mypy.overrides]]
+# These installed libraries do not publish typing stubs or py.typed markers.
+module = ["flashrank.*", "pymupdf4llm.*", "rank_bm25.*"]
+ignore_missing_imports = true

@@ -16,7 +16,10 @@ def _cors_origins() -> list[str]:
 
 app = FastAPI(
     title="Margin",
-    description="High-Performance Grounded Hybrid RAG Engine with Layout-Aware Ingestion, RRF Fusion & Cross-Encoder Reranking",
+    description=(
+        'High-Performance Grounded Hybrid RAG Engine with '
+        'Layout-Aware Ingestion, RRF Fusion & Cross-Encoder Reranking'
+    ),
     version="0.1.0",
 )
 

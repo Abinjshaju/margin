@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from margin.models.schemas import DocumentUploadResponse
@@ -7,7 +9,7 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 
 
 @router.post("", response_model=DocumentUploadResponse)
-async def upload_document(file: UploadFile = File(...)) -> DocumentUploadResponse:
+async def upload_document(file: Annotated[UploadFile, File()]) -> DocumentUploadResponse:
     try:
         return await process_document(file)
     except HTTPException:

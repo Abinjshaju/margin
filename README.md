@@ -110,7 +110,13 @@ Start with [the documentation map](docs/README.md), or go directly to:
 margin/                  FastAPI application and RAG services
   main.py                App configuration, middleware, health endpoint
   routes/                HTTP upload and chat endpoints
-  services/              Ingestion, retrieval, and generation pipeline
+  services/              PDF ingestion, providers, storage, and generation
+    extraction.py        Page-preserving PDF extraction
+    providers.py         Per-job model settings, clients, and embeddings
+    vector_store.py      Local Chroma paths and collections
+    records.py           Typed page, indexed chunk, and candidate records
+    search/              Config, index adapter, fusion, reranking, and pipeline
+    retrieval.py         Application wrapper returning search items
   models/                Pydantic API contracts
 frontend/                Vite + React + TypeScript application
   src/api.ts             Sole frontend/API boundary

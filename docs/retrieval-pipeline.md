@@ -4,14 +4,17 @@
 
 Margin prioritizes evidence recall and citation traceability across prose, tables, exact entities, and multi-fact questions. Each stage addresses a different failure mode.
 
-The pipeline is orchestrated by `search` in `retrieval.py`, using the `SearchIndex`
-protocol from `index.py`. `ChromaBm25Index` owns Chroma queries and per-request
+The pipeline is orchestrated by `search` in `search/pipeline.py`, using the `SearchIndex`
+protocol from `search/index.py`. `ChromaBm25Index` owns Chroma queries and per-request
 BM25 construction. `RetrievalConfig.baseline()` explicitly selects the existing
 dense + keyword + reranking behavior with 25 candidates, `chars-4000` chunking
 and `whitespace` tokenization. Only those chunking and tokenizer values currently
 work; alternate values raise `ValueError`. Retrieval switches also allow isolated
 keyword-only and dense-only runs. The public `retrieve_context` wrapper retains
 its list return value and existing application behavior.
+Fusion lives in `search/fusion.py`, and FlashRank lifecycle and fallback live in
+`search/reranking.py`. Explicitly configured searches use `margin.services.search`;
+`retrieve_context` keeps its original four parameters.
 
 ## 1. Layout-aware extraction
 
@@ -34,7 +37,7 @@ Trade-off: character counts are not model token counts, and larger chunks can re
 Embeddings from the configured OpenAI-compatible embedding provider represent semantic similarity. Chroma searches up to 25 candidates and can filter by `document_id`.
 
 Document and query embedding calls share batching and provider resolution in
-`models.py`. For model names whose part before the first `:` is exactly
+`providers.py`. For model names whose part before the first `:` is exactly
 `nomic-embed-text` (including `:latest` and `:v1.5`), input text is prefixed with
 `search_document: ` when indexing and `search_query: ` when querying; stored text
 and citation evidence remain unchanged. Other models receive the original text.

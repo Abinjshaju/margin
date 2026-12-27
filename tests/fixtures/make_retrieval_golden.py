@@ -5,13 +5,14 @@ the search refactor; copy it to the old checkout to compare the same fixture.
 """
 
 import asyncio
-import inspect
 import json
 import math
 import os
-from pathlib import Path
 import sys
 import tempfile
+from contextlib import ExitStack
+from importlib.util import find_spec
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -73,7 +74,7 @@ class FakeCollection:
 
         def distance(row):
             other = row["vector"]
-            dot = sum(a * b for a, b in zip(vector, other))
+            dot = sum(a * b for a, b in zip(vector, other, strict=False))
             norms = math.sqrt(sum(a * a for a in vector) * sum(b * b for b in other))
             return 1.0 - dot / norms
 
@@ -103,18 +104,39 @@ async def record_cases(config=None):
     from margin.services import retrieval
 
     vectors = {question: vector for question, vector, _ in QUESTIONS}
-    embed = AsyncMock(side_effect=lambda question: vectors[question])
-    cases = []
-    with patch.object(retrieval, "get_chroma_collection", return_value=FakeCollection()), \
-         patch.object(retrieval, "_embed_query", embed), \
-         patch.object(retrieval, "get_flashrank_ranker", return_value=FakeRanker()):
+    collection = FakeCollection()
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(retrieval,
+            "get_chroma_collection",
+            return_value=collection))
+        if find_spec("margin.services.search") is not None:
+            from margin.services.search import ChromaBm25Index, pipeline, reranking
+
+            embed = AsyncMock(side_effect=lambda texts, kind: [vectors[text] for text in texts])
+            stack.enter_context(patch.object(pipeline, "embed_texts", embed))
+            stack.enter_context(patch.object(reranking, "get_flashrank_ranker",
+                                            return_value=FakeRanker()))
+        else:
+            embed = AsyncMock(side_effect=lambda question: vectors[question])
+            stack.enter_context(patch.object(retrieval, "_embed_query", embed))
+            stack.enter_context(patch.object(retrieval, "get_flashrank_ranker",
+                                            return_value=FakeRanker()))
+        cases = []
         for question, _, scoped_document in QUESTIONS:
             for document_id in (None, scoped_document):
                 for use_reranker in (False, True):
                     arguments = dict(question=question, k=5, document_id=document_id,
                                      use_reranker=use_reranker)
-                    options = {"config": config} if config is not None else {}
-                    items = await retrieval.retrieve_context(**arguments, **options)
+                    if config is None:
+                        items = await retrieval.retrieve_context(**arguments)
+                    else:
+                        from dataclasses import replace
+
+                        selected = replace(config, rerank=use_reranker)
+                        result = await pipeline.search(question, 5, document_id, selected,
+                                                       ChromaBm25Index(collection,
+                                                           selected.tokenizer))
+                        items = result.items
                     cases.append({**arguments, "items": items})
     return cases
 
@@ -127,14 +149,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix=".retrieval-golden-", dir=ROOT) as directory:
         try:
             os.chdir(directory)
-            from margin.services.retrieval import retrieve_context
-
-            config = None
-            if "config" in inspect.signature(retrieve_context).parameters:
-                from margin.services.search_config import RetrievalConfig
-
-                config = RetrievalConfig.baseline()
-            cases = asyncio.run(record_cases(config))
+            cases = asyncio.run(record_cases())
         finally:
             os.chdir(previous_directory)
     OUTPUT.write_text(json.dumps(cases, indent=2) + "\n")

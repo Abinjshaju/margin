@@ -1,27 +1,31 @@
 import json
 import re
-from typing import Any, AsyncGenerator
+from collections.abc import AsyncGenerator
+
+from openai.types.chat import ChatCompletionMessageParam
 
 from margin.models.schemas import CitationReference
-from openai import AsyncOpenAI
-
-from margin.services.models import get_client, resolve_endpoint
-
-
-def get_async_openai_client() -> AsyncOpenAI:
-    """Compatibility wrapper for the generation chat client."""
-    return get_client(resolve_endpoint("chat"))
+from margin.services.providers import get_client, resolve_endpoint
+from margin.services.records import Candidate
 
 SYSTEM_PROMPT = (
-    "You are a precise, grounded document QA assistant. Answer the user's question using ONLY the provided context.\n\n"
+    'You are a precise, grounded document QA assistant. Answer '
+    "the user's question using ONLY the provided context.\n\n"
     "Grounding & Synthesis Rules:\n"
-    "1. Every factual statement or key piece of information in your answer MUST include an inline citation citing the source number, for example [1] or [1, 2].\n"
+    '1. Every factual statement or key piece of information in '
+    'your answer MUST include an inline citation citing the '
+    'source number, for example [1] or [1, 2].\n'
     "2. Place citations directly after the sentence or clause they support.\n"
     "3. Synthesize information across narrative text, bullet points, and tables.\n"
-    "4. If the context does not contain enough information to answer the question, state: 'I cannot determine the answer from the uploaded documents.'\n"
+    '4. If the context does not contain enough information to '
+    "answer the question, state: 'I cannot determine the answer "
+    "from the uploaded documents.'\n"
     "5. Do not make up facts or extrapolate beyond the provided text."
 )
-NO_CONTEXT_ANSWER = "I couldn't find any relevant context in the uploaded documents to answer your question."
+NO_CONTEXT_ANSWER = (
+    "I couldn't find any relevant context in the uploaded "
+    'documents to answer your question.'
+)
 _WORD_PATTERN = re.compile(r"[\w.-]+", re.UNICODE)
 _PASSAGE_PATTERN = re.compile(r"(?<=[.!?])\s+|\n+")
 _QUESTION_STOPWORDS = {
@@ -71,19 +75,23 @@ def _evidence_snippet(text: str, question: str, max_chars: int = 480) -> str:
     center = min(match_positions) if match_positions else 0
     start = max(0, min(center - max_chars // 3, len(best_passage) - max_chars))
     snippet = best_passage[start : start + max_chars].strip()
-    return f"{'...' if start else ''}{snippet}{'...' if start + max_chars < len(best_passage) else ''}"
+    return (
+        f"{'...' if start else ''}{snippet}"
+        f"{'...' if start + max_chars < len(best_passage) else ''}"
+    )
 
 
 def _prepare_grounded_request(
     question: str,
-    context: list[dict[str, Any]],
+    context: list[Candidate],
 ) -> tuple[str, list[CitationReference]]:
     context_blocks: list[str] = []
     citations: list[CitationReference] = []
 
     for source_id, item in enumerate(context, start=1):
         context_blocks.append(
-            f"[Source {source_id}] (File: {item['document']}, Page: {item['page']})\n{item['text']}\n"
+            f"[Source {source_id}] (File: {item['document']}, Page: {item['page']})\n"
+            f"{item['text']}\n"
         )
         citations.append(
             CitationReference(
@@ -101,7 +109,7 @@ def _prepare_grounded_request(
     return f"<context>\n{formatted_context}\n</context>\n\nQuestion: {question}", citations
 
 
-def _chat_messages(user_prompt: str) -> list[dict[str, str]]:
+def _chat_messages(user_prompt: str) -> list[ChatCompletionMessageParam]:
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt},
@@ -109,7 +117,7 @@ def _chat_messages(user_prompt: str) -> list[dict[str, str]]:
 
 
 async def generate_grounded_answer(
-    question: str, context: list[dict[str, Any]]
+    question: str, context: list[Candidate]
 ) -> tuple[str, list[CitationReference]]:
     if not context:
         return NO_CONTEXT_ANSWER, []
@@ -130,13 +138,13 @@ async def generate_grounded_answer(
 
 
 async def generate_grounded_stream(
-    question: str, context: list[dict[str, Any]]
+    question: str, context: list[Candidate]
 ) -> AsyncGenerator[str, None]:
     """Streams SSE events (citations metadata followed by delta tokens and completion)."""
     if not context:
         yield f"event: citations\ndata: {json.dumps([])}\n\n"
         yield f"event: delta\ndata: {json.dumps({'text': NO_CONTEXT_ANSWER})}\n\n"
-        yield f"event: done\ndata: {{}}\n\n"
+        yield "event: done\ndata: {}\n\n"
         return
 
     user_prompt, citations = _prepare_grounded_request(question, context)
@@ -160,10 +168,4 @@ async def generate_grounded_stream(
         if delta:
             yield f"event: delta\ndata: {json.dumps({'text': delta})}\n\n"
 
-    yield f"event: done\ndata: {{}}\n\n"
-
-
-async def generate_answer(question: str, context: list[dict[str, Any]]) -> str:
-    """Convenience wrapper returning answer string."""
-    answer, _ = await generate_grounded_answer(question, context)
-    return answer
+    yield "event: done\ndata: {}\n\n"
