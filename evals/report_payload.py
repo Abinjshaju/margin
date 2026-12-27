@@ -23,13 +23,16 @@ KEYWORD_INDEX_REUSED_BY_COMMIT: dict[str, bool] = {
 }
 
 
-def describe_interval(diff: float, ci_low: float, ci_high: float) -> str:
+def describe_interval(
+    diff: float, ci_low: float, ci_high: float, *, higher_is_better: bool = True
+) -> str:
     """Apply the report wording rule to a paired 95% confidence interval."""
     if ci_low <= 0.0 <= ci_high:
-        return "no clear change" if diff < 0 else "no clear improvement"
+        worse = diff < 0 if higher_is_better else diff > 0
+        return "no clear change" if worse else "no clear improvement"
     if ci_high < 0.0:
-        return "clear drop"
-    return "clear improvement"
+        return "clear drop" if higher_is_better else "clear improvement"
+    return "clear improvement" if higher_is_better else "clear regression"
 
 
 def _interpret_with_rebuild(
@@ -134,7 +137,11 @@ def _build_grades_payload(raw: dict[str, Any] | None) -> dict[str, Any]:
         return {"status": "not measured yet"}
     paired: dict[str, Any] = {}
     raw_paired = raw.get("paired_differences") or {}
-    for metric in ("correct", "completeness", "wrong_refusal"):
+    for metric, higher_is_better in (
+        ("correct", True),
+        ("completeness", True),
+        ("wrong_refusal", False),
+    ):
         vals = raw_paired.get(metric)
         if isinstance(vals, list) and len(vals) == 3:
             diff, low, high = float(vals[0]), float(vals[1]), float(vals[2])
@@ -142,7 +149,10 @@ def _build_grades_payload(raw: dict[str, Any] | None) -> dict[str, Any]:
                 "mean_diff": diff,
                 "ci_low": low,
                 "ci_high": high,
-                "interpretation": describe_interval(diff, low, high),
+                "higher_is_better": higher_is_better,
+                "interpretation": describe_interval(
+                    diff, low, high, higher_is_better=higher_is_better
+                ),
             }
     return {
         "status": "complete",

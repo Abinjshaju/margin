@@ -34,13 +34,16 @@ def _render_grades_section(grades: dict[str, Any]) -> list[str]:
                 f"Paired grade differences ({grades.get('paired_count', 0)} questions, "
                 "95% bootstrap CI):",
                 "",
-                "| Metric | Difference | 95% CI | Interpretation |",
-                "| --- | ---: | --- | --- |",
+                "| Metric | Direction | Difference | 95% CI | Interpretation |",
+                "| --- | --- | ---: | --- | --- |",
             ]
         )
         for metric, entry in paired.items():
+            direction = (
+                "higher is better" if entry.get("higher_is_better", True) else "lower is better"
+            )
             lines.append(
-                f"| {metric} | {entry['mean_diff']:+.4f} "
+                f"| {metric} | {direction} | {entry['mean_diff']:+.4f} "
                 f"| [{entry['ci_low']:+.4f}, {entry['ci_high']:+.4f}] "
                 f"| {entry['interpretation']} |"
             )

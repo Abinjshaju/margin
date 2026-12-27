@@ -22,17 +22,23 @@ def _copy_committed_results(dest: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("diff", "low", "high", "expected"),
+    ("diff", "low", "high", "higher_is_better", "expected"),
     [
-        (0.012, -0.010, 0.035, "no clear improvement"),
-        (0.0, -0.020, 0.020, "no clear improvement"),
-        (-0.008, -0.030, 0.012, "no clear change"),
-        (-0.045, -0.080, -0.010, "clear drop"),
-        (0.040, 0.010, 0.070, "clear improvement"),
+        (0.012, -0.010, 0.035, True, "no clear improvement"),
+        (0.0, -0.020, 0.020, True, "no clear improvement"),
+        (-0.008, -0.030, 0.012, True, "no clear change"),
+        (-0.045, -0.080, -0.010, True, "clear drop"),
+        (0.040, 0.010, 0.070, True, "clear improvement"),
+        (0.050, 0.010, 0.090, False, "clear regression"),
+        (-0.050, -0.090, -0.010, False, "clear improvement"),
+        (0.010, -0.020, 0.040, False, "no clear change"),
+        (-0.010, -0.040, 0.020, False, "no clear improvement"),
     ],
 )
-def test_interval_wording_rules(diff: float, low: float, high: float, expected: str) -> None:
-    assert describe_interval(diff, low, high) == expected
+def test_interval_wording_rules(
+    diff: float, low: float, high: float, higher_is_better: bool, expected: str
+) -> None:
+    assert describe_interval(diff, low, high, higher_is_better=higher_is_better) == expected
 
 
 def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Path) -> None:
@@ -221,6 +227,76 @@ def test_report_renders_realistic_grades_and_agreement_tables(tmp_path: Path) ->
     assert "### Human Agreement" in md
     assert "| Correct | 0.920 | 0.810 |" in md
     assert "| Declined | 0.960 | 0.880 |" in md
+
+
+@pytest.mark.parametrize("direction", ["positive", "negative"])
+def test_grades_table_states_direction_and_both_outcomes_for_all_metrics(
+    tmp_path: Path, direction: str
+) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    sign = 1.0 if direction == "positive" else -1.0
+    grades_payload = {
+        "status": "complete",
+        "provenance": {"judge_model": "openai/gpt-oss-120b"},
+        "variants": {
+            "baseline": {
+                "question_count": 10,
+                "graded_count": 10,
+                "failed_count": 0,
+                "correct_rate": 0.5,
+                "mean_completeness": 0.5,
+                "correct_refusal_rate": 0.5,
+                "wrong_refusal_rate": 0.2,
+            },
+            "final": {
+                "question_count": 10,
+                "graded_count": 10,
+                "failed_count": 0,
+                "correct_rate": 0.5,
+                "mean_completeness": 0.5,
+                "correct_refusal_rate": 0.5,
+                "wrong_refusal_rate": 0.2,
+            },
+        },
+        "paired_differences": {
+            "paired_count": 10,
+            "correct": [
+                0.10 * sign,
+                0.05 * sign if sign > 0 else -0.15,
+                0.15 if sign > 0 else -0.05,
+            ],
+            "completeness": [
+                0.10 * sign,
+                0.05 * sign if sign > 0 else -0.15,
+                0.15 if sign > 0 else -0.05,
+            ],
+            "wrong_refusal": [
+                0.10 * sign,
+                0.05 * sign if sign > 0 else -0.15,
+                0.15 if sign > 0 else -0.05,
+            ],
+        },
+    }
+    (results_dir / "baseline-vs-final-grades.json").write_text(json.dumps(grades_payload))
+
+    md_path, json_path = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+    )
+    md = md_path.read_text(encoding="utf-8")
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    diffs = payload["grades"]["paired_differences"]
+
+    assert "higher is better" in md
+    assert "lower is better" in md
+    if direction == "positive":
+        assert diffs["correct"]["interpretation"] == "clear improvement"
+        assert diffs["completeness"]["interpretation"] == "clear improvement"
+        assert diffs["wrong_refusal"]["interpretation"] == "clear regression"
+    else:
+        assert diffs["correct"]["interpretation"] == "clear drop"
+        assert diffs["completeness"]["interpretation"] == "clear drop"
+        assert diffs["wrong_refusal"]["interpretation"] == "clear improvement"
 
 
 @pytest.mark.parametrize("bad_status", ["invalid", "partial"])
