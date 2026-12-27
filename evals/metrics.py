@@ -5,7 +5,7 @@ import random
 from collections.abc import Collection, Sequence
 from statistics import fmean
 
-DEFAULT_SEED = 20261227
+from evals.config import DEFAULT_SEED
 
 
 def _relevance(ranked: Sequence[str], expected: Collection[str], k: int) -> set[str]:

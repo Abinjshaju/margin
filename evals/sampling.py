@@ -7,8 +7,6 @@ from fractions import Fraction
 
 from evals.records import Question
 
-DEFAULT_SEED = 20261227
-
 
 def largest_remainder(total: int, weights: dict[str, int]) -> dict[str, int]:
     denominator = sum(weights.values())

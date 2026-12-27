@@ -282,3 +282,108 @@ def test_documents_are_read_in_two_projected_batch_passes(local_data, monkeypatc
         (4096, ["doc_id", "source_type"]),
         (4096, ["doc_id", "title", "content"]),
     ]
+
+
+def test_repeated_filler_is_excluded_from_sampling_and_source_shares(local_data) -> None:
+    directory, artifacts = local_data()
+    rows = pq.read_table(directory / "documents.parquet").to_pylist()
+    # These repeated IDs would dominate quotas if their rows were counted.
+    rows.extend(
+        {"doc_id": "repeated-filler", "source_type": "other", "title": "Title", "content": str(i)}
+        for i in range(200)
+    )
+    directory, _ = local_data(rows)
+    description = prepare(directory, sample_size=20)
+    documents = list(iter_documents(directory))
+    assert len(documents) == len({document.id for document in documents}) == 20
+    assert "repeated-filler" not in {document.id for document in documents}
+    assert description.source_counts == {"chat": 12, "wiki": 8}
+    assert description.repeated_ids == ["repeated-filler"]
+    assert json.loads((artifacts / "manifest.json").read_text())["repeated_ids"] == [
+        "repeated-filler"
+    ]
+
+
+def test_expected_repeat_is_merged_once_independently_of_row_order(local_data) -> None:
+    directory, artifacts = local_data()
+    rows = pq.read_table(directory / "documents.parquet").to_pylist()
+    rows.append(
+        {
+            "doc_id": "chat-000",
+            "source_type": "chat",
+            "title": "A first title",
+            "content": "First text",
+        }
+    )
+    directory, _ = local_data(rows)
+    description = prepare(directory, sample_size=100)
+    sample = (directory / "sample.jsonl").read_bytes()
+    ids = (artifacts / "sample_ids.txt").read_bytes()
+    documents = list(iter_documents(directory))
+    merged = next(document for document in documents if document.id == "chat-000")
+    assert merged.title == "A first title"
+    assert merged.text == "A first title\n\nFirst text\n\nTitle 0\n\nContent chat 0"
+    assert len(documents) == len({document.id for document in documents}) == 100
+    assert description.source_counts == {"chat": 60, "wiki": 40}
+    assert description.repeated_ids == ["chat-000"]
+    reverse, _ = local_data(list(reversed(rows)), directory=directory / "reverse")
+    prepare(reverse, sample_size=100, update=True)
+    assert (reverse / "sample.jsonl").read_bytes() == sample
+    assert (artifacts / "sample_ids.txt").read_bytes() == ids
+
+
+def test_repeat_merging_orders_equal_titles_by_content_and_skips_empty_text(local_data) -> None:
+    directory, _ = local_data()
+    rows = pq.read_table(directory / "documents.parquet").to_pylist()
+    rows[0].update(title="", content="Z text")
+    rows.extend(
+        [
+            {"doc_id": "chat-000", "source_type": "chat", "title": "", "content": "A text"},
+            {"doc_id": "chat-000", "source_type": "chat", "title": "", "content": ""},
+        ]
+    )
+    directory, _ = local_data(rows)
+    prepare(directory, sample_size=20)
+    document = next(doc for doc in iter_documents(directory) if doc.id == "chat-000")
+    assert document.title == ""
+    assert document.text == "A text\n\nZ text"
+
+
+def test_expected_repeat_with_mixed_sources_is_refused_and_names_id(local_data) -> None:
+    directory, artifacts = local_data()
+    rows = pq.read_table(directory / "documents.parquet").to_pylist()
+    rows.append({"doc_id": "chat-000", "source_type": "wiki", "title": "Other", "content": "Text"})
+    directory, _ = local_data(rows)
+    with pytest.raises(ValueError, match="Mixed sources.*chat-000"):
+        prepare(directory, sample_size=20)
+    assert not (directory / "sample.jsonl").exists()
+    assert not (artifacts / "manifest.json").exists()
+
+
+def test_manifest_lists_every_repeat_including_mixed_source_filler(local_data) -> None:
+    directory, artifacts = local_data()
+    rows = pq.read_table(directory / "documents.parquet").to_pylist()
+    rows.extend(
+        [
+            {"doc_id": "z-mixed", "source_type": "chat", "title": "One", "content": "Text"},
+            {"doc_id": "z-mixed", "source_type": "wiki", "title": "Two", "content": "Text"},
+            {"doc_id": "a-repeat", "source_type": "chat", "title": "One", "content": "Text"},
+            {"doc_id": "a-repeat", "source_type": "chat", "title": "Two", "content": "Text"},
+        ]
+    )
+    directory, _ = local_data(rows)
+    result = prepare(directory, sample_size=20)
+    assert result.repeated_ids == ["a-repeat", "z-mixed"]
+    assert result.source_counts == {"chat": 12, "wiki": 8}
+    assert (
+        json.loads((artifacts / "manifest.json").read_text())["repeated_ids"] == result.repeated_ids
+    )
+    assert not set(result.repeated_ids) & {doc.id for doc in iter_documents(directory)}
+
+
+def test_duplicate_question_ids_still_raise(local_data) -> None:
+    directory, _ = local_data()
+    rows = pq.read_table(directory / "questions.parquet").to_pylist()
+    directory, _ = local_data(questions=[*rows, rows[0]])
+    with pytest.raises(ValueError, match="Duplicate question IDs"):
+        prepare(directory, sample_size=20)

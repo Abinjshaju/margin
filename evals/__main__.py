@@ -1,14 +1,13 @@
 """Prepare evaluation data without loading application or model providers."""
 
 import argparse
+from pathlib import Path
 
 from evals.dataset import prepare
 from evals.download import DEFAULT_DATA_DIR
 
 
 def main() -> None:
-    from pathlib import Path
-
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("prepare", help="Verify/download and sample the pinned dataset")

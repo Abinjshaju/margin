@@ -19,3 +19,9 @@ class Document:
     source: str
     title: str
     text: str
+
+
+@dataclass(frozen=True)
+class SourceInventory:
+    sources: dict[str, str]
+    repeated_ids: tuple[str, ...]

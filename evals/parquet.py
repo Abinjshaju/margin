@@ -8,7 +8,7 @@ from typing import Any
 
 import pyarrow.parquet as pq
 
-from evals.records import Document, Question
+from evals.records import Document, Question, SourceInventory
 from evals.sampling import SamplePlan
 
 BATCH_ROWS = 4096
@@ -45,14 +45,25 @@ def read_questions(path: Path) -> list[Question]:
     return sorted(questions, key=lambda question: question.id)
 
 
-def read_sources(path: Path) -> dict[str, str]:
+def read_sources(path: Path, expected: set[str]) -> SourceInventory:
     sources: dict[str, str] = {}
+    repeated: set[str] = set()
     for row in _rows(path, ["doc_id", "source_type"]):
-        doc = str(row["doc_id"])
+        doc, source = str(row["doc_id"]), str(row["source_type"])
         if doc in sources:
-            raise ValueError(f"Duplicate document ID: {doc}")
-        sources[doc] = str(row["source_type"])
-    return sources
+            repeated.add(doc)
+            if doc in expected and sources[doc] != source:
+                raise ValueError(f"Mixed sources for expected document ID: {doc}")
+        else:
+            sources[doc] = source
+    eligible = {
+        doc: source for doc, source in sources.items() if doc not in repeated or doc in expected
+    }
+    return SourceInventory(eligible, tuple(sorted(repeated)))
+
+
+def _row_text(title: str, content: str) -> str:
+    return "\n\n".join(part for part in (title, content) if part.strip())
 
 
 def _document(row: dict[str, Any], source: str) -> Document:
@@ -61,7 +72,7 @@ def _document(row: dict[str, Any], source: str) -> Document:
         str(row["doc_id"]),
         source,
         title,
-        "\n\n".join(part for part in (title, content) if part.strip()),
+        _row_text(title, content),
     )
 
 
@@ -69,12 +80,16 @@ def select_documents(path: Path, plan: SamplePlan) -> list[Document]:
     expected_counts = Counter(plan.sources[doc] for doc in plan.expected)
     capacities = {source: quota - expected_counts[source] for source, quota in plan.quotas.items()}
     heaps: dict[str, list[tuple[int, str, Document]]] = {source: [] for source in capacities}
-    required: dict[str, Document] = {}
+    required: dict[str, list[tuple[str, str]]] = {}
     for row in _rows(path, ["doc_id", "title", "content"]):
         doc = str(row["doc_id"])
+        if doc not in plan.sources:
+            continue
         source = plan.sources[doc]
         if doc in plan.expected:
-            required[doc] = _document(row, source)
+            required.setdefault(doc, []).append(
+                (str(row["title"] or ""), str(row["content"] or ""))
+            )
             continue
         capacity, heap = capacities[source], heaps[source]
         if capacity == 0:
@@ -97,12 +112,19 @@ def _finish_selection(
     plan: SamplePlan,
     capacities: dict[str, int],
     heaps: dict[str, list[tuple[int, str, Document]]],
-    required: dict[str, Document],
+    required: dict[str, list[tuple[str, str]]],
 ) -> list[Document]:
     if required.keys() != plan.expected:
         raise ValueError("Expected documents missing in text pass")
     for source, capacity in capacities.items():
         if len(heaps[source]) != capacity:
             raise ValueError(f"Not enough nonempty filler documents for source {source}")
-    documents = [*required.values(), *(entry[2] for heap in heaps.values() for entry in heap)]
+    expected = [_merge_expected(doc, plan.sources[doc], rows) for doc, rows in required.items()]
+    documents = [*expected, *(entry[2] for heap in heaps.values() for entry in heap)]
     return sorted(documents, key=lambda document: document.id)
+
+
+def _merge_expected(doc: str, source: str, rows: list[tuple[str, str]]) -> Document:
+    ordered = sorted(rows)
+    texts = [_row_text(title, content) for title, content in ordered]
+    return Document(doc, source, ordered[0][0], "\n\n".join(text for text in texts if text))

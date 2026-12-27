@@ -8,11 +8,12 @@ from pathlib import Path
 from typing import Literal
 
 from evals import manifest
+from evals.config import DEFAULT_SEED
 from evals.download import DATASET, FILES, REVISION, ensure_files, verify_file
 from evals.manifest import Manifest
 from evals.parquet import read_questions, read_sources, select_documents
 from evals.records import Document, Question
-from evals.sampling import DEFAULT_SEED, plan_sample, split_questions
+from evals.sampling import plan_sample, split_questions
 
 __all__ = ["Document", "Question", "iter_documents", "load_questions", "prepare"]
 
@@ -22,9 +23,9 @@ def prepare(
 ) -> Manifest:
     ensure_files(data_dir, FILES)
     questions = read_questions(data_dir / "questions.parquet")
-    sources = read_sources(data_dir / "documents.parquet")
     expected = {doc for question in questions for doc in question.expected_doc_ids}
-    plan = plan_sample(sources, expected, sample_size, seed)
+    inventory = read_sources(data_dir / "documents.parquet", expected)
+    plan = plan_sample(inventory.sources, expected, sample_size, seed)
     documents = select_documents(data_dir / "documents.parquet", plan)
     ids = [document.id for document in documents]
     description = Manifest(
@@ -36,6 +37,7 @@ def prepare(
         source_counts=dict(sorted(Counter(document.source for document in documents).items())),
         sample_ids_sha256=manifest.ids_hash(ids),
         splits=split_questions(questions, seed),
+        repeated_ids=list(inventory.repeated_ids),
     )
     outputs = manifest.artifact_bytes(description, ids)
     manifest.check_artifacts(outputs, update)

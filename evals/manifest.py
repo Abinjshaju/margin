@@ -18,6 +18,7 @@ class Manifest:
     source_counts: dict[str, int]
     sample_ids_sha256: str
     splits: dict[str, list[str]]
+    repeated_ids: list[str]
 
 
 def _ids_bytes(ids: list[str]) -> bytes:
