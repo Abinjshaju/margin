@@ -8,6 +8,8 @@ from typing import ClassVar
 class RetrievalConfig:
     CHUNKING_OPTIONS: ClassVar[tuple[str, ...]] = ("chars-4000", "tokens-256", "tokens-384")
 
+    TOKENIZER_OPTIONS: ClassVar[tuple[str, ...]] = ("whitespace", "normalized")
+
     keyword: bool = True
     dense: bool = True
     rerank: bool = True
@@ -18,7 +20,7 @@ class RetrievalConfig:
     def __post_init__(self) -> None:
         if self.chunking not in self.CHUNKING_OPTIONS:
             raise ValueError(f"Unsupported chunking: {self.chunking}")
-        if self.tokenizer != "whitespace":
+        if self.tokenizer not in self.TOKENIZER_OPTIONS:
             raise ValueError(f"Unsupported tokenizer: {self.tokenizer}")
         if self.candidate_k < 1:
             raise ValueError("candidate_k must be positive")

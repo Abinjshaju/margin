@@ -7,6 +7,7 @@ from typing import Any
 from evals.budget import check_budget
 from evals.embed_cache import EmbeddingCache, model_call
 from evals.indexing import BuiltIndex
+from evals.options import RunOptions
 from evals.records import Question
 from evals.remembering import RememberingIndex
 from evals.results import RunLog, summarize
@@ -20,30 +21,27 @@ from margin.services.search import SearchResult, search
 class Execution:
     built: BuiltIndex
     questions: list[Question]
-    setups: list[str]
+    options: RunOptions
     endpoint: ModelEndpoint
-    max_cost: float
     cache: EmbeddingCache
     log: RunLog
-    partial: bool = False
-    chunking: str = "chars-4000"
 
 
 async def _quality(context: Execution) -> None:
-    setups = configured_setups(context.chunking)
+    setups = configured_setups(context.options.retrieval_config)
     remembered = RememberingIndex(context.built.index)
     for question in context.questions:
         if not question.expected_doc_ids:
             continue
         remembered.begin_question()
         vector = None
-        for name in context.setups:
+        for name in context.options.setups:
             if (question.id, name) in context.log.finished:
                 continue
             if setups[name].dense and vector is None and remembered.count():
                 vector = (
                     await context.cache.embed(
-                        [question.text], "query", context.endpoint, context.max_cost
+                        [question.text], "query", context.endpoint, context.options.max_cost
                     )
                 )[0]
             result = await search(question.text, 25, None, setups[name], remembered, vector)
@@ -51,13 +49,13 @@ async def _quality(context: Execution) -> None:
 
 
 async def _timed_search(context: Execution, question: Question) -> SearchResult:
-    check_budget(context.endpoint, context.max_cost)
+    check_budget(context.endpoint, context.options.max_cost)
     result = await model_call(
         lambda: search(
             question.text,
             25,
             None,
-            configured_setups(context.chunking)["hybrid-rerank"],
+            configured_setups(context.options.retrieval_config)["hybrid-rerank"],
             context.built.index,
         )
     )
@@ -103,7 +101,9 @@ async def execute(context: Execution) -> dict[str, Any]:
     except InvalidRun as error:
         context.log.invalidate(str(error))
         raise
-    context.log.append({"kind": "status", "status": "partial" if context.partial else "complete"})
+    context.log.append(
+        {"kind": "status", "status": "partial" if context.options.partial else "complete"}
+    )
     return summarize(
         context.log,
         {

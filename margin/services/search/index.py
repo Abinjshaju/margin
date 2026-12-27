@@ -7,6 +7,8 @@ from chromadb.api.types import Embeddings, Metadata
 from rank_bm25 import BM25Okapi
 
 from margin.services.records import Candidate, IndexedChunk
+from margin.services.search.config import RetrievalConfig
+from margin.services.search.keywords import keyword_tokens
 
 
 class SearchIndex(Protocol):
@@ -27,8 +29,7 @@ class SearchIndex(Protocol):
 
 class ChromaBm25Index:
     def __init__(self, collection: Collection, tokenizer: str) -> None:
-        if tokenizer != "whitespace":
-            raise ValueError(f"Unsupported tokenizer: {tokenizer}")
+        self.tokenizer = RetrievalConfig(tokenizer=tokenizer).tokenizer
         self.collection = collection
 
     def add(self, chunks: list[IndexedChunk], embeddings: list[list[float]]) -> None:
@@ -93,6 +94,9 @@ class ChromaBm25Index:
         return candidates
 
     def keyword_search(self, question: str, limit: int, document_id: str | None) -> list[Candidate]:
+        query_tokens = keyword_tokens(question, self.tokenizer)
+        if not query_tokens:
+            return []
         get_params: dict[str, Any] = {"include": ["documents", "metadatas"]}
         if document_id:
             get_params["where"] = {"document_id": document_id}
@@ -102,9 +106,11 @@ class ChromaBm25Index:
             return []
 
         stored_metas = all_stored["metadatas"] or [{}] * len(corpus)
-        tokenized_corpus = [doc.lower().split() for doc in corpus]
+        tokenized_corpus = [keyword_tokens(doc, self.tokenizer) for doc in corpus]
+        if not any(tokenized_corpus):
+            return []
         bm25 = BM25Okapi(tokenized_corpus)
-        bm25_scores = bm25.get_scores(question.lower().split())
+        bm25_scores = bm25.get_scores(query_tokens)
         top_indices = sorted(range(len(bm25_scores)), key=lambda i: bm25_scores[i], reverse=True)[
             :limit
         ]

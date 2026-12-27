@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from evals.dataset import prepare
 from evals.download import DEFAULT_DATA_DIR
+from evals.options import RunOptions
 from margin.services.search import RetrievalConfig
 
 
@@ -22,6 +23,9 @@ def main() -> None:
     evaluation.add_argument("--smoke", action="store_true")
     evaluation.add_argument(
         "--chunking", choices=RetrievalConfig.CHUNKING_OPTIONS, default="chars-4000"
+    )
+    evaluation.add_argument(
+        "--tokenizer", choices=RetrievalConfig.TOKENIZER_OPTIONS, default="whitespace"
     )
     evaluation.add_argument("--split", choices=("tuning", "heldout"))
     evaluation.add_argument("--variant")
@@ -54,7 +58,7 @@ def _run_command(parser: argparse.ArgumentParser, arguments: argparse.Namespace)
 
     try:
         if arguments.smoke:
-            summary = run_smoke(chunking=arguments.chunking)
+            summary = run_smoke(chunking=arguments.chunking, tokenizer=arguments.tokenizer)
             print(
                 f"Smoke passed: {len(summary['setups'])} setups, "
                 f"{summary['question_count']} scored questions, {summary['skipped_count']} skipped"
@@ -62,16 +66,18 @@ def _run_command(parser: argparse.ArgumentParser, arguments: argparse.Namespace)
             return
         if not arguments.split or not arguments.variant:
             parser.error("real runs require --split and --variant")
-        path = run(
-            select_setups(arguments.setups),
-            arguments.split,
-            arguments.variant,
-            arguments.max_cost,
+        options = RunOptions(
+            setups=tuple(select_setups(arguments.setups)),
+            split=arguments.split,
+            variant=arguments.variant,
+            max_cost=arguments.max_cost,
             data_dir=arguments.data_dir,
             limit_documents=arguments.limit_documents,
             limit_questions=arguments.limit_questions,
             chunking=arguments.chunking,
+            tokenizer=arguments.tokenizer,
         )
+        path = run(options)
         label = "Partial run" if arguments.limit_documents or arguments.limit_questions else "Run"
         print(f"{label} saved: {path.name}")
     except (ValueError, OSError, EmbeddingUnavailable, InvalidRun) as error:

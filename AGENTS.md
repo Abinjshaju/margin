@@ -22,11 +22,14 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `margin/services/chunking.py`: `chunk_text` character baseline and token options; app stays `chars-4000`.
 - `margin/services/tokens.py`, `ranker.py`: cloned untruncated tokenizer and shared FlashRank lifecycle.
 - `tests/test_chunking.py`: offline token limits, Unicode, tables and reranking budgets.
-- `margin/services/search/`: configuration, index adapter, fusion, reranking and pipeline.
+- `margin/services/search/`: configuration, index adapter, keyword tokens, fusion, reranking and pipeline.
+- `margin/services/search/keywords.py`: whitespace baseline and optional normalized keyword matching.
+- `tests/test_keyword_tokens.py`: offline keyword rules, empty inputs and index matching.
 - `margin/services/retrieval.py`: `retrieve` returns search results for routes; four-parameter `retrieve_context` returns only items.
 - `margin/services/records.py`: typed page, indexed chunk and candidate contracts.
 - `frontend/`: independent React application; communicate through `frontend/src/api.ts`.
 - `evals/`: pinned dataset preparation, document metrics, resumable search runner and offline smoke.
+- `evals/options.py`: frozen `RunOptions` shared by CLI, runner, index building and execution; keyword mode changes run identity without rebuilding stored text or embeddings.
 - `evals/results/`: complete evaluation summaries; raw logs, embeddings and indexes stay in ignored data folders.
 - `.github/workflows/checks.yml`: offline backend, smoke and frontend checks.
 - `tests/evals/`: offline Parquet fixture, sampling, verification and metric regressions.

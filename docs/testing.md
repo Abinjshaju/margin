@@ -81,6 +81,7 @@ export MARGIN_EMBEDDING_BASE_URL=http://localhost:11434/v1
 export MARGIN_EMBEDDING_MODEL=nomic-embed-text
 python -m evals run --split tuning --variant baseline
 python -m evals run --split tuning --variant tokens384 --chunking tokens-384
+python -m evals run --split tuning --variant normalized --tokenizer normalized
 python -m evals run --split heldout --variant baseline --setups all
 python -m evals run --split tuning --variant timing --setups hybrid-rerank --limit-documents 500 --limit-questions 30
 ```
@@ -101,6 +102,17 @@ embedding tokens. `--chunking` defaults to `chars-4000` and also accepts
 `tokens-256` and `tokens-384`. It applies to every setup and index, selects a
 separate index folder, and is recorded in settings and fingerprints. Tokenizer
 initialization failures invalidate real runs rather than using the app fallback.
+`--tokenizer` defaults to `whitespace` and also accepts `normalized`, consistently
+for documents and questions in every setup. It changes run settings and
+fingerprints, while reusing the stored chunk index and embedding cache. Python
+callers use `run(RunOptions(...))` from `evals.runner` and `evals.options`;
+immutable options are shared with index building and execution.
+
+`tests/test_keyword_tokens.py` covers Unicode words, joined identifiers, numbers,
+whitespace parity, keyword retrieval and wordless questions/corpora. Evaluation
+regressions check tokenizer propagation, changed-run refusal and storage reuse.
+These tests use invented data without network or model calls. No tokenizer
+quality improvement or keep decision has been measured.
 
 Quality comparisons reuse candidate searches only within each question. Speed
 uses fresh query embeddings and an unwrapped hybrid-rerank index: one warm-up,

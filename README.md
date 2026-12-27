@@ -117,7 +117,7 @@ margin/                  FastAPI application and RAG services
     providers.py         Per-job model settings, clients, and embeddings
     vector_store.py      Local Chroma paths and collections
     records.py           Typed page, indexed chunk, and candidate records
-    search/              Config, index adapter, fusion, reranking, and pipeline
+    search/              Config, index adapter, keyword tokens, fusion, reranking, pipeline
     retrieval.py         Application wrapper returning search items
   models/                Pydantic API contracts
 frontend/                Vite + React + TypeScript application
@@ -132,6 +132,7 @@ evals/                   Dataset preparation, search comparisons, metrics, and r
   parquet.py             Bounded ID/source and text passes over Parquet
   sampling.py            Source quotas, deterministic priorities, and question split
   metrics.py             Document recall, MRR, nDCG, and paired bootstrap
+  options.py             Frozen RunOptions shared by CLI, runner and stages
   runner.py              Resumable quality comparisons and independent speed pass
   indexing.py            Isolated indexes with completion markers
   embed_cache.py         Durable SQLite embedding cache

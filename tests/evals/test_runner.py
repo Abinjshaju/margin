@@ -10,6 +10,7 @@ import pytest
 from evals import embed_cache, indexing
 from evals.budget import PaidProviderRefused, check_budget
 from evals.embed_cache import EmbeddingCache, EmbeddingUnavailable
+from evals.options import RunOptions
 from evals.remembering import RememberingIndex
 from evals.results import RunLog, summarize
 from evals.scoring import InvalidRun, score_question
@@ -210,7 +211,12 @@ def test_half_built_index_rebuilds_from_cache_and_obeys_add_limit(tmp_path, monk
     counter = Mock(return_value=2049)
     with EmbeddingCache(tmp_path / "vectors.sqlite3") as cache:
         first = asyncio.run(
-            indexing.build_index(tmp_path, docs, endpoint, cache, 0, {"sample": "one"}, counter)
+            indexing.build_index(
+                docs,
+                indexing.IndexBuild(
+                    RunOptions(data_dir=tmp_path), endpoint, cache, {"sample": "one"}, counter
+                ),
+            )
         )
         assert first.chunk_count == first.over_limit_chunks == 2
         assert collection.add.call_count == 2
@@ -224,7 +230,14 @@ def test_half_built_index_rebuilds_from_cache_and_obeys_add_limit(tmp_path, monk
         calls.reset_mock()
         asyncio.run(
             indexing.build_index(
-                tmp_path, docs, endpoint, cache, 0, {"sample": "one"}, lambda text: 2049
+                docs,
+                indexing.IndexBuild(
+                    RunOptions(data_dir=tmp_path),
+                    endpoint,
+                    cache,
+                    {"sample": "one"},
+                    lambda text: 2049,
+                ),
             )
         )
         calls.assert_not_awaited()
@@ -267,7 +280,18 @@ def test_cli_prints_missing_key_detail_without_a_traceback(monkeypatch, capsys, 
     monkeypatch.setattr(
         sys,
         "argv",
-        ["evals", "run", "--split", "tuning", "--variant", "test", "--chunking", "tokens-384"],
+        [
+            "evals",
+            "run",
+            "--split",
+            "tuning",
+            "--variant",
+            "test",
+            "--chunking",
+            "tokens-384",
+            "--tokenizer",
+            "normalized",
+        ],
     )
     run = Mock(side_effect=HTTPException(status_code=500, detail=detail))
     monkeypatch.setattr(runner, "run", run)
@@ -275,4 +299,6 @@ def test_cli_prints_missing_key_detail_without_a_traceback(monkeypatch, capsys, 
         __main__.main()
     assert stopped.value.code == 1
     assert capsys.readouterr().err == f"Evaluation stopped: {detail}\n"
-    assert run.call_args.kwargs["chunking"] == "tokens-384"
+    assert run.call_args.args[0].chunking == "tokens-384"
+    assert isinstance(run.call_args.args[0], RunOptions)
+    assert run.call_args.args[0].tokenizer == "normalized"

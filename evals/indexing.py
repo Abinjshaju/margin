@@ -13,6 +13,7 @@ from chromadb.config import Settings
 
 from evals.embed_cache import EmbeddingCache
 from evals.identity import fingerprint
+from evals.options import RunOptions
 from evals.records import Document
 from margin.services.chunking import chunk_text
 from margin.services.providers import ModelEndpoint
@@ -29,6 +30,15 @@ class BuiltIndex:
     chunk_count: int
     over_limit_chunks: int | None
     marker: Path
+
+
+@dataclass(frozen=True)
+class IndexBuild:
+    options: RunOptions
+    endpoint: ModelEndpoint
+    cache: EmbeddingCache
+    identity: dict[str, Any]
+    count_tokens: Callable[[str], int] | None
 
 
 def token_counter() -> Callable[[str], int]:
@@ -82,52 +92,43 @@ def _open_target(
 
 
 async def _fill(
-    index: ChromaBm25Index,
-    documents: Iterable[Document],
-    endpoint: ModelEndpoint,
-    cache: EmbeddingCache,
-    max_cost: float,
-    limit: int,
-    count_tokens: Callable[[str], int] | None,
-    chunking: str = "chars-4000",
+    index: ChromaBm25Index, documents: Iterable[Document], build: IndexBuild, limit: int
 ) -> tuple[int, int]:
     count, over = 0, 0
     batch: list[IndexedChunk] = []
-    prefix = "search_document: " if endpoint.model.split(":", 1)[0] == "nomic-embed-text" else ""
-    for chunk in _chunks(documents, chunking):
-        if count_tokens and count_tokens(prefix + chunk["text"]) > EMBEDDING_TOKEN_LIMIT:
+    prefix = (
+        "search_document: " if build.endpoint.model.split(":", 1)[0] == "nomic-embed-text" else ""
+    )
+    for chunk in _chunks(documents, build.options.chunking):
+        if (
+            build.count_tokens
+            and build.count_tokens(prefix + chunk["text"]) > EMBEDDING_TOKEN_LIMIT
+        ):
             over += 1
         batch.append(chunk)
         count += 1
         if len(batch) == limit:
-            await _add(index, batch, cache, endpoint, max_cost)
+            await _add(index, batch, build)
             batch = []
     if batch:
-        await _add(index, batch, cache, endpoint, max_cost)
+        await _add(index, batch, build)
     return count, over
 
 
-async def build_index(
-    data_dir: Path,
-    documents: Iterable[Document],
-    endpoint: ModelEndpoint,
-    cache: EmbeddingCache,
-    max_cost: float,
-    identity: dict[str, Any],
-    count_tokens: Callable[[str], int] | None,
-    chunking: str = "chars-4000",
-) -> BuiltIndex:
-    directory = data_dir / "indices" / fingerprint({"model": endpoint.model, "chunking": chunking})
+async def build_index(documents: Iterable[Document], build: IndexBuild) -> BuiltIndex:
+    directory = (
+        build.options.data_dir
+        / "indices"
+        / fingerprint({"model": build.endpoint.model, "chunking": build.options.chunking})
+    )
     directory.mkdir(parents=True, exist_ok=True)
-    marker, expected = directory / "complete.json", fingerprint(identity)
+    marker, expected = directory / "complete.json", fingerprint(build.identity)
     client, collection, recorded = _open_target(directory, marker, expected)
-    index = ChromaBm25Index(collection, "whitespace")
+    index = ChromaBm25Index(collection, build.options.tokenizer)
     if recorded:
         return BuiltIndex(index, recorded["chunk_count"], recorded["over_limit_chunks"], marker)
     limit = min(100, client.get_max_batch_size())
-    count, over = await _fill(
-        index, documents, endpoint, cache, max_cost, limit, count_tokens, chunking
-    )
+    count, over = await _fill(index, documents, build, limit)
     if index.count() != count:
         raise ValueError("Index is incomplete; rerun to rebuild from cached embeddings")
     marker.write_text(
@@ -135,20 +136,16 @@ async def build_index(
             {
                 "fingerprint": expected,
                 "chunk_count": count,
-                "over_limit_chunks": over if count_tokens else None,
+                "over_limit_chunks": over if build.count_tokens else None,
             },
             sort_keys=True,
         )
     )
-    return BuiltIndex(index, count, over if count_tokens else None, marker)
+    return BuiltIndex(index, count, over if build.count_tokens else None, marker)
 
 
-async def _add(
-    index: ChromaBm25Index,
-    batch: list[IndexedChunk],
-    cache: EmbeddingCache,
-    endpoint: ModelEndpoint,
-    max_cost: float,
-) -> None:
-    vectors = await cache.embed([chunk["text"] for chunk in batch], "document", endpoint, max_cost)
+async def _add(index: ChromaBm25Index, batch: list[IndexedChunk], build: IndexBuild) -> None:
+    vectors = await build.cache.embed(
+        [chunk["text"] for chunk in batch], "document", build.endpoint, build.options.max_cost
+    )
     index.add(batch, vectors)

@@ -8,8 +8,9 @@ The pipeline is orchestrated by `search` in `search/pipeline.py`, using the `Sea
 protocol from `search/index.py`. `ChromaBm25Index` owns Chroma queries and per-request
 BM25 construction. `RetrievalConfig.baseline()` explicitly selects the existing
 dense + keyword + reranking behavior with 25 candidates, `chars-4000` chunking
-and `whitespace` tokenization. Chunking also accepts `tokens-256` and `tokens-384`;
-unsupported values raise `ValueError`. Retrieval switches also allow isolated
+and `whitespace` keyword tokenization. Chunking also accepts `tokens-256` and
+`tokens-384`; keyword tokenization also accepts `normalized`. Unsupported values
+raise `ValueError`. Retrieval switches also allow isolated
 keyword-only and dense-only runs. The public `retrieve_context` wrapper retains
 its list return value and existing application behavior.
 Fusion lives in `search/fusion.py`, FlashRank lifecycle in `ranker.py`, and scoring
@@ -70,7 +71,17 @@ Trade-off: dense retrieval can miss rare identifiers, exact numbers, and vocabul
 
 ## 4. Sparse BM25 retrieval
 
-BM25 tokenizes stored chunks with lowercase whitespace splitting and ranks exact lexical overlap.
+BM25 uses `keyword_tokens` in `search/keywords.py` for both stored chunks and
+questions. The app keeps the exact `text.lower().split()` whitespace baseline.
+Optional `normalized` matching lowercases Unicode letters and digits, drops
+surrounding punctuation and removes thousands-grouping commas. Identifiers joined
+with `-`, `.`, `_` or `/` yield the joined form followed by their parts: `FERN-3`
+gives `fern-3`, `fern`, `3`; `$1,092.50` gives `1092.50`, `1092`, `50`.
+It applies no stemming or stop-word removal. Wordless questions give no keyword
+hits, leaving dense candidates available to combined search. A wholly wordless
+corpus returns no keyword hits without constructing BM25.
+
+This option has not been measured for retrieval quality; no improvement is claimed.
 
 Why: it complements embeddings for names, model numbers, financial terms, and exact phrases.
 

@@ -19,5 +19,8 @@ def select_setups(value: str) -> list[str]:
     return names
 
 
-def configured_setups(chunking: str) -> dict[str, RetrievalConfig]:
-    return {name: replace(config, chunking=chunking) for name, config in SETUPS.items()}
+def configured_setups(config: RetrievalConfig) -> dict[str, RetrievalConfig]:
+    return {
+        name: replace(setup, chunking=config.chunking, tokenizer=config.tokenizer)
+        for name, setup in SETUPS.items()
+    }

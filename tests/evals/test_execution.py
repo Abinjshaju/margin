@@ -9,6 +9,7 @@ from evals import embed_cache, execution, indexing, provenance, results, runner
 from evals.embed_cache import EmbeddingCache
 from evals.indexing import BuiltIndex
 from evals.manifest import ids_hash
+from evals.options import RunOptions
 from evals.records import Document, Question
 from evals.results import RunLog
 from evals.scoring import InvalidRun
@@ -67,7 +68,9 @@ def offline_run(tmp_path, monkeypatch):
 
 def test_complete_real_path_records_provenance_and_resumes_without_model_calls(offline_run) -> None:
     directory, cached, live = offline_run
-    path = runner.run(list(SETUPS), "tuning", "test", data_dir=directory)
+    path = runner.run(
+        RunOptions(setups=tuple(SETUPS), split="tuning", variant="test", data_dir=directory)
+    )
     summary = json.loads(path.read_text())
     assert path.parent == results.RESULTS_DIR
     assert summary["status"] == "complete" and summary["skipped_count"] == 1
@@ -86,7 +89,12 @@ def test_complete_real_path_records_provenance_and_resumes_without_model_calls(o
     original = path.read_bytes()
     cached.reset_mock()
     live.reset_mock()
-    assert runner.run(list(SETUPS), "tuning", "test", data_dir=directory).read_bytes() == original
+    assert (
+        runner.run(
+            RunOptions(setups=tuple(SETUPS), split="tuning", variant="test", data_dir=directory)
+        ).read_bytes()
+        == original
+    )
     cached.assert_not_awaited()
     live.assert_not_awaited()
 
@@ -102,11 +110,15 @@ def test_interrupted_quality_resumes_cached_embeddings_and_finished_rows(offline
 
     cached.side_effect = interrupt
     with pytest.raises(RuntimeError, match="interrupted"):
-        runner.run(list(SETUPS), "tuning", "resume", data_dir=directory)
+        runner.run(
+            RunOptions(setups=tuple(SETUPS), split="tuning", variant="resume", data_dir=directory)
+        )
     assert not results.RESULTS_DIR.exists()
     cached.side_effect = original
     cached.reset_mock()
-    result = runner.run(list(SETUPS), "tuning", "resume", data_dir=directory)
+    result = runner.run(
+        RunOptions(setups=tuple(SETUPS), split="tuning", variant="resume", data_dir=directory)
+    )
     assert json.loads(result.read_text())["question_count"] == 2
     cached.assert_awaited_once_with(["birch"], kind="query")
     rows = [
@@ -120,7 +132,14 @@ def test_interrupted_quality_resumes_cached_embeddings_and_finished_rows(offline
 def test_partial_run_never_writes_a_committed_summary(offline_run) -> None:
     directory, _, _ = offline_run
     path = runner.run(
-        ["dense"], "tuning", "limited", data_dir=directory, limit_documents=1, limit_questions=1
+        RunOptions(
+            setups=("dense",),
+            split="tuning",
+            variant="limited",
+            data_dir=directory,
+            limit_documents=1,
+            limit_questions=1,
+        )
     )
     assert path.parent == directory / "runs"
     summary = json.loads(path.read_text())
@@ -139,7 +158,9 @@ def test_reranker_failure_invalidates_whole_run_and_writes_no_summary(
         reranking, "get_flashrank_ranker", Mock(side_effect=RuntimeError("unavailable"))
     )
     with pytest.raises(InvalidRun):
-        runner.run(list(SETUPS), "tuning", "invalid", data_dir=directory)
+        runner.run(
+            RunOptions(setups=tuple(SETUPS), split="tuning", variant="invalid", data_dir=directory)
+        )
     assert not results.RESULTS_DIR.exists()
     rows = [
         json.loads(line)
@@ -154,7 +175,9 @@ def test_dirty_checkout_is_refused_before_resolving_a_provider(tmp_path, monkeyp
     endpoint = Mock(side_effect=AssertionError("Provider must not resolve"))
     monkeypatch.setattr(runner, "resolve_endpoint", endpoint)
     with pytest.raises(ValueError, match="uncommitted"):
-        runner.run(["dense"], "tuning", "dirty", data_dir=tmp_path)
+        runner.run(
+            RunOptions(setups=("dense",), split="tuning", variant="dirty", data_dir=tmp_path)
+        )
     endpoint.assert_not_called()
 
 
@@ -178,9 +201,8 @@ def test_speed_pass_runs_first_30_questions_without_candidate_or_embedding_cache
         context = execution.Execution(
             built,
             questions,
-            ["dense"],
+            RunOptions(setups=("dense",)),
             ModelEndpoint("http://localhost", "ollama", "fixed"),
-            0,
             cache,
             log,
         )
@@ -235,7 +257,11 @@ def test_tokenizer_initialization_failure_invalidates_before_embedding(
     directory, cached, live = offline_run
     monkeypatch.setattr(runner, "token_counter", Mock(side_effect=RuntimeError("bad archive")))
     with pytest.raises(InvalidRun, match="Tokenizer"):
-        runner.run(["dense"], "tuning", "bad-tokenizer", data_dir=directory)
+        runner.run(
+            RunOptions(
+                setups=("dense",), split="tuning", variant="bad-tokenizer", data_dir=directory
+            )
+        )
     assert not results.RESULTS_DIR.exists()
     rows = [
         json.loads(line)
@@ -266,10 +292,20 @@ def test_chunking_reaches_every_setup_and_isolates_index_and_run_identity(
         return await original(question, k, document_id, config, index, query_vector)
 
     monkeypatch.setattr(execution, "search", capture)
-    baseline = runner.run(list(SETUPS), "tuning", "baseline", data_dir=directory)
+    baseline = runner.run(
+        RunOptions(setups=tuple(SETUPS), split="tuning", variant="baseline", data_dir=directory)
+    )
     before = results.fingerprint(json.loads(baseline.read_text())["provenance"])
     seen.clear()
-    path = runner.run(list(SETUPS), "tuning", "candidate", data_dir=directory, chunking=chunking)
+    path = runner.run(
+        RunOptions(
+            setups=tuple(SETUPS),
+            split="tuning",
+            variant="candidate",
+            data_dir=directory,
+            chunking=chunking,
+        )
+    )
     summary = json.loads(path.read_text())
     assert seen and set(seen) == {chunking}
     settings = summary["provenance"]["settings"]
@@ -277,3 +313,72 @@ def test_chunking_reaches_every_setup_and_isolates_index_and_run_identity(
     assert all(config["chunking"] == chunking for config in settings["setups"].values())
     assert results.fingerprint(summary["provenance"]) != before
     assert len(list((directory / "indices").glob("*/complete.json"))) == 2
+
+
+def test_tokenizer_changes_run_identity_and_search_without_rebuilding_storage(
+    offline_run, monkeypatch
+) -> None:
+    from dataclasses import replace
+
+    from margin.services.search import ChromaBm25Index
+
+    directory, cached, _ = offline_run
+    options = RunOptions(data_dir=directory, variant="keyword-baseline")
+    baseline = json.loads(runner.run(options).read_text())
+    marker = next((directory / "indices").glob("*/complete.json"))
+    stored_marker = (marker.read_bytes(), marker.stat().st_mtime_ns)
+    cached.reset_mock()
+    add = Mock(side_effect=AssertionError("Tokenizer mode must not rebuild stored chunks"))
+    monkeypatch.setattr(ChromaBm25Index, "add", add)
+    normalized = replace(options, tokenizer="normalized")
+    with pytest.raises(ValueError, match="fingerprint"):
+        runner.run(normalized)
+    seen = []
+    original = execution.search
+
+    async def capture(question, k, document_id, config, index, query_vector=None):
+        base = getattr(index, "index", index)
+        seen.append((config.tokenizer, base.tokenizer))
+        return await original(question, k, document_id, config, index, query_vector)
+
+    monkeypatch.setattr(execution, "search", capture)
+    result = runner.run(replace(normalized, variant="keyword-normalized"))
+    summary = json.loads(result.read_text())
+    settings = summary["provenance"]["settings"]
+    assert baseline["provenance"]["settings"]["tokenizer"] == "whitespace"
+    assert settings["tokenizer"] == "normalized"
+    assert all(config["tokenizer"] == "normalized" for config in settings["setups"].values())
+    assert len(seen) == 12 and set(seen) == {("normalized", "normalized")}
+    assert list((directory / "indices").glob("*/complete.json")) == [marker]
+    assert (marker.read_bytes(), marker.stat().st_mtime_ns) == stored_marker
+    add.assert_not_called()
+    cached.assert_not_awaited()
+
+
+def test_run_options_are_frozen_and_keep_baseline_defaults() -> None:
+    from dataclasses import FrozenInstanceError
+
+    options = RunOptions()
+    assert options.tokenizer == "whitespace" and options.chunking == "chars-4000"
+    assert options.setups == tuple(SETUPS) and not options.partial
+    with pytest.raises(FrozenInstanceError):
+        options.tokenizer = "normalized"
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"tokenizer": "unknown"},
+        {"chunking": "unknown"},
+        {"setups": ()},
+        {"setups": ("dense", "dense")},
+        {"setups": ("unknown",)},
+        {"variant": "../unsafe"},
+        {"split": "unknown"},
+        {"limit_documents": 0},
+        {"limit_questions": -1},
+    ],
+)
+def test_run_options_reject_invalid_choices_before_execution(fields) -> None:
+    with pytest.raises(ValueError):
+        RunOptions(**fields)
