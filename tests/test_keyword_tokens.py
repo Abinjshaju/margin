@@ -62,7 +62,7 @@ def test_normalized_question_finds_revenue_through_keyword_search() -> None:
     assert [item["text"] for item in result] == ["revenue grew"]
     assert result[0]["page"] == 1
     collection.get.assert_called_with(
-        include=["documents", "metadatas"], where={"document_id": "0"}
+        include=["documents", "metadatas"], limit=5000, offset=0, where={"document_id": "0"}
     )
 
 

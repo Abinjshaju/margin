@@ -99,8 +99,12 @@ class FakeCollection:
             "distances": [[distance(row) for row in rows]],
         }
 
-    def get(self, include, where=None):
+    def get(self, include, where=None, limit=None, offset=0):
         rows = self._filtered(where)
+        if limit is not None:
+            rows = rows[offset : offset + limit]
+        elif offset:
+            rows = rows[offset:]
         return {
             "documents": [row["text"] for row in rows],
             "metadatas": [self._metadata(row) for row in rows],

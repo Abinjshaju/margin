@@ -10,6 +10,9 @@ from margin.services.records import Candidate, IndexedChunk
 from margin.services.search.config import RetrievalConfig
 from margin.services.search.keywords import keyword_tokens
 
+# Page Chroma get() reads to stay well below SQLite's SQL variable limit on large collections.
+CHROMA_GET_PAGE_SIZE = 5000
+
 
 class SearchIndex(Protocol):
     def add(self, chunks: list[IndexedChunk], embeddings: list[list[float]]) -> None: ...
@@ -93,19 +96,38 @@ class ChromaBm25Index:
             candidates.append(_candidate(document, metadata, idx, similarity_score))
         return candidates
 
+    def _read_all_chunks(self, document_id: str | None) -> tuple[list[str], list[Metadata]]:
+        corpus: list[str] = []
+        metas: list[Metadata] = []
+        offset = 0
+        while True:
+            get_params: dict[str, Any] = {
+                "include": ["documents", "metadatas"],
+                "limit": CHROMA_GET_PAGE_SIZE,
+                "offset": offset,
+            }
+            if document_id:
+                get_params["where"] = {"document_id": document_id}
+            page = self.collection.get(**get_params)
+            docs = page.get("documents") if page else None
+            if not docs:
+                break
+            page_metas = page.get("metadatas") or [{}] * len(docs)
+            corpus.extend(docs)
+            metas.extend(page_metas)
+            if len(docs) < CHROMA_GET_PAGE_SIZE:
+                break
+            offset += len(docs)
+        return corpus, metas
+
     def keyword_search(self, question: str, limit: int, document_id: str | None) -> list[Candidate]:
         query_tokens = keyword_tokens(question, self.tokenizer)
         if not query_tokens:
             return []
-        get_params: dict[str, Any] = {"include": ["documents", "metadatas"]}
-        if document_id:
-            get_params["where"] = {"document_id": document_id}
-        all_stored = self.collection.get(**get_params)
-        corpus = all_stored.get("documents") if all_stored else None
+        corpus, stored_metas = self._read_all_chunks(document_id)
         if not corpus:
             return []
 
-        stored_metas = all_stored["metadatas"] or [{}] * len(corpus)
         tokenized_corpus = [keyword_tokens(doc, self.tokenizer) for doc in corpus]
         if not any(tokenized_corpus):
             return []
