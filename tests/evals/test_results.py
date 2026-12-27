@@ -94,3 +94,10 @@ def test_load_finished_log_refuses_mixed_fingerprint_and_duplicates(tmp_path: Pa
 
     with pytest.raises(ValueError, match="Duplicate"):
         load_finished_log(dup_path, "question", lambda r: (str(r["setup"]), str(r["question_id"])))
+
+
+def test_load_finished_log_refuses_non_mapping_header_provenance(tmp_path: Path) -> None:
+    log_path = tmp_path / "bad_prov.jsonl"
+    log_path.write_text(json.dumps({"kind": "run", "fingerprint": "fp", "provenance": None}) + "\n")
+    with pytest.raises(ValueError, match="provenance"):
+        load_finished_log(log_path, "question", lambda r: (str(r["setup"]), str(r["question_id"])))

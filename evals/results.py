@@ -34,8 +34,12 @@ def load_finished_log(
     if not path.exists():
         raise ValueError(f"Run log not found: {path}")
     records = read_jsonl(path)
-    if not records or records[0].get("kind") != "run" or "provenance" not in records[0]:
-        raise ValueError(f"Run log is missing its header record: {path}")
+    if (
+        not records
+        or records[0].get("kind") != "run"
+        or not isinstance(records[0].get("provenance"), dict)
+    ):
+        raise ValueError(f"Run log header provenance must be a mapping: {path}")
     fp = str(records[0].get("fingerprint") or "")
     if not fp or any(row.get("fingerprint") != fp for row in records):
         raise ValueError(f"Run log has mismatched fingerprints: {path}")
