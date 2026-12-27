@@ -40,6 +40,64 @@ all three status values and SSE event order. Frontend API tests exercise the
 public stream parser with fragmented input and verify that the new retrieval
 event leaves citation and text callbacks unchanged.
 
+## Pinned public dataset and document metrics
+
+From the repository root, with the `evals` dependency group available:
+
+```bash
+python -m evals prepare
+python -m evals prepare --data-dir /path/to/dataset
+```
+
+Preparation uses EnterpriseRAG-Bench revision
+`69916e31c68aa5963c00248fd7f0bc12d04fd235`. The default folder is
+`data/evals/enterprise-rag-bench/<revision>/`. Put the pinned files there as
+`questions.parquet` and `documents.parquet` to avoid downloads. Existing files
+must match their recorded sizes and SHA-256 hashes; missing files download over
+HTTPS to `.part` files and are renamed only after verification. Corrupt files
+are refused.
+
+With seed `20261227`, preparation retains all expected documents and fills to
+20,000 using the corpus's source shares and largest-remainder quotas. Expected
+documents can exceed a quota; the excess is removed proportionally from other
+sources without dropping their expected documents. Ties use sorted source names.
+Sorted IDs receive seeded random priorities. Two batched document passes read
+IDs/sources, then text, retaining only the selected text in memory. Empty text
+is excluded from filler, while expected documents remain mandatory. A source
+without enough nonempty filler fails clearly rather than producing a short sample.
+
+Outputs are ignored `sample.jsonl` in the data folder, and reviewable
+`evals/sample_ids.txt` plus `evals/manifest.json` in the repository. The manifest
+records source file hashes, seed, counts, selected-ID hash and split IDs, without
+machine paths or timestamps. Repeating preparation produces identical bytes.
+If recorded artifacts differ, preparation fails before replacing outputs; use
+`python -m evals prepare --update` only when intentionally updating them.
+
+The 500 questions split 40%/60% within each type: 200 tuning and 300 held out,
+with no overlap. Load them through `evals.dataset.load_questions(data_dir, split)`
+(`tuning` or `heldout`) and documents through `iter_documents(data_dir)`.
+Question and document records are frozen. Document text combines the title and
+content with a blank line, omitting empty parts and preserving nonempty text.
+
+`evals.metrics` provides document Recall@k, MRR@k and binary nDCG@k. Ranked IDs
+must be unique; callers collapse chunks from one document to its best rank.
+Questions with no expected documents are excluded from search scores (470 of
+the 500 questions are scorable); metrics reject empty expected sets. The paired
+bootstrap reports mean(after − before) and a 95% percentile interval using
+10,000 question resamples by default. An interval including zero provides no
+clear evidence of improvement. These functions make no model calls.
+
+```bash
+.venv/bin/ruff check .
+.venv/bin/ruff format --check .
+.venv/bin/mypy margin evals
+.venv/bin/python -m pytest tests/evals tests/test_core_behaviors.py tests/test_security_boundaries.py -q
+```
+
+Tests create tiny local Parquet files and mock file acquisition. Do not compare
+this 20,000-document sample with the full-corpus leaderboard. Preparation creates
+the real manifest and ID list; they are not invented or populated from test data.
+
 ## Live RAG benchmark
 
 ```bash

@@ -96,7 +96,7 @@ Start with [the documentation map](docs/README.md), or go directly to:
 | [Retrieval pipeline](docs/retrieval-pipeline.md) | Why each RAG stage exists and its trade-offs |
 | [API reference](docs/api-reference.md) | HTTP contracts, reranking status, SSE events, and example requests |
 | [Development guide](docs/development.md) | Local backend/frontend workflows and change locations |
-| [Testing and evaluation](docs/testing.md) | Fast tests, paid benchmark tests, expected behavior, and interpretation |
+| [Testing and evaluation](docs/testing.md) | Fast tests, pinned dataset preparation, document metrics, and paid benchmarks |
 | [Security model](docs/security.md) | Current controls, threat model, limitations, and hardening path |
 | [Troubleshooting](docs/troubleshooting.md) | Common Docker, model, PDF, streaming, and persistence failures |
 | [Roadmap](docs/roadmap.md) | Known limitations and staged upgrade plan |
@@ -123,6 +123,13 @@ frontend/                Vite + React + TypeScript application
   src/components/        Upload, PDF, and chat workspaces
   nginx.conf             Static serving, /api proxy, SSE, security headers
 tests/                   Security boundary tests and paid RAG benchmark
+  evals/                 Offline dataset and metric tests using tiny Parquet fixtures
+evals/                   Public dataset preparation, manifest, sampling, and metrics
+  dataset.py             Prepare and load question splits and sampled documents
+  download.py            Pinned revision, HTTPS acquisition, size and hash verification
+  parquet.py             Bounded ID/source and text passes over Parquet
+  sampling.py            Source quotas, deterministic priorities, and question split
+  metrics.py             Document recall, MRR, nDCG, and paired bootstrap
 scripts/                 Synthetic fixture generator and optional document downloader
 docker/                  Container-specific run documentation
 docs/                    Architecture, operations, and maintenance guides
@@ -141,6 +148,7 @@ LICENSE / NOTICE         Apache-2.0 terms and project attribution
 - BM25 is rebuilt from stored chunks for every query and is intended for showcase-scale corpora.
 - Embedded Chroma storage is appropriate for one backend instance, not horizontally scaled writers.
 - Citation highlighting matches returned snippets against the PDF.js text layer; complex scans and unusual layouts may produce approximate highlights.
+- Evaluation preparation samples 20,000 documents from the pinned EnterpriseRAG-Bench corpus. This is easier than its full corpus; sample scores must not be compared with its public leaderboard.
 
 Read [Security](docs/security.md) and [Roadmap](docs/roadmap.md) before adapting Margin beyond local evaluation.
 
