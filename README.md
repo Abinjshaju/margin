@@ -155,7 +155,7 @@ LICENSE / NOTICE         Apache-2.0 terms and project attribution
 - Uploaded text and vector data persist in a local Docker volume until it is deleted.
 - Document content is sent to OpenAI for embeddings and selected context is sent for answer generation.
 - Prompt injection resistance is instruction-based, not a security boundary.
-- BM25 is rebuilt from stored chunks for every query and is intended for showcase-scale corpora.
+- BM25 is cached in memory across up to 8 recent scopes for a single process and is intended for showcase-scale corpora.
 - Embedded Chroma storage is appropriate for one backend instance, not horizontally scaled writers.
 - Citation highlighting matches returned snippets against the PDF.js text layer; complex scans and unusual layouts may produce approximate highlights.
 - Evaluation preparation samples 20,000 documents from the pinned EnterpriseRAG-Bench corpus. This is easier than its full corpus; sample scores must not be compared with its public leaderboard.

@@ -16,7 +16,7 @@ This roadmap separates improvements that preserve the local showcase from change
 
 ## Retrieval quality experiments
 
-- Persistent lexical index instead of rebuilding BM25 per request.
+- On-disk or external lexical index instead of in-memory BM25 caching.
 - Better tokenization and normalization for tables, identifiers, and numbers.
 - Adjacent-chunk expansion or parent-child retrieval for split evidence.
 - Query rewriting only when benchmark evidence justifies its cost.

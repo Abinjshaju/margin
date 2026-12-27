@@ -22,7 +22,9 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `margin/services/chunking.py`: `chunk_text` character baseline and token options; app stays `chars-4000`.
 - `margin/services/tokens.py`, `ranker.py`: cloned untruncated tokenizer and shared FlashRank lifecycle.
 - `tests/test_chunking.py`: offline token limits, Unicode, tables and reranking budgets.
-- `margin/services/search/`: configuration, index adapter, keyword tokens, fusion, reranking and pipeline.
+- `margin/services/search/`: configuration, index adapter, BM25 cache, keyword tokens, fusion, reranking and pipeline.
+- `margin/services/search/bm25_cache.py`: process-wide LRU cache (8 scopes) for BM25 indexes.
+- `tests/test_bm25_cache.py`: offline BM25 cache reuse, invalidation, eviction and concurrency tests.
 - `margin/services/search/keywords.py`: whitespace baseline and optional normalized keyword matching.
 - `tests/test_keyword_tokens.py`: offline keyword rules, empty inputs and index matching.
 - `margin/services/retrieval.py`: `retrieve` returns search results for routes; four-parameter `retrieve_context` returns only items.
@@ -70,7 +72,7 @@ Do not move frontend rendering or state into FastAPI. Do not serve the React sou
 ## Known architectural constraints
 
 - Chroma is embedded and single-instance.
-- BM25 rebuilds per request.
+- BM25 is cached in memory (up to 8 scopes) for one process; another process replacing text without changing `collection.count()` is not detected.
 - FlashRank initializes per process and may download on first use.
 - There is no user identity or document ownership layer.
 - Highlighting is text matching, not persisted geometry.

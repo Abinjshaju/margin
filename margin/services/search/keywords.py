@@ -6,6 +6,7 @@ from margin.services.search.config import RetrievalConfig
 
 _WORDS = re.compile(r"[^\W_]+(?:[-._/][^\W_]+)*")
 _PARTS = re.compile(r"[-._/]")
+# Join 3-digit thousands groups (e.g. "1,092, up"), not lists or uneven groups like "1,2,3".
 _THOUSANDS = re.compile(r"(?<![\d,])\d{1,3}(?:,\d{3})+(?!,?\d)")
 
 

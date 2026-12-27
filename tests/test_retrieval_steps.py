@@ -3,8 +3,9 @@ import json
 from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
+import chromadb
 import pytest
 
 from margin.services import ingestion, retrieval
@@ -13,10 +14,12 @@ from margin.services.search import (
     RetrievalConfig,
     SearchIndex,
     SearchResult,
+    bm25_cache,
     pipeline,
     reranking,
     search,
 )
+from margin.services.search import index as index_module
 from margin.services.search.fusion import reciprocal_rank_fusion
 from tests.fixtures.make_retrieval_golden import FakeCollection, FakeRanker, record_cases
 
@@ -237,9 +240,7 @@ def test_dense_index_preserves_distance_conversion_and_page_fallback(space, dist
     )
 
 
-def test_keyword_index_filters_document_and_rebuilds_bm25(monkeypatch):
-    from margin.services.search import index as index_module
-
+def test_keyword_index_filters_document_and_reuses_bm25(monkeypatch):
     collection = FakeCollection()
     original = index_module.BM25Okapi
     factory = Mock(wraps=original)
@@ -249,7 +250,7 @@ def test_keyword_index_filters_document_and_rebuilds_bm25(monkeypatch):
         rows = index.keyword_search("salinity", 5, "doc-3")
         assert rows and all(row["document_id"] == "doc-3" for row in rows)
         assert all(row["score"] > 0 and row["page"] >= 1 for row in rows)
-    assert factory.call_count == 2
+    assert factory.call_count == 1
 
 
 def test_ingestion_writes_through_search_index(monkeypatch):
@@ -281,17 +282,13 @@ def test_ingestion_writes_through_search_index(monkeypatch):
     assert vectors == [[0.1]] and result.chunks == 1
 
 
-@pytest.mark.parametrize("page_size", [2, 3])
-@pytest.mark.parametrize("document_id", [None, "doc-1"])
+@pytest.mark.parametrize(
+    "page_size, document_id, expected_calls",
+    [(2, None, 4), (3, None, 3), (2, "doc-1", 2), (3, "doc-1", 2)],
+)
 def test_keyword_search_pages_chroma_reads_and_matches_full_bm25(
-    tmp_path, monkeypatch, page_size, document_id
+    tmp_path, monkeypatch, page_size, document_id, expected_calls
 ):
-    from unittest.mock import patch
-
-    import chromadb
-
-    from margin.services.search import index as index_module
-
     client = chromadb.PersistentClient(path=str(tmp_path))
     collection = client.get_or_create_collection(
         name="paged_docs", metadata={"hnsw:space": "cosine"}
@@ -311,16 +308,20 @@ def test_keyword_search_pages_chroma_reads_and_matches_full_bm25(
     index = ChromaBm25Index(collection, tokenizer="whitespace")
     index.add(chunks, [[float(i)] for i in range(6)])
 
+    bm25_cache.clear_bm25_cache()
     monkeypatch.setattr(index_module, "CHROMA_GET_PAGE_SIZE", page_size)
     with patch.object(collection, "get", wraps=collection.get) as get_spy:
         paged = index.keyword_search("alpha", 10, document_id)
 
-    assert get_spy.call_count >= 1
+    assert get_spy.call_count == expected_calls
     assert all(
         call.kwargs.get("limit") is not None and call.kwargs["limit"] <= page_size
         for call in get_spy.call_args_list
     )
 
+    bm25_cache.clear_bm25_cache()
     monkeypatch.setattr(index_module, "CHROMA_GET_PAGE_SIZE", 100)
-    unpaged = index.keyword_search("alpha", 10, document_id)
+    with patch.object(collection, "get", wraps=collection.get) as unpaged_spy:
+        unpaged = index.keyword_search("alpha", 10, document_id)
+    assert unpaged_spy.call_count == 1
     assert paged and paged == unpaged

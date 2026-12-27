@@ -7,6 +7,7 @@ from chromadb.api.types import Embeddings, Metadata
 from rank_bm25 import BM25Okapi
 
 from margin.services.records import Candidate, IndexedChunk
+from margin.services.search.bm25_cache import Bm25Entry, get_or_build_bm25, invalidate_bm25
 from margin.services.search.config import RetrievalConfig
 from margin.services.search.keywords import keyword_tokens
 
@@ -37,24 +38,30 @@ class ChromaBm25Index:
 
     def add(self, chunks: list[IndexedChunk], embeddings: list[list[float]]) -> None:
         """Store text plus document_id, filename, 1-indexed page, and chunk_id."""
-        self.collection.add(
-            ids=[f"{chunk['document_id']}-{chunk['chunk_id']}" for chunk in chunks],
-            # Chroma's union of vector sequence types is invariant; values are valid vectors.
-            embeddings=cast(Embeddings, embeddings),
-            documents=[chunk["text"] for chunk in chunks],
-            metadatas=[
-                {
-                    "document_id": chunk["document_id"],
-                    "filename": chunk["filename"],
-                    "page": chunk["page"],
-                    "chunk_id": chunk["chunk_id"],
-                }
-                for chunk in chunks
-            ],
-        )
+        try:
+            self.collection.add(
+                ids=[f"{chunk['document_id']}-{chunk['chunk_id']}" for chunk in chunks],
+                # Chroma's union of vector sequence types is invariant; values are valid vectors.
+                embeddings=cast(Embeddings, embeddings),
+                documents=[chunk["text"] for chunk in chunks],
+                metadatas=[
+                    {
+                        "document_id": chunk["document_id"],
+                        "filename": chunk["filename"],
+                        "page": chunk["page"],
+                        "chunk_id": chunk["chunk_id"],
+                    }
+                    for chunk in chunks
+                ],
+            )
+        finally:
+            invalidate_bm25(self.collection, {chunk["document_id"] for chunk in chunks})
 
     def delete(self, document_id: str) -> None:
-        self.collection.delete(where={"document_id": document_id})
+        try:
+            self.collection.delete(where={"document_id": document_id})
+        finally:
+            invalidate_bm25(self.collection, {document_id})
 
     def count(self) -> int:
         return self.collection.count()
@@ -120,19 +127,31 @@ class ChromaBm25Index:
             offset += len(docs)
         return corpus, metas
 
+    def _build_bm25_entry(self, document_id: str | None) -> Bm25Entry:
+        corpus, stored_metas = self._read_all_chunks(document_id)
+        if not corpus:
+            return Bm25Entry(None, (), (), 0 if document_id is None else None)
+
+        tokenized_corpus = [keyword_tokens(doc, self.tokenizer) for doc in corpus]
+        bm25 = BM25Okapi(tokenized_corpus) if any(tokenized_corpus) else None
+        expected_count = len(corpus) if document_id is None else None
+        return Bm25Entry(bm25, tuple(corpus), tuple(stored_metas), expected_count)
+
     def keyword_search(self, question: str, limit: int, document_id: str | None) -> list[Candidate]:
         query_tokens = keyword_tokens(question, self.tokenizer)
         if not query_tokens:
             return []
-        corpus, stored_metas = self._read_all_chunks(document_id)
-        if not corpus:
+        scope_id = document_id or None
+        entry = get_or_build_bm25(
+            self.collection,
+            self.tokenizer,
+            scope_id,
+            lambda: self._build_bm25_entry(scope_id),
+        )
+        if entry.bm25 is None:
             return []
 
-        tokenized_corpus = [keyword_tokens(doc, self.tokenizer) for doc in corpus]
-        if not any(tokenized_corpus):
-            return []
-        bm25 = BM25Okapi(tokenized_corpus)
-        bm25_scores = bm25.get_scores(query_tokens)
+        bm25_scores = entry.bm25.get_scores(query_tokens)
         top_indices = sorted(range(len(bm25_scores)), key=lambda i: bm25_scores[i], reverse=True)[
             :limit
         ]
@@ -140,8 +159,8 @@ class ChromaBm25Index:
         for idx in top_indices:
             if bm25_scores[idx] <= 0:
                 continue
-            meta = stored_metas[idx] or {}
-            candidates.append(_candidate(corpus[idx], meta, idx, float(bm25_scores[idx])))
+            meta = entry.metadatas[idx] or {}
+            candidates.append(_candidate(entry.documents[idx], meta, idx, float(bm25_scores[idx])))
         return candidates
 
 

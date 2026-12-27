@@ -44,6 +44,7 @@ Routes translate HTTP failures but delegate domain work to services.
 - `records.py`: typed page, indexed chunk and candidate contracts shared by services.
 - `search/config.py`: frozen retrieval switches and explicit baseline values.
 - `search/index.py`: `SearchIndex` and the `ChromaBm25Index` adapter for storage and candidate searches.
+- `search/bm25_cache.py`: process-wide LRU cache (8 scopes) for BM25 indexes, invalidated on add/delete or count changes.
 - `search/keywords.py`: whitespace baseline and optional normalized keyword tokenization.
 - `search/fusion.py`: pure reciprocal rank fusion.
 - `search/reranking.py`: FlashRank scoring and existing fused-order fallback.
