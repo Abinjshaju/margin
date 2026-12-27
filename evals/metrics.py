@@ -7,6 +7,8 @@ from statistics import fmean
 
 from evals.config import DEFAULT_SEED
 
+RETRIEVAL_METRICS: tuple[str, ...] = ("recall@5", "recall@25", "mrr@10", "ndcg@10")
+
 
 def _relevance(ranked: Sequence[str], expected: Collection[str], k: int) -> set[str]:
     if not expected:

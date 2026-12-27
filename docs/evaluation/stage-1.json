@@ -1,0 +1,1134 @@
+{
+  "agreement": {
+    "status": "not measured yet"
+  },
+  "answers": {
+    "baseline": {
+      "status": "not measured yet"
+    },
+    "final": {
+      "status": "not measured yet"
+    }
+  },
+  "caveat": "These results use 20,000 sampled documents from EnterpriseRAG-Bench, which is easier than the full 500,000-document corpus; scores are not comparable with the public leaderboard.",
+  "grades": {
+    "status": "not measured yet"
+  },
+  "heldout": {
+    "baseline": {
+      "by_type": {
+        "basic": {
+          "means": {
+            "mrr@10": 0.818344671201814,
+            "ndcg@10": 0.8445007105578275,
+            "recall@25": 0.9238095238095239,
+            "recall@5": 0.8952380952380953
+          },
+          "question_count": 105
+        },
+        "completeness": {
+          "means": {
+            "mrr@10": 0.8194444444444445,
+            "ndcg@10": 0.6368513928213921,
+            "recall@25": 0.7041666666666666,
+            "recall@5": 0.5013888888888889
+          },
+          "question_count": 12
+        },
+        "conflicting_info": {
+          "means": {
+            "mrr@10": 0.8125,
+            "ndcg@10": 0.7616161717756865,
+            "recall@25": 0.9166666666666666,
+            "recall@5": 0.75
+          },
+          "question_count": 12
+        },
+        "constrained": {
+          "means": {
+            "mrr@10": 0.8657407407407408,
+            "ndcg@10": 0.8254716652469034,
+            "recall@25": 0.9722222222222222,
+            "recall@5": 0.8888888888888888
+          },
+          "question_count": 18
+        },
+        "intra_document_reasoning": {
+          "means": {
+            "mrr@10": 0.8833333333333333,
+            "ndcg@10": 0.9020296797657273,
+            "recall@25": 0.9583333333333334,
+            "recall@5": 0.9583333333333334
+          },
+          "question_count": 24
+        },
+        "miscellaneous": {
+          "means": {
+            "mrr@10": 1.0,
+            "ndcg@10": 1.0,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 12
+        },
+        "project_related": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.7982881161114955,
+            "recall@25": 0.9032407407407407,
+            "recall@5": 0.7012731481481481
+          },
+          "question_count": 24
+        },
+        "semantic": {
+          "means": {
+            "mrr@10": 0.347031746031746,
+            "ndcg@10": 0.3850302547254567,
+            "recall@25": 0.5733333333333334,
+            "recall@5": 0.44
+          },
+          "question_count": 75
+        }
+      },
+      "chunking": "chars-4000",
+      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "comparison": null,
+      "kept": false,
+      "means": {
+        "mrr@10": 0.7209937521107734,
+        "ndcg@10": 0.7163034452611479,
+        "recall@25": 0.8284672970843183,
+        "recall@5": 0.744139085894405
+      },
+      "name": "baseline-heldout",
+      "question_count": 282,
+      "split": "heldout",
+      "tokenizer": "whitespace"
+    },
+    "final": {
+      "status": "not measured yet"
+    },
+    "paired_comparison": {
+      "status": "not measured yet"
+    }
+  },
+  "pricing": {
+    "date": null,
+    "name": "OpenAI API pricing",
+    "rates_usd_per_1m": {
+      "answer": {
+        "input_per_1m": null,
+        "output_per_1m": null
+      },
+      "embedding": {
+        "input_per_1m": null,
+        "output_per_1m": null
+      },
+      "judge": {
+        "input_per_1m": null,
+        "output_per_1m": null
+      }
+    },
+    "source": "https://openai.com/api/pricing/"
+  },
+  "rebuild_variance": {
+    "abs_diffs": {
+      "mrr@10": 0.0011588145896654911,
+      "ndcg@10": 0.002235882730015626,
+      "recall@25": 0.005319148936170248,
+      "recall@5": 0.005319148936170248
+    },
+    "rebuilt": {
+      "by_type": {
+        "basic": {
+          "means": {
+            "mrr@10": 0.8101360544217687,
+            "ndcg@10": 0.8318607367298874,
+            "recall@25": 0.9428571428571428,
+            "recall@5": 0.8857142857142857
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "means": {
+            "mrr@10": 0.75,
+            "ndcg@10": 0.487524333891328,
+            "recall@25": 0.5257936507936508,
+            "recall@5": 0.3345238095238095
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "means": {
+            "mrr@10": 0.9,
+            "ndcg@10": 0.9187931131918443,
+            "recall@25": 1.0,
+            "recall@5": 0.9375
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.9194056651594705,
+            "recall@25": 0.9583333333333334,
+            "recall@5": 0.9166666666666666
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.96875,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "means": {
+            "mrr@10": 0.9,
+            "ndcg@10": 0.9233566009043177,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "means": {
+            "mrr@10": 0.96875,
+            "ndcg@10": 0.8155535241165234,
+            "recall@25": 0.8819444444444444,
+            "recall@5": 0.6753472222222222
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "means": {
+            "mrr@10": 0.4421666666666667,
+            "ndcg@10": 0.47962515742733286,
+            "recall@25": 0.66,
+            "recall@5": 0.52
+          },
+          "question_count": 50
+        }
+      },
+      "chunking": "chars-4000",
+      "commit": "7a5c7412735d51e10b651efdb261117e8e513113",
+      "comparison": null,
+      "kept": false,
+      "means": {
+        "mrr@10": 0.7529318642350556,
+        "ndcg@10": 0.746971415926259,
+        "recall@25": 0.8554120229652146,
+        "recall@5": 0.7658603512326917
+      },
+      "name": "baseline-cached-tuning",
+      "question_count": 188,
+      "split": "tuning",
+      "tokenizer": "whitespace"
+    },
+    "reference": {
+      "by_type": {
+        "basic": {
+          "means": {
+            "mrr@10": 0.8070238095238095,
+            "ndcg@10": 0.8260790043901424,
+            "recall@25": 0.9285714285714286,
+            "recall@5": 0.8714285714285714
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "means": {
+            "mrr@10": 0.75,
+            "ndcg@10": 0.487524333891328,
+            "recall@25": 0.5257936507936508,
+            "recall@5": 0.3345238095238095
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "means": {
+            "mrr@10": 0.9,
+            "ndcg@10": 0.9187931131918443,
+            "recall@25": 1.0,
+            "recall@5": 0.9375
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.9186681062563286,
+            "recall@25": 0.9583333333333334,
+            "recall@5": 0.9166666666666666
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.96875,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "means": {
+            "mrr@10": 0.9,
+            "ndcg@10": 0.9233566009043177,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "means": {
+            "mrr@10": 0.96875,
+            "ndcg@10": 0.8151301502025795,
+            "recall@25": 0.8819444444444444,
+            "recall@5": 0.6753472222222222
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "means": {
+            "mrr@10": 0.4421666666666667,
+            "ndcg@10": 0.47962515742733286,
+            "recall@25": 0.66,
+            "recall@5": 0.52
+          },
+          "question_count": 50
+        }
+      },
+      "chunking": "chars-4000",
+      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "comparison": null,
+      "kept": false,
+      "means": {
+        "mrr@10": 0.7517730496453902,
+        "ndcg@10": 0.7447355331962434,
+        "recall@25": 0.8500928740290443,
+        "recall@5": 0.7605412022965214
+      },
+      "name": "baseline-tuning",
+      "question_count": 188,
+      "split": "tuning",
+      "tokenizer": "whitespace"
+    }
+  },
+  "repeated_ids": [
+    "dsid_6df52fdb96ae4edcb76464738bca3340",
+    "dsid_8a0c5430bac64f8da21c2cee5a7f4df5",
+    "dsid_f292876dbb47462d85997383af306490",
+    "dsid_feb1e9063ebb4947bb4f935393c01f0f"
+  ],
+  "selection_rule": "Candidates were chosen on tuning questions by the higher full-search (`hybrid-rerank`) nDCG@10, and kept only if they beat the baseline while Recall@5 fell by no more than 0.01. When a kept change's 95% confidence interval includes zero, that is stated plainly.",
+  "speed": [
+    {
+      "chunking": "chars-4000",
+      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "keyword_index_reused": false,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "baseline-tuning",
+      "split": "tuning",
+      "stages_ms": {
+        "dense": {
+          "p50": 5.117749562487006,
+          "p95": 6.824306078488007
+        },
+        "embedding": {
+          "p50": 43.03064598934725,
+          "p95": 50.98744566203095
+        },
+        "fusion": {
+          "p50": 0.04366703797131777,
+          "p95": 0.05351626896299422
+        },
+        "keyword": {
+          "p50": 4377.437187940814,
+          "p95": 4470.24639568408
+        },
+        "rerank": {
+          "p50": 960.5925625073723,
+          "p95": 976.8260708602611
+        },
+        "total": {
+          "p50": 5389.8021670174785,
+          "p95": 5485.5585498327855
+        }
+      },
+      "tokenizer": "whitespace"
+    },
+    {
+      "chunking": "chars-4000",
+      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "keyword_index_reused": false,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "normalized-tuning",
+      "split": "tuning",
+      "stages_ms": {
+        "dense": {
+          "p50": 6.71056256396696,
+          "p95": 8.464616257697344
+        },
+        "embedding": {
+          "p50": 42.98620851477608,
+          "p95": 50.97270003752783
+        },
+        "fusion": {
+          "p50": 0.045000051613897085,
+          "p95": 0.06091446848586202
+        },
+        "keyword": {
+          "p50": 10014.873167034239,
+          "p95": 10128.351887490135
+        },
+        "rerank": {
+          "p50": 961.4123339997604,
+          "p95": 976.5803687449079
+        },
+        "total": {
+          "p50": 11032.263271452393,
+          "p95": 11141.060489718802
+        }
+      },
+      "tokenizer": "normalized"
+    },
+    {
+      "chunking": "tokens-256",
+      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "keyword_index_reused": false,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "tokens256-tuning",
+      "split": "tuning",
+      "stages_ms": {
+        "dense": {
+          "p50": 10.796521499287337,
+          "p95": 13.266090076649562
+        },
+        "embedding": {
+          "p50": 45.37462495500222,
+          "p95": 51.95504986913875
+        },
+        "fusion": {
+          "p50": 0.044271000660955906,
+          "p95": 0.05801249644719064
+        },
+        "keyword": {
+          "p50": 7013.348104490433,
+          "p95": 7393.108273140388
+        },
+        "rerank": {
+          "p50": 448.8696875050664,
+          "p95": 468.3363125368487
+        },
+        "total": {
+          "p50": 7528.009020432364,
+          "p95": 7918.703331291908
+        }
+      },
+      "tokenizer": "whitespace"
+    },
+    {
+      "chunking": "tokens-384",
+      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "keyword_index_reused": false,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "tokens384-tuning",
+      "split": "tuning",
+      "stages_ms": {
+        "dense": {
+          "p50": 9.937396040186286,
+          "p95": 12.77642308268696
+        },
+        "embedding": {
+          "p50": 45.08864606032148,
+          "p95": 53.76208755769767
+        },
+        "fusion": {
+          "p50": 0.04499999340623617,
+          "p95": 0.05711453268304467
+        },
+        "keyword": {
+          "p50": 5967.361853457987,
+          "p95": 6251.56049595098
+        },
+        "rerank": {
+          "p50": 726.2846875237301,
+          "p95": 750.7895123504568
+        },
+        "total": {
+          "p50": 6752.2584375110455,
+          "p95": 7062.093553860905
+        }
+      },
+      "tokenizer": "whitespace"
+    },
+    {
+      "chunking": "tokens-384",
+      "commit": "7a5c7412735d51e10b651efdb261117e8e513113",
+      "keyword_index_reused": true,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "tokens384-normalized-tuning",
+      "split": "tuning",
+      "stages_ms": {
+        "dense": {
+          "p50": 9.60020802449435,
+          "p95": 14.614541130140424
+        },
+        "embedding": {
+          "p50": 40.86922900751233,
+          "p95": 47.656683454988524
+        },
+        "fusion": {
+          "p50": 0.03816647222265601,
+          "p95": 0.047966925194486976
+        },
+        "keyword": {
+          "p50": 730.7910414529033,
+          "p95": 900.4181748896372
+        },
+        "rerank": {
+          "p50": 721.2573540164158,
+          "p95": 742.8516748070251
+        },
+        "total": {
+          "p50": 1515.9862705040723,
+          "p95": 1696.7099338478874
+        }
+      },
+      "tokenizer": "normalized"
+    },
+    {
+      "chunking": "chars-4000",
+      "commit": "7a5c7412735d51e10b651efdb261117e8e513113",
+      "keyword_index_reused": true,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "baseline-cached-tuning",
+      "split": "tuning",
+      "stages_ms": {
+        "dense": {
+          "p50": 3.9789375150576234,
+          "p95": 5.920447787502781
+        },
+        "embedding": {
+          "p50": 37.75537549518049,
+          "p95": 46.00153990322724
+        },
+        "fusion": {
+          "p50": 0.04166649887338281,
+          "p95": 0.04818093148060143
+        },
+        "keyword": {
+          "p50": 279.30381253827363,
+          "p95": 359.39351893030107
+        },
+        "rerank": {
+          "p50": 960.7058544643223,
+          "p95": 969.8097087151837
+        },
+        "total": {
+          "p50": 1292.8065419546328,
+          "p95": 1358.6682001652662
+        }
+      },
+      "tokenizer": "whitespace"
+    },
+    {
+      "chunking": "chars-4000",
+      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "keyword_index_reused": false,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "baseline-heldout",
+      "split": "heldout",
+      "stages_ms": {
+        "dense": {
+          "p50": 4.842312482651323,
+          "p95": 5.545422266004607
+        },
+        "embedding": {
+          "p50": 43.62514551030472,
+          "p95": 48.82268151268363
+        },
+        "fusion": {
+          "p50": 0.046833010856062174,
+          "p95": 0.059187773149460554
+        },
+        "keyword": {
+          "p50": 4138.6860415223055,
+          "p95": 4314.433757861843
+        },
+        "rerank": {
+          "p50": 960.8568125404418,
+          "p95": 970.7286500371993
+        },
+        "total": {
+          "p50": 5155.70545848459,
+          "p95": 5330.837210395839
+        }
+      },
+      "tokenizer": "whitespace"
+    }
+  ],
+  "summary": {
+    "heldout_status": "Held-out final results are not measured yet.",
+    "kept_config": "tokens-384 + normalized",
+    "speed_summary": "With identical settings (chars-4000, whitespace), reusing the in-memory BM25 keyword index reduced tuning P50 total latency from 5389.8 ms (baseline-tuning) to 1292.8 ms (baseline-cached-tuning); with the kept settings (tokens-384, normalized), P50 total latency is 1516.0 ms (tokens384-normalized-tuning).",
+    "tested_tuning_count": 4
+  },
+  "tuning": [
+    {
+      "by_type": {
+        "basic": {
+          "means": {
+            "mrr@10": 0.8070238095238095,
+            "ndcg@10": 0.8260790043901424,
+            "recall@25": 0.9285714285714286,
+            "recall@5": 0.8714285714285714
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "means": {
+            "mrr@10": 0.75,
+            "ndcg@10": 0.487524333891328,
+            "recall@25": 0.5257936507936508,
+            "recall@5": 0.3345238095238095
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "means": {
+            "mrr@10": 0.9,
+            "ndcg@10": 0.9187931131918443,
+            "recall@25": 1.0,
+            "recall@5": 0.9375
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.9186681062563286,
+            "recall@25": 0.9583333333333334,
+            "recall@5": 0.9166666666666666
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.96875,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "means": {
+            "mrr@10": 0.9,
+            "ndcg@10": 0.9233566009043177,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "means": {
+            "mrr@10": 0.96875,
+            "ndcg@10": 0.8151301502025795,
+            "recall@25": 0.8819444444444444,
+            "recall@5": 0.6753472222222222
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "means": {
+            "mrr@10": 0.4421666666666667,
+            "ndcg@10": 0.47962515742733286,
+            "recall@25": 0.66,
+            "recall@5": 0.52
+          },
+          "question_count": 50
+        }
+      },
+      "chunking": "chars-4000",
+      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "comparison": null,
+      "kept": false,
+      "means": {
+        "mrr@10": 0.7517730496453902,
+        "ndcg@10": 0.7447355331962434,
+        "recall@25": 0.8500928740290443,
+        "recall@5": 0.7605412022965214
+      },
+      "name": "baseline-tuning",
+      "question_count": 188,
+      "split": "tuning",
+      "tokenizer": "whitespace"
+    },
+    {
+      "by_type": {
+        "basic": {
+          "means": {
+            "mrr@10": 0.7896598639455783,
+            "ndcg@10": 0.8199535206610796,
+            "recall@25": 0.9571428571428572,
+            "recall@5": 0.9
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "means": {
+            "mrr@10": 0.875,
+            "ndcg@10": 0.5417678507318503,
+            "recall@25": 0.5936507936507937,
+            "recall@5": 0.4023809523809524
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "means": {
+            "mrr@10": 0.8928571428571429,
+            "ndcg@10": 0.9073546249638229,
+            "recall@25": 1.0,
+            "recall@5": 0.875
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "means": {
+            "mrr@10": 0.9166666666666666,
+            "ndcg@10": 0.8725309443223194,
+            "recall@25": 1.0,
+            "recall@5": 0.9166666666666666
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.96875,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "means": {
+            "mrr@10": 0.9,
+            "ndcg@10": 0.9233566009043177,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "means": {
+            "mrr@10": 0.96875,
+            "ndcg@10": 0.8115278154782739,
+            "recall@25": 0.9479166666666666,
+            "recall@5": 0.6684027777777778
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "means": {
+            "mrr@10": 0.42007936507936505,
+            "ndcg@10": 0.4770216131407807,
+            "recall@25": 0.68,
+            "recall@5": 0.54
+          },
+          "question_count": 50
+        }
+      },
+      "chunking": "chars-4000",
+      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "comparison": {
+        "mrr@10": {
+          "ci_high": 0.015362736406619377,
+          "ci_low": -0.034483863137453566,
+          "interpretation": "no clear change",
+          "mean_diff": -0.009983958122255995
+        },
+        "ndcg@10": {
+          "ci_high": 0.01830323370558143,
+          "ci_low": -0.026162592844825708,
+          "interpretation": "no clear change",
+          "mean_diff": -0.004403213538611706
+        },
+        "recall@25": {
+          "ci_high": 0.05709304289091522,
+          "ci_low": -0.0011919537318473465,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.027119216480918612
+        },
+        "recall@5": {
+          "ci_high": 0.04468085106382979,
+          "ci_low": -0.012065180682201958,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.015594393785883148
+        }
+      },
+      "kept": false,
+      "means": {
+        "mrr@10": 0.7417890915231341,
+        "ndcg@10": 0.7403323196576316,
+        "recall@25": 0.8772120905099628,
+        "recall@5": 0.7761355960824047
+      },
+      "name": "normalized-tuning",
+      "question_count": 188,
+      "split": "tuning",
+      "tokenizer": "normalized"
+    },
+    {
+      "by_type": {
+        "basic": {
+          "means": {
+            "mrr@10": 0.78,
+            "ndcg@10": 0.7984895494464043,
+            "recall@25": 0.8714285714285714,
+            "recall@5": 0.8142857142857143
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "means": {
+            "mrr@10": 0.6875,
+            "ndcg@10": 0.48859085744314756,
+            "recall@25": 0.5218253968253969,
+            "recall@5": 0.4023809523809524
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "means": {
+            "mrr@10": 0.875,
+            "ndcg@10": 0.8549301972870469,
+            "recall@25": 1.0,
+            "recall@5": 0.875
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.9120584851957568,
+            "recall@25": 0.9583333333333334,
+            "recall@5": 0.875
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "means": {
+            "mrr@10": 0.9479166666666666,
+            "ndcg@10": 0.9597629491942514,
+            "recall@25": 1.0,
+            "recall@5": 0.9375
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "means": {
+            "mrr@10": 0.875,
+            "ndcg@10": 0.875,
+            "recall@25": 0.875,
+            "recall@5": 0.875
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "means": {
+            "mrr@10": 1.0,
+            "ndcg@10": 0.8233603605791239,
+            "recall@25": 0.8350694444444444,
+            "recall@5": 0.7135416666666666
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "means": {
+            "mrr@10": 0.38255555555555554,
+            "ndcg@10": 0.44068101367955537,
+            "recall@25": 0.64,
+            "recall@5": 0.58
+          },
+          "question_count": 50
+        }
+      },
+      "chunking": "tokens-256",
+      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "comparison": {
+        "mrr@10": {
+          "ci_high": 0.013608525413711579,
+          "ci_low": -0.07291740543735226,
+          "interpretation": "no clear change",
+          "mean_diff": -0.028930260047281324
+        },
+        "ndcg@10": {
+          "ci_high": 0.01255376052051699,
+          "ci_low": -0.06488087957323445,
+          "interpretation": "no clear change",
+          "mean_diff": -0.02584637169735659
+        },
+        "recall@25": {
+          "ci_high": 0.0023672323539344355,
+          "ci_low": -0.07594562647754137,
+          "interpretation": "no clear change",
+          "mean_diff": -0.03607311719013847
+        },
+        "recall@5": {
+          "ci_high": 0.03249767814927389,
+          "ci_low": -0.06170212765957447,
+          "interpretation": "no clear change",
+          "mean_diff": -0.015138466734211415
+        }
+      },
+      "kept": false,
+      "means": {
+        "mrr@10": 0.7228427895981088,
+        "ndcg@10": 0.7188891614988867,
+        "recall@25": 0.8140197568389057,
+        "recall@5": 0.74540273556231
+      },
+      "name": "tokens256-tuning",
+      "question_count": 188,
+      "split": "tuning",
+      "tokenizer": "whitespace"
+    },
+    {
+      "by_type": {
+        "basic": {
+          "means": {
+            "mrr@10": 0.8285714285714286,
+            "ndcg@10": 0.8529222307046248,
+            "recall@25": 0.9714285714285714,
+            "recall@5": 0.9
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "means": {
+            "mrr@10": 0.6666666666666666,
+            "ndcg@10": 0.49351482296554383,
+            "recall@25": 0.5436507936507936,
+            "recall@5": 0.35238095238095235
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "means": {
+            "mrr@10": 0.9,
+            "ndcg@10": 0.904649714096162,
+            "recall@25": 1.0,
+            "recall@5": 0.9375
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.9195111514379611,
+            "recall@25": 0.9583333333333334,
+            "recall@5": 0.9583333333333334
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "means": {
+            "mrr@10": 0.90625,
+            "ndcg@10": 0.9285129491942514,
+            "recall@25": 1.0,
+            "recall@5": 0.9375
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "means": {
+            "mrr@10": 0.9166666666666666,
+            "ndcg@10": 0.9375,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "means": {
+            "mrr@10": 1.0,
+            "ndcg@10": 0.8118153531274116,
+            "recall@25": 0.8246527777777778,
+            "recall@5": 0.6753472222222222
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "means": {
+            "mrr@10": 0.4292222222222222,
+            "ndcg@10": 0.4695033390482897,
+            "recall@25": 0.64,
+            "recall@5": 0.52
+          },
+          "question_count": 50
+        }
+      },
+      "chunking": "tokens-384",
+      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "comparison": {
+        "mrr@10": {
+          "ci_high": 0.0474889184397163,
+          "ci_low": -0.04799202127659574,
+          "interpretation": "within rebuild variation",
+          "mean_diff": -2.955082742316789e-05
+        },
+        "ndcg@10": {
+          "ci_high": 0.04718170406983109,
+          "ci_low": -0.03947176747565728,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.003905030913512025
+        },
+        "recall@25": {
+          "ci_high": 0.04378007852076997,
+          "ci_low": -0.03159880530226274,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.006522289766970619
+        },
+        "recall@5": {
+          "ci_high": 0.05749746707193516,
+          "ci_low": -0.04002026342451874,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.008738601823708206
+        }
+      },
+      "kept": false,
+      "means": {
+        "mrr@10": 0.751743498817967,
+        "ndcg@10": 0.7486405641097553,
+        "recall@25": 0.8566151637960148,
+        "recall@5": 0.7692798041202297
+      },
+      "name": "tokens384-tuning",
+      "question_count": 188,
+      "split": "tuning",
+      "tokenizer": "whitespace"
+    },
+    {
+      "by_type": {
+        "basic": {
+          "means": {
+            "mrr@10": 0.8401587301587301,
+            "ndcg@10": 0.8688850197307647,
+            "recall@25": 0.9714285714285714,
+            "recall@5": 0.9285714285714286
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "means": {
+            "mrr@10": 0.66875,
+            "ndcg@10": 0.5126335402064268,
+            "recall@25": 0.6142857142857143,
+            "recall@5": 0.3773809523809524
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "means": {
+            "mrr@10": 0.8958333333333334,
+            "ndcg@10": 0.9023009296022705,
+            "recall@25": 1.0,
+            "recall@5": 0.875
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.9136243415250177,
+            "recall@25": 1.0,
+            "recall@5": 0.9166666666666666
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.96875,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "means": {
+            "mrr@10": 0.9166666666666666,
+            "ndcg@10": 0.9375,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "means": {
+            "mrr@10": 1.0,
+            "ndcg@10": 0.8408602594638356,
+            "recall@25": 0.9010416666666666,
+            "recall@5": 0.7135416666666666
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "means": {
+            "mrr@10": 0.415468253968254,
+            "ndcg@10": 0.4627401825615805,
+            "recall@25": 0.68,
+            "recall@5": 0.48
+          },
+          "question_count": 50
+        }
+      },
+      "chunking": "tokens-384",
+      "commit": "7a5c7412735d51e10b651efdb261117e8e513113",
+      "comparison": {
+        "mrr@10": {
+          "ci_high": 0.05289387031408308,
+          "ci_low": -0.042999250675447485,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.004970871327254307
+        },
+        "ndcg@10": {
+          "ci_high": 0.05894122058836218,
+          "ci_low": -0.030500707256989983,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.014284107853882821
+        },
+        "recall@25": {
+          "ci_high": 0.07213462512664638,
+          "ci_low": -0.013406682708544407,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.02932708544410672
+        },
+        "recall@5": {
+          "ci_high": 0.06599143026004729,
+          "ci_low": -0.03966586457277947,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.013053022627490713
+        }
+      },
+      "kept": true,
+      "means": {
+        "mrr@10": 0.7567439209726443,
+        "ndcg@10": 0.7590196410501261,
+        "recall@25": 0.8794199594731509,
+        "recall@5": 0.7735942249240122
+      },
+      "name": "tokens384-normalized-tuning",
+      "question_count": 188,
+      "split": "tuning",
+      "tokenizer": "normalized"
+    }
+  ]
+}

@@ -92,9 +92,11 @@ python -m evals answers --variant final --chunking tokens-384 --tokenizer normal
 python -m evals judge --before baseline --after final
 python -m evals label --before baseline --after final
 python -m evals agreement --before baseline --after final
+python -m evals compare --before baseline --after final --split heldout
+python -m evals report
 ```
 
-`evals answers` selects 100 type-balanced held-out questions (including `high_level` and `info_not_found`), runs `hybrid-rerank` (`k=5`) for all questions before loading `MARGIN_CHAT_*`, checks the 16,384-token context limit and `finish_reason`, logs raw answers/citations under `data/`, and writes `evals/results/<variant>-answers.json` without document text. `evals judge` grades both variants in blinded seeded order under free-tier limits (`10 RPM`, `100 RPD`, `8,000 TPM`, `200,000 TPD`), pausing cleanly at daily caps and writing `evals/results/<before>-vs-<after>-grades.json`. `evals label` exports 50 stratified rows to `labels.csv` (formula-escaped, without variant or judge grade); `evals agreement` scores human-judge agreement and Cohen's kappa.
+`evals answers` selects 100 type-balanced held-out questions (including `high_level` and `info_not_found`), runs `hybrid-rerank` (`k=5`) for all questions before loading `MARGIN_CHAT_*`, checks the 16,384-token context limit and `finish_reason`, logs raw answers/citations under `data/`, and writes `evals/results/<variant>-answers.json` without document text. `evals judge` grades both variants in blinded seeded order under free-tier limits (`10 RPM`, `100 RPD`, `8,000 TPM`, `200,000 TPD`), pausing cleanly at daily caps and writing `evals/results/<before>-vs-<after>-grades.json`. `evals label` exports 50 stratified rows to `labels.csv` (formula-escaped, without variant or judge grade); `evals agreement` scores human-judge agreement and Cohen's kappa. `evals compare` computes paired 95% bootstrap intervals from two finished search logs into `evals/results/<before>-vs-<after>-<split>.json`, and `evals report` generates `docs/evaluation/stage-1.md` and `docs/evaluation/stage-1.json` from committed summaries.
 
 Real runs require clean tracked files, prepared data and machine chip/memory
 information. The default `--max-cost 0` refuses paid hosts. `--data-dir` selects

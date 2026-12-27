@@ -1,0 +1,246 @@
+"""Render search, tuning, held-out, and speed sections from the report payload."""
+
+from typing import Any
+
+from evals.metrics import RETRIEVAL_METRICS
+
+
+def _fmt_interval(entry: dict[str, Any]) -> str:
+    return (
+        f"{entry['mean_diff']:+.4f} "
+        f"[{entry['ci_low']:+.4f}, {entry['ci_high']:+.4f}] "
+        f"({entry['interpretation']})"
+    )
+
+
+def _fmt_stage_ms(stages: dict[str, Any], key: str) -> str:
+    stage = stages.get(key)
+    if not isinstance(stage, dict):
+        return "-"
+    return f"{stage['p50']:.1f} / {stage['p95']:.1f}"
+
+
+def _render_means_table(rows: list[dict[str, Any]]) -> list[str]:
+    lines = [
+        "| Run | Chunking | Tokenizer | Questions | Recall@5 | Recall@25 | MRR@10 | nDCG@10 |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in rows:
+        m = row["means"]
+        lines.append(
+            f"| {row['name']} | {row['chunking']} | {row['tokenizer']} | {row['question_count']} "
+            f"| {m['recall@5']:.4f} | {m['recall@25']:.4f} "
+            f"| {m['mrr@10']:.4f} | {m['ndcg@10']:.4f} |"
+        )
+    return lines
+
+
+def _render_tuning_changes(tuning: list[dict[str, Any]]) -> list[str]:
+    qcount = tuning[0]["question_count"] if tuning else 0
+    lines = [f"All tuning variants tested (`hybrid-rerank`, {qcount} scorable tuning questions):"]
+    for row in tuning:
+        kept_tag = " **[kept]**" if row["kept"] else ""
+        base = f"- `{row['name']}` (`{row['chunking']}`, `{row['tokenizer']}`){kept_tag}"
+        comp = row.get("comparison")
+        if comp is None:
+            if row["name"] == "baseline-tuning":
+                lines.append(f"{base}: reference baseline.")
+            else:
+                lines.append(f"{base}: interval not measured yet.")
+            continue
+        ndcg, r5 = comp["ndcg@10"], comp["recall@5"]
+        caveat = (
+            " Note: 95% CI includes zero."
+            if row["kept"] and ndcg["ci_low"] <= 0.0 <= ndcg["ci_high"]
+            else ""
+        )
+        lines.append(
+            f"{base}: nDCG@10 {_fmt_interval(ndcg)}; Recall@5 {_fmt_interval(r5)}.{caveat}"
+        )
+    return lines
+
+
+def _render_tuning_intervals(tuning: list[dict[str, Any]]) -> list[str]:
+    lines = [
+        "### Tuning Paired Differences vs Baseline (`hybrid-rerank`, 95% bootstrap CI)",
+        "",
+        "| Variant | Recall@5 | Recall@25 | MRR@10 | nDCG@10 |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for row in tuning:
+        if row["name"] == "baseline-tuning":
+            continue
+        comp = row.get("comparison")
+        if comp is None:
+            lines.append(
+                f"| {row['name']} | interval not measured yet | interval not measured yet "
+                "| interval not measured yet | interval not measured yet |"
+            )
+        else:
+            cells = " | ".join(_fmt_interval(comp[m]) for m in RETRIEVAL_METRICS)
+            lines.append(f"| {row['name']} | {cells} |")
+    return lines
+
+
+def _render_rebuild_variance(variance: dict[str, Any] | None) -> list[str]:
+    lines = ["## Chroma Approximate Index Variance", ""]
+    if variance is None:
+        lines.append("Chroma index rebuild comparison: not measured yet.")
+        return lines
+    ref, reb = variance["reference"], variance["rebuilt"]
+    rm, bm = ref["means"], reb["means"]
+    diffs = variance["abs_diffs"]
+    lines.append(
+        "Rebuilding Chroma's approximate HNSW index changes scores slightly even with identical "
+        f"settings (`{ref['chunking']}`, `{ref['tokenizer']}`): `{ref['name']}` "
+        f"(`recall@5={rm['recall@5']:.4f}`, `mrr@10={rm['mrr@10']:.4f}`, "
+        f"`ndcg@10={rm['ndcg@10']:.4f}`) vs `{reb['name']}` (`recall@5={bm['recall@5']:.4f}`, "
+        f"`mrr@10={bm['mrr@10']:.4f}`, `ndcg@10={bm['ndcg@10']:.4f}`, "
+        f"absolute rebuild difference `recall@5={diffs['recall@5']:.4f}`, "
+        f"`ndcg@10={diffs['ndcg@10']:.4f}`)."
+    )
+    lines.append(
+        "The 95% confidence intervals cover the choice of questions, not rebuild variation, so a "
+        "difference no larger than the measured rebuild difference for that metric should not be "
+        "trusted even when its interval excludes zero (labelled `within rebuild variation`)."
+    )
+    return lines
+
+
+def _render_heldout_section(heldout: dict[str, Any]) -> list[str]:
+    lines = ["## Held-Out Results", ""]
+    heldout_rows = [
+        heldout[k] for k in ("baseline", "final") if heldout[k].get("status") != "not measured yet"
+    ]
+    if heldout_rows:
+        lines.extend(_render_means_table(heldout_rows))
+        for label, key in (
+            ("Baseline (`baseline-heldout`)", "baseline"),
+            ("Final (`final-heldout`)", "final"),
+        ):
+            if heldout[key].get("status") != "not measured yet" and heldout[key].get("by_type"):
+                lines.extend(["", *_render_by_type_table(label, heldout[key])])
+    if heldout["final"].get("status") == "not measured yet":
+        lines.extend(["", "- `final-heldout`: not measured yet."])
+    paired = heldout["paired_comparison"]
+    if paired["status"] == "not measured yet":
+        lines.append(
+            "- Held-out paired bootstrap comparison (`baseline-vs-final-heldout`): "
+            "not measured yet."
+        )
+    else:
+        lines.extend(
+            ["", "Paired `baseline` vs `final` held-out (`hybrid-rerank`, 95% bootstrap CI):"]
+        )
+        for metric in RETRIEVAL_METRICS:
+            lines.append(f"- `{metric}`: {_fmt_interval(paired['metrics'][metric])}")
+    return lines
+
+
+def _render_by_type_table(label: str, row: dict[str, Any]) -> list[str]:
+    lines = [
+        f"### Held-Out Scores by Question Type — {label}",
+        "",
+        "Small question-type groups have wider uncertainty and are noisy.",
+        "",
+        "| Type | Questions | Recall@5 | Recall@25 | MRR@10 | nDCG@10 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for qtype, group in sorted(row["by_type"].items()):
+        m = group["means"]
+        lines.append(
+            f"| {qtype} | {group['question_count']} "
+            f"| {m['recall@5']:.4f} | {m['recall@25']:.4f} "
+            f"| {m['mrr@10']:.4f} | {m['ndcg@10']:.4f} |"
+        )
+    return lines
+
+
+def _reuse_label(value: bool | None) -> str:
+    if value is True:
+        return "yes"
+    if value is False:
+        return "no"
+    return "unknown"
+
+
+def _render_speed_section(speed_rows: list[dict[str, Any]]) -> list[str]:
+    no_reuse = [f"`{r['name']}`" for r in speed_rows if r["keyword_index_reused"] is False]
+    reused = [f"`{r['name']}`" for r in speed_rows if r["keyword_index_reused"] is True]
+    unknown = [f"`{r['name']}`" for r in speed_rows if r["keyword_index_reused"] is None]
+    reuse_notes: list[str] = []
+    if no_reuse:
+        reuse_notes.append(f"Runs without BM25 reuse: {', '.join(no_reuse)}.")
+    if reused:
+        reuse_notes.append(f"Runs with in-memory BM25 reuse: {', '.join(reused)}.")
+    if unknown:
+        reuse_notes.append(f"Runs with unknown BM25 reuse status: {', '.join(unknown)}.")
+
+    header = (
+        "| Run | Split | Machine | Keyword Index Reused | Embedding (ms) | Dense (ms) "
+        "| Keyword (ms) | Fusion (ms) | Rerank (ms) | Total (ms) |"
+    )
+    lines = [
+        "## Speed per Step",
+        "",
+        "P50 / P95 latency in milliseconds (`hybrid-rerank`), with embedding time in its own "
+        "column. Speeds are only comparable between runs with the same keyword-index reuse "
+        f"setting. {' '.join(reuse_notes)}",
+        "",
+        header,
+        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in speed_rows:
+        stages = row["stages_ms"]
+        lines.append(
+            f"| {row['name']} | {row['split']} | {row['machine']} "
+            f"| {_reuse_label(row['keyword_index_reused'])} "
+            f"| {_fmt_stage_ms(stages, 'embedding')} | {_fmt_stage_ms(stages, 'dense')} "
+            f"| {_fmt_stage_ms(stages, 'keyword')} | {_fmt_stage_ms(stages, 'fusion')} "
+            f"| {_fmt_stage_ms(stages, 'rerank')} | {_fmt_stage_ms(stages, 'total')} |"
+        )
+    return lines
+
+
+def render_search_sections(payload: dict[str, Any]) -> list[str]:
+    """Render summary, tuning, Chroma variance, dataset, held-out, and speed sections."""
+    summary, tuning = payload["summary"], payload["tuning"]
+    repeated = payload["repeated_ids"]
+    return [
+        "# Stage 1 Retrieval Quality Evaluation",
+        "",
+        f"> **Caveat:** {payload['caveat']}",
+        "",
+        "## Summary",
+        "",
+        f"- **Tested:** {summary['tested_tuning_count']} tuning candidate changes and "
+        "held-out runs.",
+        f"- **Kept in app (`RetrievalConfig.app_default()`):** `{summary['kept_config']}`.",
+        f"- **Held-out outcome:** {summary['heldout_status']}",
+        f"- **Speed:** {summary['speed_summary']}",
+        "",
+        "## Selection Rule and All Tried Changes",
+        "",
+        payload["selection_rule"],
+        "",
+        *_render_tuning_changes(tuning),
+        "",
+        "## Tuning Results",
+        "",
+        *_render_means_table(tuning),
+        "",
+        *_render_tuning_intervals(tuning),
+        "",
+        *_render_rebuild_variance(payload["rebuild_variance"]),
+        "",
+        "## Dataset Repeated Document IDs",
+        "",
+        f"The dataset contains {len(repeated)} repeated document IDs ({', '.join(repeated)}). "
+        "Repeated filler IDs are excluded from sampling and source shares; expected repeats "
+        "count once after sorting rows by `(title, content)` and joining nonempty texts "
+        "with a blank line.",
+        "",
+        *_render_heldout_section(payload["heldout"]),
+        "",
+        *_render_speed_section(payload["speed"]),
+    ]

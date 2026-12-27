@@ -1,0 +1,351 @@
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from evals.report import describe_interval, generate_report
+from evals.results import RESULTS_DIR
+from margin.services.search.config import RetrievalConfig
+
+DOCS_EVAL_DIR = Path(__file__).resolve().parents[2] / "docs" / "evaluation"
+MANIFEST_PATH = Path(__file__).resolve().parents[2] / "evals" / "manifest.json"
+
+
+def _copy_committed_results(dest: Path) -> None:
+    dest.mkdir(parents=True, exist_ok=True)
+    for src in RESULTS_DIR.glob("*.json"):
+        shutil.copy2(src, dest / src.name)
+
+
+@pytest.mark.parametrize(
+    ("diff", "low", "high", "expected"),
+    [
+        (0.012, -0.010, 0.035, "no clear improvement"),
+        (0.0, -0.020, 0.020, "no clear improvement"),
+        (-0.008, -0.030, 0.012, "no clear change"),
+        (-0.045, -0.080, -0.010, "clear drop"),
+        (0.040, 0.010, 0.070, "clear improvement"),
+    ],
+)
+def test_interval_wording_rules(diff: float, low: float, high: float, expected: str) -> None:
+    assert describe_interval(diff, low, high) == expected
+
+
+def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    out_dir = tmp_path / "out"
+
+    md_path, json_path = generate_report(
+        results_dir=results_dir, out_dir=out_dir, manifest_path=MANIFEST_PATH
+    )
+    md = md_path.read_text(encoding="utf-8")
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+
+    # Sample-size caveat
+    assert "20,000" in md and "500,000" in md and "leaderboard" in md.lower()
+    assert "20,000" in payload["caveat"]
+
+    # Plain-language summary at the top
+    assert "## Summary" in md
+    app_default = RetrievalConfig.app_default()
+    assert f"{app_default.chunking} + {app_default.tokenizer}" in md
+    assert "Held-out final results are not measured yet." in md
+
+    # Missing pending measurements say "not measured yet"
+    assert "not measured yet" in md.lower()
+    assert payload["heldout"]["final"]["status"] == "not measured yet"
+    assert payload["answers"]["baseline"]["status"] == "not measured yet"
+    assert payload["answers"]["final"]["status"] == "not measured yet"
+    assert payload["grades"]["status"] == "not measured yet"
+    assert payload["agreement"]["status"] == "not measured yet"
+
+    # Separate tuning vs held-out sections, plus held-out by-type table
+    assert "## Tuning Results" in md
+    assert "### Tuning Paired Differences vs Baseline" in md
+    assert "## Held-Out Results" in md
+    assert "### Held-Out Scores by Question Type — Baseline (`baseline-heldout`)" in md
+    assert "noisy" in md.lower()
+
+    # Required content: selection rule, tried changes, Chroma variance, repeated IDs, speed, pricing
+    for term in (
+        "Recall@5 fell by no more than 0.01",
+        "95% CI includes zero",
+        "**[kept]**",
+        "tokens256-tuning",
+        "tokens384-tuning",
+        "normalized-tuning",
+        "tokens384-normalized-tuning",
+        "baseline-cached-tuning",
+        "cover the choice of questions, not rebuild variation",
+        "within rebuild variation",
+        "Apple M2 Pro",
+        "Keyword Index Reused",
+        "Embedding (ms)",
+        "only comparable between runs with the same keyword-index reuse setting",
+        "With identical settings",
+        "with the kept settings",
+        "price not set",
+        "4 repeated document IDs",
+    ):
+        assert term in md
+
+    # baseline-cached-tuning has identical search settings to baseline-tuning:
+    # it must not appear in tuning changes or the tuning interval table.
+    assert all(row["name"] != "baseline-cached-tuning" for row in payload["tuning"])
+    tuning_section = md.split("## Selection Rule and All Tried Changes")[1].split(
+        "## Chroma Approximate Index Variance"
+    )[0]
+    assert "baseline-cached-tuning" not in tuning_section
+    assert "(clear improvement)" not in md.split("## Held-Out Results")[0]
+
+
+def test_changed_comparison_numbers_change_report_wording(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+
+    # Remove one comparison file -> must print "interval not measured yet"
+    (results_dir / "baseline-vs-tokens256-tuning.json").unlink()
+
+    # Change normalized-tuning nDCG@10 interval to a clear improvement
+    norm_cmp_path = results_dir / "baseline-vs-normalized-tuning.json"
+    norm_cmp = json.loads(norm_cmp_path.read_text())
+    norm_cmp["setups"]["hybrid-rerank"]["metrics"]["ndcg@10"] = {
+        "mean_diff": 0.050,
+        "ci_low": 0.020,
+        "ci_high": 0.080,
+    }
+    norm_cmp_path.write_text(json.dumps(norm_cmp))
+
+    md_path, _ = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+    )
+    md = md_path.read_text(encoding="utf-8")
+    assert "interval not measured yet" in md
+    assert "`normalized-tuning`" in md
+    assert "+0.0500 [+0.0200, +0.0800] (clear improvement)" in md
+
+
+def test_report_renders_realistic_grades_and_agreement_tables(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+
+    baseline_heldout = json.loads((results_dir / "baseline-heldout.json").read_text())
+    final_heldout = json.loads(json.dumps(baseline_heldout))
+    final_heldout["provenance"]["settings"]["variant"] = "final"
+    (results_dir / "final-heldout.json").write_text(json.dumps(final_heldout))
+
+    compare_payload: dict[str, Any] = {
+        "status": "complete",
+        "split": "heldout",
+        "before": "baseline",
+        "after": "final",
+        "question_count": 282,
+        "before_provenance": baseline_heldout["provenance"],
+        "after_provenance": final_heldout["provenance"],
+        "setups": {
+            "hybrid-rerank": {
+                "question_count": 282,
+                "metrics": {
+                    "recall@5": {"mean_diff": 0.01, "ci_low": -0.02, "ci_high": 0.04},
+                    "recall@25": {"mean_diff": -0.01, "ci_low": -0.03, "ci_high": 0.01},
+                    "mrr@10": {"mean_diff": -0.05, "ci_low": -0.08, "ci_high": -0.02},
+                    "ndcg@10": {"mean_diff": 0.04, "ci_low": 0.01, "ci_high": 0.07},
+                },
+            }
+        },
+    }
+    (results_dir / "baseline-vs-final-heldout.json").write_text(json.dumps(compare_payload))
+
+    grades_payload = {
+        "status": "complete",
+        "provenance": {"judge_model": "openai/gpt-oss-120b"},
+        "variants": {
+            "baseline": {
+                "question_count": 100,
+                "graded_count": 99,
+                "failed_count": 1,
+                "correct_rate": 0.72,
+                "mean_completeness": 0.78,
+                "correct_refusal_rate": 0.85,
+                "wrong_refusal_rate": 0.04,
+            },
+            "final": {
+                "question_count": 100,
+                "graded_count": 100,
+                "failed_count": 0,
+                "correct_rate": 0.76,
+                "mean_completeness": 0.81,
+                "correct_refusal_rate": 0.90,
+                "wrong_refusal_rate": 0.03,
+            },
+        },
+        "paired_differences": {
+            "paired_count": 99,
+            "correct": [0.04, -0.02, 0.10],
+            "completeness": [0.03, 0.01, 0.05],
+            "wrong_refusal": [-0.01, -0.04, 0.02],
+        },
+    }
+    (results_dir / "baseline-vs-final-grades.json").write_text(json.dumps(grades_payload))
+
+    agreement_payload = {
+        "status": "complete",
+        "grades_fingerprint": "fp123",
+        "judge_model": "openai/gpt-oss-120b",
+        "count": 50,
+        "correct": {"agreement_rate": 0.92, "cohens_kappa": 0.81},
+        "declined": {"agreement_rate": 0.96, "cohens_kappa": 0.88},
+    }
+    (results_dir / "baseline-vs-final-agreement.json").write_text(json.dumps(agreement_payload))
+
+    md_path, _ = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+    )
+    md = md_path.read_text(encoding="utf-8")
+    assert "### Blinded Judge Grades" in md
+    assert (
+        "| Variant | Correct | Completeness | Correct Refusals | Wrong Refusals | Failed Grades |"
+        in md
+    )
+    assert "| baseline | 0.720 | 0.780 | 0.850 | 0.040 | 1 |" in md
+    assert "| final | 0.760 | 0.810 | 0.900 | 0.030 | 0 |" in md
+    assert "no clear improvement" in md
+    assert "no clear change" in md
+    assert "clear drop" in md
+    assert "clear improvement" in md
+    assert "### Human Agreement" in md
+    assert "| Correct | 0.920 | 0.810 |" in md
+    assert "| Declined | 0.960 | 0.880 |" in md
+
+
+@pytest.mark.parametrize("bad_status", ["invalid", "partial"])
+def test_report_refuses_invalid_or_partial_summary(tmp_path: Path, bad_status: str) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    bad = json.loads((results_dir / "baseline-tuning.json").read_text())
+    bad["status"] = bad_status
+    (results_dir / "baseline-tuning.json").write_text(json.dumps(bad))
+
+    with pytest.raises(ValueError):
+        generate_report(
+            results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+        )
+
+
+def test_report_refuses_mismatched_before_after_models(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    final_heldout = json.loads((results_dir / "baseline-heldout.json").read_text())
+    final_heldout["provenance"]["settings"]["variant"] = "final"
+    final_heldout["provenance"]["models"]["embedding"] = "text-embedding-3-small"
+    (results_dir / "final-heldout.json").write_text(json.dumps(final_heldout))
+
+    with pytest.raises(ValueError):
+        generate_report(
+            results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+        )
+
+
+def test_report_is_byte_deterministic(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+
+    md1, json1 = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out1", manifest_path=MANIFEST_PATH
+    )
+    md2, json2 = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out2", manifest_path=MANIFEST_PATH
+    )
+    assert md1.read_bytes() == md2.read_bytes()
+    assert json1.read_bytes() == json2.read_bytes()
+
+
+def test_report_renders_answer_tokens_and_price_not_set(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    baseline_heldout = json.loads((results_dir / "baseline-heldout.json").read_text())
+    answers_payload = {
+        "status": "complete",
+        "question_count": 100,
+        "provenance": {
+            "dataset_revision": baseline_heldout["provenance"]["dataset_revision"],
+            "sample_hash": baseline_heldout["provenance"]["sample_hash"],
+            "models": {"answer": "gemma4"},
+        },
+        "tokens": {
+            "total_prompt_tokens": 120000,
+            "total_completion_tokens": 15000,
+            "mean_prompt_tokens": 1200.0,
+            "mean_completion_tokens": 150.0,
+        },
+    }
+    (results_dir / "baseline-answers.json").write_text(json.dumps(answers_payload))
+
+    md_path, json_path = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+    )
+    md = md_path.read_text(encoding="utf-8")
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    assert "120000 prompt tokens" in md
+    assert "15000 completion tokens" in md
+    assert "price not set" in md
+    assert payload["answers"]["baseline"]["equivalent_paid_cost_display"] == "price not set"
+
+
+def test_within_rebuild_variation_and_unknown_commit_reported(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+
+    final_heldout = json.loads((results_dir / "baseline-heldout.json").read_text())
+    final_heldout["provenance"]["settings"]["variant"] = "final"
+    final_heldout["provenance"]["commit"] = "0000000unknown"
+    (results_dir / "final-heldout.json").write_text(json.dumps(final_heldout))
+
+    # Difference smaller than rebuild variation (+0.0010 <= ~0.0022) even though CI > 0
+    compare_payload: dict[str, Any] = {
+        "status": "complete",
+        "split": "heldout",
+        "before": "baseline",
+        "after": "final",
+        "question_count": 282,
+        "before_provenance": json.loads((results_dir / "baseline-heldout.json").read_text())[
+            "provenance"
+        ],
+        "after_provenance": final_heldout["provenance"],
+        "setups": {
+            "hybrid-rerank": {
+                "question_count": 282,
+                "metrics": {
+                    "recall@5": {"mean_diff": 0.02, "ci_low": -0.01, "ci_high": 0.05},
+                    "recall@25": {"mean_diff": -0.01, "ci_low": -0.03, "ci_high": 0.01},
+                    "mrr@10": {"mean_diff": -0.05, "ci_low": -0.08, "ci_high": -0.02},
+                    "ndcg@10": {"mean_diff": 0.0010, "ci_low": 0.0001, "ci_high": 0.0019},
+                },
+            }
+        },
+    }
+    (results_dir / "baseline-vs-final-heldout.json").write_text(json.dumps(compare_payload))
+
+    md_path, json_path = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+    )
+    md = md_path.read_text(encoding="utf-8")
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    assert payload["heldout"]["paired_comparison"]["metrics"]["ndcg@10"]["interpretation"] == (
+        "within rebuild variation"
+    )
+    assert "(within rebuild variation)" in md
+    assert "| final-heldout | heldout | Apple M2 Pro (16 GB) | unknown |" in md
+
+
+def test_committed_report_matches_generated_output(tmp_path: Path) -> None:
+    md_path, json_path = generate_report(
+        results_dir=RESULTS_DIR, out_dir=tmp_path, manifest_path=MANIFEST_PATH
+    )
+    assert (DOCS_EVAL_DIR / "stage-1.md").read_bytes() == md_path.read_bytes()
+    assert (DOCS_EVAL_DIR / "stage-1.json").read_bytes() == json_path.read_bytes()

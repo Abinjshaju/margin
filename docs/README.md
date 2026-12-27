@@ -16,6 +16,7 @@ This directory is the durable public knowledge base for Margin. It describes the
 2. [Retrieval pipeline](retrieval-pipeline.md)
 3. [API reference](api-reference.md)
 4. [Testing and evaluation](testing.md)
+5. [Stage 1 evaluation report](evaluation/stage-1.md)
 
 ### I want to change or extend the code
 

@@ -32,6 +32,7 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `frontend/`: independent React application; communicate through `frontend/src/api.ts`.
 - `evals/`: pinned dataset preparation, document metrics, resumable search runner, answer generation and offline smoke.
 - `evals/answers.py`, `evals/judge.py`, `evals/labels.py`, `evals/Modelfile`: two-phase held-out answer generation, blinded rate-limited judging, human-agreement labels, and 16K-context Ollama model definition.
+- `evals/compare.py`, `evals/pricing.py`, `evals/report_inputs.py`, `evals/report.py`: paired run comparison, named price table, summary validation, and deterministic `docs/evaluation/stage-1.{md,json}` report generation.
 - `evals/options.py`: frozen `RunOptions` shared by CLI, runner, index building and execution; keyword mode changes run identity without rebuilding stored text or embeddings.
 - `evals/results/`: complete evaluation summaries; raw logs, embeddings and indexes stay in ignored data folders.
 - `.github/workflows/checks.yml`: offline backend, smoke and frontend checks.

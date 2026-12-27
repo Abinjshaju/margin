@@ -69,6 +69,16 @@ def _build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
         if name == "judge":
             sub.add_argument("--max-cost", type=float, default=0.0)
+
+    cmp_cmd = commands.add_parser(
+        "compare", help="Compute paired bootstrap intervals between two runs"
+    )
+    cmp_cmd.add_argument("--before", required=True)
+    cmp_cmd.add_argument("--after", required=True)
+    cmp_cmd.add_argument("--split", choices=("tuning", "heldout"), required=True)
+    cmp_cmd.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+
+    commands.add_parser("report", help="Generate docs/evaluation/stage-1.{md,json} from results")
     return parser
 
 
@@ -170,6 +180,28 @@ def _handle_agreement(parser: argparse.ArgumentParser, args: argparse.Namespace)
     _run_cli(parser, execute)
 
 
+def _handle_compare(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    from evals.compare import compare_runs
+
+    def execute() -> None:
+        path = compare_runs(args.before, args.after, args.split, data_dir=args.data_dir)
+        print(f"Comparison saved: {path.name}")
+
+    _run_cli(parser, execute)
+
+
+def _handle_report(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    from evals.report import generate_report
+
+    del args
+
+    def execute() -> None:
+        md_path, json_path = generate_report()
+        print(f"Report saved: {md_path.name}, {json_path.name}")
+
+    _run_cli(parser, execute)
+
+
 def main() -> None:
     parser = _build_parser()
     args = parser.parse_args()
@@ -180,5 +212,7 @@ def main() -> None:
         "judge": _handle_judge,
         "label": _handle_label,
         "agreement": _handle_agreement,
+        "compare": _handle_compare,
+        "report": _handle_report,
     }
     handlers[args.command](parser, args)
