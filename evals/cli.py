@@ -6,15 +6,15 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from evals.dataset import prepare
+from evals.dataset.loading import prepare
 from evals.download import DEFAULT_DATA_DIR
 from evals.options import RunOptions
 from margin.services.search import RetrievalConfig
 
 
 def _run_cli(parser: argparse.ArgumentParser, action: Callable[[], None]) -> None:
-    from evals.embed_cache import ModelUnavailable
     from evals.scoring import InvalidRun
+    from evals.search.embed_cache import ModelUnavailable
 
     try:
         action()
@@ -95,9 +95,9 @@ def _handle_prepare(parser: argparse.ArgumentParser, args: argparse.Namespace) -
 
 
 def _handle_run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    from evals.runner import run
+    from evals.search.runner import run
+    from evals.search.smoke import run_smoke
     from evals.setups import select_setups
-    from evals.smoke import run_smoke
 
     def execute() -> None:
         if args.smoke:
@@ -128,7 +128,7 @@ def _handle_run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> No
 
 
 def _handle_answers(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    from evals.answers import run_answers
+    from evals.answers.generation import run_answers
 
     def execute() -> None:
         options = RunOptions(
@@ -149,7 +149,7 @@ def _handle_answers(parser: argparse.ArgumentParser, args: argparse.Namespace) -
 
 
 def _handle_judge(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    from evals.judge import run_judge
+    from evals.grading.judge import run_judge
 
     def execute() -> None:
         path = run_judge(args.before, args.after, data_dir=args.data_dir, max_cost=args.max_cost)
@@ -160,7 +160,7 @@ def _handle_judge(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
 
 
 def _handle_label(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    from evals.labels import export_labels
+    from evals.grading.labels import export_labels
 
     _run_cli(
         parser,
@@ -171,7 +171,7 @@ def _handle_label(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
 
 
 def _handle_agreement(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    from evals.labels import compute_agreement
+    from evals.grading.labels import compute_agreement
 
     def execute() -> None:
         path = compute_agreement(args.before, args.after, data_dir=args.data_dir)
@@ -181,7 +181,7 @@ def _handle_agreement(parser: argparse.ArgumentParser, args: argparse.Namespace)
 
 
 def _handle_compare(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    from evals.compare import compare_runs
+    from evals.search.compare import compare_runs
 
     def execute() -> None:
         path = compare_runs(args.before, args.after, args.split, data_dir=args.data_dir)
@@ -191,7 +191,7 @@ def _handle_compare(parser: argparse.ArgumentParser, args: argparse.Namespace) -
 
 
 def _handle_report(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    from evals.report import generate_report
+    from evals.report.build import generate_report
 
     del args
 

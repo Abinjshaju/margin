@@ -125,7 +125,7 @@ initialization failures invalidate real runs rather than using the app fallback.
 `--tokenizer` defaults to `whitespace` and also accepts `normalized`, consistently
 for documents and questions in every setup. It changes run settings and
 fingerprints, while reusing the stored chunk index and embedding cache. Python
-callers use `run(RunOptions(...))` from `evals.runner` and `evals.options`;
+callers use `run(RunOptions(...))` from `evals.search.runner` and `evals.options`;
 immutable options are shared with index building and execution.
 
 `tests/test_keyword_tokens.py` covers Unicode words, joined identifiers, numbers,
