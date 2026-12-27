@@ -13,7 +13,7 @@ from fastapi import HTTPException, UploadFile
 from openai import AsyncOpenAI
 
 from margin.models.schemas import DocumentUploadResponse
-from margin.services.models import collection_name, embed_texts, get_client, resolve_endpoint
+from margin.services.models import collection_name, embed_texts, get_client, get_model_name, resolve_endpoint
 
 MAX_PDF_BYTES = 25 * 1024 * 1024
 
@@ -44,11 +44,11 @@ def get_async_openai_client() -> AsyncOpenAI:
 
 def get_chroma_collection():
     global _chroma_client
-    endpoint = resolve_endpoint("embedding")
+    model = get_model_name("embedding")
     if _chroma_client is None:
         _chroma_client = chromadb.PersistentClient(path=str(get_chroma_path()))
     return _chroma_client.get_or_create_collection(
-        name=collection_name(endpoint.model),
+        name=collection_name(model),
         metadata={"hnsw:space": "cosine"},
     )
 

@@ -21,6 +21,14 @@ Per-job provider settings and credential precedence are described in
 and defaults to Groq; normal document QA does not call the judge. Localhost
 providers receive the same document data as remote providers would.
 
+Custom provider URLs use only their explicit `MARGIN_<JOB>_API_KEY`, with the
+`ollama` placeholder for keyless loopback hosts. OpenAI/Groq default keys are
+eligible only at the default endpoint or a custom HTTPS URL whose hostname is
+exactly the corresponding provider (`api.openai.com` for embedding/chat,
+`api.groq.com` for judge). They are never forwarded to other custom hosts,
+including localhost. Other custom remote hosts without an explicit job key fail
+with `MARGIN_<JOB>_API_KEY is not set`.
+
 Do not use documents whose handling conflicts with the selected provider's account terms, organizational policy, or privacy requirements.
 
 ## Existing controls

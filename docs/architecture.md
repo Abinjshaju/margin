@@ -46,19 +46,24 @@ Embedding and chat jobs default to OpenAI with `OPENAI_API_KEY`,
 `OPENAI_CHAT_MODEL=gpt-4o-mini`. Each job can independently override its base URL,
 key, and model using `MARGIN_EMBEDDING_BASE_URL`, `MARGIN_EMBEDDING_API_KEY`, and
 `MARGIN_EMBEDDING_MODEL`, or the corresponding `MARGIN_CHAT_*` variables.
-Unspecified embedding/chat keys and models retain the OpenAI settings.
+Unspecified embedding/chat models retain the OpenAI model settings. Without a
+custom base URL, job keys take precedence over the corresponding default key.
 
 The judge resolver defaults to `https://api.groq.com/openai/v1` and
-`openai/gpt-oss-120b`. It uses `MARGIN_JUDGE_API_KEY` before `GROQ_API_KEY`, and
+`openai/gpt-oss-120b`. At this endpoint it uses `MARGIN_JUDGE_API_KEY` before `GROQ_API_KEY`, and
 never uses OpenAI or chat credentials. `MARGIN_JUDGE_BASE_URL` and
 `MARGIN_JUDGE_MODEL` override its defaults. This task provides judge configuration;
 the application request flow does not call the judge.
 
-For any job, a loopback base URL (`localhost`, `127.0.0.1`, or `::1`) with no key
-uses the placeholder key `ollama`. Remote embedding/chat endpoints require a job
-key or `OPENAI_API_KEY`; remote judge endpoints require a judge key or
-`GROQ_API_KEY`. Settings are resolved at call time and clients are cached per
-resolved endpoint. See [`.env.example`](../.env.example) for examples.
+A custom base URL uses only `MARGIN_<JOB>_API_KEY`. Without that key, a loopback
+host (`localhost`, `127.0.0.1`, or `::1`) uses the placeholder `ollama`, even when
+default provider keys are present. Other hosts return HTTP 500 with detail
+`MARGIN_<JOB>_API_KEY is not set`. The exception is HTTPS with hostname exactly
+`api.openai.com` for embedding/chat or `api.groq.com` for judge: those URLs may
+still use their matching default provider key. Default keys are never forwarded
+to other custom hosts or to HTTP provider URLs. Settings are resolved at call
+time and clients are cached per resolved endpoint. See
+[`.env.example`](../.env.example) for examples.
 
 ### State
 
@@ -69,6 +74,9 @@ models use `margin_documents_<slug>`, where the slug lowercases the model ID and
 replaces runs of non-alphanumeric characters with hyphens. Switching embedding
 models selects a separate collection; upload documents again to index them with
 the new model. Switching back restores access to the previous model's index.
+`nomic-embed-text:latest` shares the `nomic-embed-text` collection; other Nomic tags
+have separate collections. Opening a collection resolves only the model name and
+requires no API credentials.
 
 The browser holds:
 
@@ -110,7 +118,7 @@ Refreshing the browser clears that UI session.
 
 - Layout-aware extraction failure falls back to plain text extraction.
 - FlashRank failure falls back to the RRF order.
-- Empty retrieval returns an explicit no-context answer.
+- Empty retrieval returns an explicit no-context answer, including when no API keys are configured.
 - API and stream failures appear as an assistant error message in the UI.
 - Chroma is local; volume loss means indexed content must be uploaded again.
 
