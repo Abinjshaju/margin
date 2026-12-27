@@ -120,6 +120,7 @@ button:focus-visible,textarea:focus-visible,a:focus-visible { outline:2px solid 
 .source-list em { font-style:normal; color:#8b938e; }
 .question-form { margin:0 20px 18px; border:1px solid #c9c7be; background:#fffefa; box-shadow:0 8px 30px rgba(38,37,32,.06); }
 .question-form textarea { width:100%; border:0; outline:0; resize:none; background:transparent; padding:13px 14px 7px; font-size:11px; line-height:1.5; color:var(--ink); }
+.question-form textarea:focus-visible { outline:2px solid #397a63; outline-offset:2px; }
 .question-form textarea::placeholder { color:#a0a198; }
 .composer-footer { display:flex; align-items:center; justify-content:space-between; padding:4px 7px 7px 14px; }
 .composer-footer span { color:#9a9b94; font-size:8px; }

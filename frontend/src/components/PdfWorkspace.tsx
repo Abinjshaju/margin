@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, FileText, Minus, Plus } from 'lucide-react'
 import { Document, Page, pdfjs } from 'react-pdf'
+import { pageAfterClearHighlight, resolveVisiblePage } from '../pdfNavigation'
 import { renderPdfText } from '../pdfText'
 import type { Citation } from '../types'
 
@@ -19,7 +20,12 @@ export function PdfWorkspace({ file, filename, activeCitation, onClearHighlight 
   const [scale, setScale] = useState(1)
   const viewportRef = useRef<HTMLDivElement>(null)
   const highlightedSnippet = useMemo(() => activeCitation?.snippet.replace(/^\.\.\.|\.\.\.$/g, '') ?? '', [activeCitation])
-  const visiblePage = activeCitation?.page ?? page
+  const visiblePage = resolveVisiblePage(page, activeCitation)
+
+  const clearHighlight = useCallback(() => {
+    setPage((current) => pageAfterClearHighlight(current, activeCitation))
+    onClearHighlight()
+  }, [activeCitation, onClearHighlight])
 
   const jumpToPage = useCallback((nextPage: number) => {
     setPage(nextPage)
@@ -53,7 +59,7 @@ export function PdfWorkspace({ file, filename, activeCitation, onClearHighlight 
         <div className="highlight-banner" role="status">
           <span className="source-number">{activeCitation.source_id}</span>
           Showing cited evidence on page {activeCitation.page}
-          <button onClick={onClearHighlight}>Clear</button>
+          <button onClick={clearHighlight}>Clear</button>
         </div>
       )}
       <div className="pdf-viewport" ref={viewportRef}>
