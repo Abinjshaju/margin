@@ -5,8 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from evals import download
-from evals.download import FileSpec, ensure_files
+from evals.dataset import download
+from evals.dataset.download import FileSpec, ensure_files
 
 
 def spec_for(payload: bytes) -> FileSpec:

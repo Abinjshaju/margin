@@ -8,12 +8,13 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from evals.budget import PaidProviderRefused, check_budget
+from evals.errors import InvalidRun
 from evals.options import RunOptions
 from evals.results import RunLog, summarize
-from evals.scoring import InvalidRun, score_question
 from evals.search import embed_cache, indexing
 from evals.search.embed_cache import EmbeddingCache, ModelUnavailable
 from evals.search.remembering import RememberingIndex
+from evals.search.scoring import score_question
 from evals.search.smoke import run_smoke
 from evals.setups import SETUPS
 from margin.services.providers import ModelEndpoint

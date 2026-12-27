@@ -10,10 +10,10 @@ from evals import results
 from evals.budget import check_budget
 from evals.dataset.loading import iter_documents, load_questions
 from evals.dataset.manifest import load_manifest
+from evals.errors import InvalidRun
 from evals.options import RunOptions
 from evals.provenance import provenance, provider_dir, require_clean_checkout
 from evals.records import Question
-from evals.scoring import InvalidRun
 from evals.search.embed_cache import EmbeddingCache
 from evals.search.execution import Execution, execute
 from evals.search.indexing import IndexBuild, build_index

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from evals import results
-from evals.download import DEFAULT_DATA_DIR
+from evals.config import DEFAULT_DATA_DIR
 from evals.metrics import RETRIEVAL_METRICS, paired_bootstrap
 
 

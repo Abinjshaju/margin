@@ -5,10 +5,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from evals.dataset.download import file_hash
 from evals.dataset.loading import iter_documents
 from evals.dataset.manifest import ids_hash, load_manifest
-from evals.download import file_hash
-from evals.scoring import InvalidRun
+from evals.errors import InvalidRun
 from evals.search.indexing import token_counter
 
 

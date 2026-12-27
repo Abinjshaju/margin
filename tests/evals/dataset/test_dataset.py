@@ -9,11 +9,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from evals import download
+from evals.dataset import download, manifest
 from evals.dataset import loading as dataset
-from evals.dataset import manifest
+from evals.dataset.download import FileSpec
 from evals.dataset.loading import Document, Question, iter_documents, load_questions, prepare
-from evals.download import FileSpec
 
 TYPE_COUNTS = {
     "basic": 175,

@@ -8,7 +8,7 @@ from pathlib import Path
 from statistics import fmean
 from typing import Any
 
-from evals import scoring
+from evals.errors import InvalidRun
 from evals.identity import fingerprint
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
@@ -88,7 +88,7 @@ class RunLog:
         for row in records:
             self._remember(row)
         if self.status == "invalid":
-            raise scoring.InvalidRun("This run is invalid; it cannot resume or produce a summary")
+            raise InvalidRun("This run is invalid; it cannot resume or produce a summary")
 
     def _remember(self, row: dict[str, Any]) -> None:
         self.rows.append(row)
@@ -125,7 +125,7 @@ def summarize(
     log: RunLog, index_stats: dict[str, Any], speed: dict[str, Any], skipped: int
 ) -> dict[str, Any]:
     if log.status == "invalid":
-        raise scoring.InvalidRun("Invalid runs cannot produce a summary")
+        raise InvalidRun("Invalid runs cannot produce a summary")
     if log.status not in {"complete", "partial"}:
         raise ValueError("Only finished runs can produce a summary")
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -156,7 +156,7 @@ def summarize(
 
 def write_summary(path: Path, summary: dict[str, Any]) -> Path:
     if summary["status"] == "invalid":
-        raise scoring.InvalidRun("Invalid runs cannot be published")
+        raise InvalidRun("Invalid runs cannot be published")
     if summary["status"] == "partial" and path.resolve().is_relative_to(RESULTS_DIR.resolve()):
         raise ValueError("Partial runs cannot write a committed summary")
     path.parent.mkdir(parents=True, exist_ok=True)

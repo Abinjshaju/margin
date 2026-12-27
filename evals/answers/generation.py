@@ -16,13 +16,14 @@ from evals.answers.summary import summarize_answers
 from evals.budget import check_budget
 from evals.dataset.loading import iter_documents, load_questions
 from evals.dataset.manifest import load_manifest
+from evals.errors import InvalidRun
 from evals.options import RunOptions
 from evals.provenance import provenance, provider_dir, provider_fingerprint, require_clean_checkout
 from evals.records import Question
-from evals.scoring import InvalidRun, validate_reranking
 from evals.search.embed_cache import EmbeddingCache, model_call
 from evals.search.indexing import BuiltIndex, IndexBuild, build_index
 from evals.search.preparation import build_index_identity, checked_counter, validate_sample
+from evals.search.scoring import validate_reranking
 from margin.services.generation import (
     GeneratedAnswer,
     build_grounded_messages,

@@ -5,13 +5,14 @@ from statistics import quantiles
 from typing import Any
 
 from evals.budget import check_budget
+from evals.errors import InvalidRun
 from evals.options import RunOptions
 from evals.records import Question
 from evals.results import RunLog, summarize
-from evals.scoring import InvalidRun, score_question, validate_reranking
 from evals.search.embed_cache import EmbeddingCache, model_call
 from evals.search.indexing import BuiltIndex
 from evals.search.remembering import RememberingIndex
+from evals.search.scoring import score_question, validate_reranking
 from evals.setups import configured_setups
 from margin.services.providers import ModelEndpoint
 from margin.services.search import SearchResult, search

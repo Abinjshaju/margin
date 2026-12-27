@@ -2,14 +2,11 @@
 
 from typing import TypedDict
 
+from evals.errors import InvalidRun
 from evals.metrics import mrr_at, ndcg_at, recall_at
 from evals.records import Question
 from evals.setups import SETUPS
 from margin.services.search import SearchResult
-
-
-class InvalidRun(RuntimeError):
-    pass
 
 
 class QuestionRow(TypedDict):

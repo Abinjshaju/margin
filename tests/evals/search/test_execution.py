@@ -7,10 +7,10 @@ import pytest
 
 from evals import provenance, results
 from evals.dataset.manifest import ids_hash
+from evals.errors import InvalidRun
 from evals.options import RunOptions
 from evals.records import Document, Question
 from evals.results import RunLog
-from evals.scoring import InvalidRun
 from evals.search import embed_cache, execution, indexing, preparation, runner
 from evals.search.embed_cache import EmbeddingCache
 from evals.search.indexing import BuiltIndex

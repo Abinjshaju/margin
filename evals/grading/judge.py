@@ -14,9 +14,8 @@ from openai import APIConnectionError, APIStatusError, APITimeoutError, RateLimi
 
 from evals import results
 from evals.budget import check_budget
-from evals.config import DEFAULT_SEED
+from evals.config import DEFAULT_DATA_DIR, DEFAULT_SEED
 from evals.dataset.loading import load_questions
-from evals.download import DEFAULT_DATA_DIR
 from evals.grading.prompt import Grade, build_judge_messages, judge_prompt_hash, parse_grade
 from evals.grading.rate_limits import RateLimiter, RateLimitStop, RequestTooLargeError
 from evals.grading.summary import summarize_grades

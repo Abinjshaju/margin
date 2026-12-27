@@ -6,14 +6,14 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
+from evals.config import DEFAULT_DATA_DIR
 from evals.dataset.loading import prepare
-from evals.download import DEFAULT_DATA_DIR
 from evals.options import RunOptions
 from margin.services.search import RetrievalConfig
 
 
 def _run_cli(parser: argparse.ArgumentParser, action: Callable[[], None]) -> None:
-    from evals.scoring import InvalidRun
+    from evals.errors import InvalidRun
     from evals.search.embed_cache import ModelUnavailable
 
     try:

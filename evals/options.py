@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from evals.download import DEFAULT_DATA_DIR
+from evals.config import DEFAULT_DATA_DIR
 from evals.setups import SETUPS
 from margin.services.search import RetrievalConfig
 from margin.services.search.config import TokenizerMode

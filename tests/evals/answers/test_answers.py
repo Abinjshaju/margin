@@ -9,9 +9,9 @@ from openai import AsyncOpenAI
 from evals import provenance, results
 from evals.answers import generation as answers
 from evals.budget import PaidProviderRefused
+from evals.errors import InvalidRun
 from evals.options import RunOptions
 from evals.records import Document, Question
-from evals.scoring import InvalidRun
 from evals.search import embed_cache, preparation
 from evals.search.embed_cache import ModelUnavailable
 from evals.search.smoke import FakeRanker

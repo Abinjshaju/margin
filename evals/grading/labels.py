@@ -8,9 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from evals import results
-from evals.config import DEFAULT_SEED
+from evals.config import DEFAULT_DATA_DIR, DEFAULT_SEED
 from evals.dataset.loading import load_questions
-from evals.download import DEFAULT_DATA_DIR
 
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 _TRUE_VALUES = {"true", "yes", "1", "y"}

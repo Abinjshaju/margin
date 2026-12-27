@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.request import urlopen
 
+from evals.config import REVISION
+
 DATASET = "onyx-dot-app/EnterpriseRAG-Bench"
-REVISION = "69916e31c68aa5963c00248fd7f0bc12d04fd235"
-DEFAULT_DATA_DIR = Path("data/evals/enterprise-rag-bench") / REVISION
 READ_BYTES = 1024 * 1024
 
 

@@ -7,12 +7,12 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
 
-from evals.config import DEFAULT_SEED
+from evals.config import DEFAULT_SEED, REVISION
 from evals.dataset import manifest
+from evals.dataset.download import DATASET, FILES, ensure_files, verify_file
 from evals.dataset.manifest import Manifest
 from evals.dataset.parquet import read_questions, read_sources, select_documents
 from evals.dataset.sampling import plan_sample, split_questions
-from evals.download import DATASET, FILES, REVISION, ensure_files, verify_file
 from evals.records import Document, Question
 
 __all__ = ["Document", "Question", "iter_documents", "load_questions", "prepare"]
