@@ -59,3 +59,13 @@ strict = true
 # These installed libraries do not publish typing stubs or py.typed markers.
 module = ["flashrank.*", "pymupdf4llm.*", "rank_bm25.*", "pyarrow.*"]
 ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    # Chroma's telemetry decorator calls asyncio.iscoroutinefunction internally.
+    "ignore:^'asyncio[.]iscoroutinefunction' is deprecated and slated for removal in Python 3[.]16; use inspect[.]iscoroutinefunction[(][)] instead$:DeprecationWarning:^chromadb[.]telemetry[.]opentelemetry$",
+    # PyMuPDF's generated SWIG extensions emit these at importlib type creation.
+    "ignore:^builtin type SwigPyPacked has no __module__ attribute$:DeprecationWarning",
+    "ignore:^builtin type SwigPyObject has no __module__ attribute$:DeprecationWarning",
+    "ignore:^builtin type swigvarlink has no __module__ attribute$:DeprecationWarning",
+]

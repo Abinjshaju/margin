@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from margin.models.schemas import ChatResponse
+from margin.models.schemas import ChatResponse, CitationReference
 from margin.routes import chat as chat_routes
 from margin.services import generation, retrieval
 from margin.services.providers import ModelEndpoint
@@ -111,9 +111,7 @@ def test_retrieve_exposes_search_result_and_keeps_request_scope(
 def test_retrieve_context_returns_only_retrieve_items(monkeypatch: pytest.MonkeyPatch) -> None:
     result = SearchResult([candidate(0)], False, {})
     retrieve_mock = AsyncMock(return_value=result)
-    monkeypatch.setattr(retrieval, "retrieve", retrieve_mock, raising=False)
-    monkeypatch.setattr(retrieval, "get_chroma_collection", Mock())
-    monkeypatch.setattr(retrieval, "search", AsyncMock(return_value=result))
+    monkeypatch.setattr(retrieval, "retrieve", retrieve_mock)
     assert asyncio.run(retrieval.retrieve_context("question", 3, "doc-1", False)) is result.items
     retrieve_mock.assert_awaited_once_with("question", 3, "doc-1", False)
 
@@ -141,7 +139,17 @@ def test_chat_route_returns_retrieval_status_and_preserves_citations(
 ) -> None:
     context = [candidate(0)]
     stub_retrieval(monkeypatch, context, status)
-    _, citations = generation._prepare_grounded_request("question", context)
+    citations = [
+        CitationReference(
+            source_id=1,
+            document="report.pdf",
+            document_id="doc-1",
+            page=1,
+            chunk_id=0,
+            score=0.8,
+            snippet="Private document passage 0",
+        )
+    ]
     monkeypatch.setattr(
         chat_routes, "generate_grounded_answer", AsyncMock(return_value=("Answer [1]", citations))
     )
