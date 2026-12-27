@@ -7,7 +7,9 @@ from typing import Any
 
 import pytest
 
-from evals.report import describe_interval, generate_report
+from evals.report import generate_report
+from evals.report_inputs import EXPECTED_RESULT_FILES
+from evals.report_tuning import describe_interval
 from evals.results import RESULTS_DIR
 from margin.services.search.config import RetrievalConfig
 
@@ -132,8 +134,8 @@ def test_changed_comparison_numbers_change_report_wording(tmp_path: Path) -> Non
     )
     md = md_path.read_text(encoding="utf-8")
     assert "interval not measured yet" in md
-    assert "`normalized-tuning`" in md
-    assert "+0.0500 [+0.0200, +0.0800] (clear improvement)" in md
+    norm_line = next(line for line in md.splitlines() if line.startswith("- `normalized-tuning`"))
+    assert "nDCG@10 +0.0500 [+0.0200, +0.0800] (clear improvement)" in norm_line
 
 
 def test_report_renders_realistic_grades_and_agreement_tables(tmp_path: Path) -> None:
@@ -215,15 +217,22 @@ def test_report_renders_realistic_grades_and_agreement_tables(tmp_path: Path) ->
     md = md_path.read_text(encoding="utf-8")
     assert "### Blinded Judge Grades" in md
     assert (
-        "| Variant | Correct | Completeness | Correct Refusals | Wrong Refusals | Failed Grades |"
+        "| Variant | Graded | Correct | Completeness | Correct Refusals "
+        "| Wrong Refusals | Failed Grades |" in md
+    )
+    assert "| baseline | 99/100 | 0.720 | 0.780 | 0.850 | 0.040 | 1 |" in md
+    assert "| final | 100/100 | 0.760 | 0.810 | 0.900 | 0.030 | 0 |" in md
+    assert (
+        "| correct | higher is better | +0.0400 | [-0.0200, +0.1000] | no clear improvement |" in md
+    )
+    assert (
+        "| completeness | higher is better | +0.0300 | [+0.0100, +0.0500] | clear improvement |"
         in md
     )
-    assert "| baseline | 0.720 | 0.780 | 0.850 | 0.040 | 1 |" in md
-    assert "| final | 0.760 | 0.810 | 0.900 | 0.030 | 0 |" in md
-    assert "no clear improvement" in md
-    assert "no clear change" in md
-    assert "clear drop" in md
-    assert "clear improvement" in md
+    assert (
+        "| wrong_refusal | lower is better | -0.0100 | [-0.0400, +0.0200] | no clear improvement |"
+        in md
+    )
     assert "### Human Agreement" in md
     assert "| Correct | 0.920 | 0.810 |" in md
     assert "| Declined | 0.960 | 0.880 |" in md
@@ -417,6 +426,57 @@ def test_within_rebuild_variation_and_unknown_commit_reported(tmp_path: Path) ->
     )
     assert "(within rebuild variation)" in md
     assert "| final-heldout | heldout | Apple M2 Pro (16 GB) | unknown |" in md
+
+
+@pytest.mark.parametrize("missing_name", EXPECTED_RESULT_FILES)
+def test_report_handles_deleting_each_expected_file_one_at_a_time(
+    tmp_path: Path, missing_name: str
+) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    target = results_dir / f"{missing_name}.json"
+    if target.exists():
+        target.unlink()
+
+    md_path, _ = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+    )
+    md = md_path.read_text(encoding="utf-8")
+    assert "not measured yet" in md.lower()
+    assert "0 scorable tuning questions" not in md
+
+
+@pytest.mark.parametrize(
+    "bad_case",
+    ["wrong_split", "wrong_variant", "missing_setup", "mismatched_compare_fp"],
+)
+def test_report_refuses_wrong_split_variant_missing_setup_or_mismatched_compare(
+    tmp_path: Path, bad_case: str
+) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+
+    if bad_case == "wrong_split":
+        data = json.loads((results_dir / "normalized-tuning.json").read_text())
+        data["provenance"]["settings"]["split"] = "heldout"
+        (results_dir / "normalized-tuning.json").write_text(json.dumps(data))
+    elif bad_case == "wrong_variant":
+        data = json.loads((results_dir / "normalized-tuning.json").read_text())
+        data["provenance"]["settings"]["variant"] = "tokens256"
+        (results_dir / "normalized-tuning.json").write_text(json.dumps(data))
+    elif bad_case == "missing_setup":
+        data = json.loads((results_dir / "normalized-tuning.json").read_text())
+        del data["setups"]["hybrid-rerank"]
+        (results_dir / "normalized-tuning.json").write_text(json.dumps(data))
+    elif bad_case == "mismatched_compare_fp":
+        cmp_data = json.loads((results_dir / "baseline-vs-normalized-tuning.json").read_text())
+        cmp_data["after_provenance"]["fingerprint"] = "wrong-fp"
+        (results_dir / "baseline-vs-normalized-tuning.json").write_text(json.dumps(cmp_data))
+
+    with pytest.raises(ValueError):
+        generate_report(
+            results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+        )
 
 
 def test_committed_report_matches_generated_output(tmp_path: Path) -> None:

@@ -4,12 +4,9 @@ import json
 from pathlib import Path
 
 from evals import report_answers, report_inputs, report_payload, report_search, results
-from evals.report_payload import describe_interval
 
 DOCS_EVAL_DIR = Path(__file__).resolve().parent.parent / "docs" / "evaluation"
 MANIFEST_PATH = Path(__file__).resolve().parent / "manifest.json"
-
-__all__ = ["describe_interval", "generate_report"]
 
 
 def generate_report(

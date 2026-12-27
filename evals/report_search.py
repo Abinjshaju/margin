@@ -26,6 +26,13 @@ def _render_means_table(rows: list[dict[str, Any]]) -> list[str]:
         "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in rows:
+        if row.get("status") != "complete":
+            lines.append(
+                f"| {row['name']} | {row['chunking']} | {row['tokenizer']} "
+                "| not measured yet | not measured yet | not measured yet "
+                "| not measured yet | not measured yet |"
+            )
+            continue
         m = row["means"]
         lines.append(
             f"| {row['name']} | {row['chunking']} | {row['tokenizer']} | {row['question_count']} "
@@ -36,11 +43,19 @@ def _render_means_table(rows: list[dict[str, Any]]) -> list[str]:
 
 
 def _render_tuning_changes(tuning: list[dict[str, Any]]) -> list[str]:
-    qcount = tuning[0]["question_count"] if tuning else 0
-    lines = [f"All tuning variants tested (`hybrid-rerank`, {qcount} scorable tuning questions):"]
+    complete_rows = [r for r in tuning if r.get("status") == "complete"]
+    qcount_label = (
+        f"{complete_rows[0]['question_count']} scorable tuning questions"
+        if complete_rows
+        else "not measured yet"
+    )
+    lines = [f"All tuning variants tested (`hybrid-rerank`, {qcount_label}):"]
     for row in tuning:
         kept_tag = " **[kept]**" if row["kept"] else ""
         base = f"- `{row['name']}` (`{row['chunking']}`, `{row['tokenizer']}`){kept_tag}"
+        if row.get("status") != "complete":
+            lines.append(f"{base}: not measured yet.")
+            continue
         comp = row.get("comparison")
         if comp is None:
             if row["name"] == "baseline-tuning":
@@ -69,6 +84,12 @@ def _render_tuning_intervals(tuning: list[dict[str, Any]]) -> list[str]:
     ]
     for row in tuning:
         if row["name"] == "baseline-tuning":
+            continue
+        if row.get("status") != "complete":
+            lines.append(
+                f"| {row['name']} | not measured yet | not measured yet "
+                "| not measured yet | not measured yet |"
+            )
             continue
         comp = row.get("comparison")
         if comp is None:
