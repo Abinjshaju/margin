@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
@@ -5,6 +7,7 @@ from margin.models.schemas import ChatRequest, ChatResponse
 from margin.services.generation import generate_grounded_answer, generate_grounded_stream
 from margin.services.retrieval import retrieve
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="", tags=["chat"])
 
 
@@ -19,7 +22,10 @@ async def chat(request: ChatRequest) -> ChatResponse:
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Retrieval error: {exc}") from exc
+        logger.exception("Unexpected error during chat_retrieval")
+        raise HTTPException(
+            status_code=500, detail="Retrieval failed due to an unexpected internal error."
+        ) from exc
 
     if not result.items:
         return ChatResponse(
@@ -34,7 +40,10 @@ async def chat(request: ChatRequest) -> ChatResponse:
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Generation error: {exc}") from exc
+        logger.exception("Unexpected error during chat_generation")
+        raise HTTPException(
+            status_code=500, detail="Answer generation failed due to an unexpected internal error."
+        ) from exc
 
     return ChatResponse(
         answer=answer,
@@ -55,7 +64,10 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Retrieval error: {exc}") from exc
+        logger.exception("Unexpected error during chat_stream_retrieval")
+        raise HTTPException(
+            status_code=500, detail="Retrieval failed due to an unexpected internal error."
+        ) from exc
 
     return StreamingResponse(
         generate_grounded_stream(request.question, result.items, reranked=result.reranked),

@@ -156,4 +156,4 @@ Nginx buffering is disabled for `/api/` so deltas reach the browser immediately.
 
 ## Error model
 
-FastAPI returns JSON with a `detail` field for validation, ingestion, retrieval, or generation failures. Avoid exposing raw exception strings in a public deployment; the current broad upload fallback is acceptable only for local debugging and is tracked as a hardening item.
+FastAPI returns JSON with a `detail` field for validation, ingestion, retrieval, or generation failures. Intentional `HTTPException` validation errors preserve their status and detail, while unexpected 500 errors and mid-stream SSE errors (`event: error`) return generic messages and log full tracebacks server-side.

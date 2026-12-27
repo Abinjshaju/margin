@@ -74,7 +74,7 @@ Indexed content remains in the Docker volume after `docker compose down`. It is 
 
 ### Error disclosure
 
-The upload route contains a broad fallback that returns an exception string. Replace this with structured internal logging and a generic client message before any untrusted deployment.
+Unexpected route and SSE stream errors are logged server-side with tracebacks under stable operation labels (`document_upload`, `chat_retrieval`, `chat_generation`, `chat_stream_retrieval`, `chat_stream_generation`) and return generic client messages, while intentional `HTTPException` validation errors preserve their status and detail.
 
 ### Supply chain and image lifecycle
 

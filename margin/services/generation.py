@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
@@ -8,6 +9,8 @@ from openai.types.chat import ChatCompletionMessageParam
 from margin.models.schemas import CitationReference
 from margin.services.providers import get_client, resolve_endpoint
 from margin.services.records import Candidate
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -192,16 +195,26 @@ async def generate_grounded_stream(
     endpoint = resolve_endpoint("chat")
     client = get_client(endpoint)
 
-    stream = await client.chat.completions.create(
-        model=endpoint.model,
-        temperature=0.1,
-        messages=messages,
-        stream=True,
-    )
+    try:
+        stream = await client.chat.completions.create(
+            model=endpoint.model,
+            temperature=0.1,
+            messages=messages,
+            stream=True,
+        )
 
-    async for chunk in stream:
-        delta = chunk.choices[0].delta.content if chunk.choices and chunk.choices[0].delta else None
-        if delta:
-            yield f"event: delta\ndata: {json.dumps({'text': delta})}\n\n"
+        async for chunk in stream:
+            delta = (
+                chunk.choices[0].delta.content if chunk.choices and chunk.choices[0].delta else None
+            )
+            if delta:
+                yield f"event: delta\ndata: {json.dumps({'text': delta})}\n\n"
+    except Exception:
+        logger.exception("Unexpected error during chat_stream_generation")
+        error_payload = json.dumps(
+            {"detail": "Answer generation failed due to an unexpected internal error."}
+        )
+        yield f"event: error\ndata: {error_payload}\n\n"
+        return
 
     yield "event: done\ndata: {}\n\n"
