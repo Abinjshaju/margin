@@ -92,7 +92,7 @@ Start with [the documentation map](docs/README.md), or go directly to:
 | Document | Use it for |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Docker setup, configuration, first run, and teardown |
-| [Architecture](docs/architecture.md) | Components, request flows, persistence, and boundaries |
+| [Architecture](docs/architecture.md) | Components, per-job model providers, request flows, persistence, and boundaries |
 | [Retrieval pipeline](docs/retrieval-pipeline.md) | Why each RAG stage exists and its trade-offs |
 | [API reference](docs/api-reference.md) | HTTP contracts, SSE events, and example requests |
 | [Development guide](docs/development.md) | Local backend/frontend workflows and change locations |

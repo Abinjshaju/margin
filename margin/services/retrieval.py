@@ -1,9 +1,9 @@
-import os
 from typing import Any
 from flashrank import Ranker, RerankRequest
 from rank_bm25 import BM25Okapi
 
 from margin.services.ingestion import get_async_openai_client, get_chroma_collection
+from margin.services.models import embed_texts
 
 _flashrank_ranker: Ranker | None = None
 
@@ -16,13 +16,7 @@ def get_flashrank_ranker() -> Ranker:
 
 
 async def _embed_query(question: str) -> list[float]:
-    client = get_async_openai_client()
-    model = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
-    response = await client.embeddings.create(
-        model=model,
-        input=[question],
-    )
-    return response.data[0].embedding
+    return (await embed_texts([question], kind="query"))[0]
 
 
 def _reciprocal_rank_fusion(

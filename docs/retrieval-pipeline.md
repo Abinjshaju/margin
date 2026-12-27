@@ -22,7 +22,15 @@ Trade-off: character counts are not model token counts, and larger chunks can re
 
 ## 3. Dense retrieval
 
-OpenAI embeddings represent semantic similarity. Chroma searches up to 25 candidates and can filter by `document_id`.
+Embeddings from the configured OpenAI-compatible embedding provider represent semantic similarity. Chroma searches up to 25 candidates and can filter by `document_id`.
+
+Document and query embedding calls share batching and provider resolution in
+`models.py`. For `nomic-embed-text`, input text is prefixed with
+`search_document: ` when indexing and `search_query: ` when querying; stored text
+and citation evidence remain unchanged. Other models receive the original text.
+Collections are selected by embedding model, preserving `margin_documents` for
+`text-embedding-3-small` and using a model slug suffix for other models. Changing
+models selects a separate index and requires re-uploading documents.
 
 Why: semantic search retrieves paraphrases and related concepts even when exact words differ.
 

@@ -13,11 +13,11 @@ from fastapi import HTTPException, UploadFile
 from openai import AsyncOpenAI
 
 from margin.models.schemas import DocumentUploadResponse
+from margin.services.models import collection_name, embed_texts, get_client, resolve_endpoint
 
 MAX_PDF_BYTES = 25 * 1024 * 1024
 
 _chroma_client: ClientAPI | None = None
-_async_openai_client: AsyncOpenAI | None = None
 
 
 def get_chroma_path() -> Path:
@@ -38,21 +38,17 @@ def _validated_pdf_filename(filename: str | None, contents: bytes) -> str:
 
 
 def get_async_openai_client() -> AsyncOpenAI:
-    global _async_openai_client
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        raise HTTPException(status_code=500, detail="OPENAI_API_KEY is not set")
-    if _async_openai_client is None or _async_openai_client.api_key != api_key:
-        _async_openai_client = AsyncOpenAI(api_key=api_key)
-    return _async_openai_client
+    """Compatibility wrapper for the ingestion embedding client."""
+    return get_client(resolve_endpoint("embedding"))
 
 
 def get_chroma_collection():
     global _chroma_client
+    endpoint = resolve_endpoint("embedding")
     if _chroma_client is None:
         _chroma_client = chromadb.PersistentClient(path=str(get_chroma_path()))
     return _chroma_client.get_or_create_collection(
-        name="margin_documents",
+        name=collection_name(endpoint.model),
         metadata={"hnsw:space": "cosine"},
     )
 
@@ -146,20 +142,7 @@ def _chunk_page_text(text: str, page: int, chunk_size: int = 4000, overlap: int 
 
 
 async def _embed_texts(texts: list[str]) -> list[list[float]]:
-    client = get_async_openai_client()
-    batch_size = 100
-    embeddings: list[list[float]] = []
-    model = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
-
-    for i in range(0, len(texts), batch_size):
-        batch = texts[i : i + batch_size]
-        response = await client.embeddings.create(
-            model=model,
-            input=batch,
-        )
-        embeddings.extend([item.embedding for item in response.data])
-
-    return embeddings
+    return await embed_texts(texts, kind="document")
 
 
 async def process_document(file: UploadFile) -> DocumentUploadResponse:

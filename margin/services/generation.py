@@ -1,10 +1,16 @@
 import json
-import os
 import re
 from typing import Any, AsyncGenerator
 
 from margin.models.schemas import CitationReference
-from margin.services.ingestion import get_async_openai_client
+from openai import AsyncOpenAI
+
+from margin.services.models import get_client, resolve_endpoint
+
+
+def get_async_openai_client() -> AsyncOpenAI:
+    """Compatibility wrapper for the generation chat client."""
+    return get_client(resolve_endpoint("chat"))
 
 SYSTEM_PROMPT = (
     "You are a precise, grounded document QA assistant. Answer the user's question using ONLY the provided context.\n\n"
@@ -110,11 +116,11 @@ async def generate_grounded_answer(
 
     user_prompt, citations = _prepare_grounded_request(question, context)
 
-    client = get_async_openai_client()
-    chat_model = os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini")
+    endpoint = resolve_endpoint("chat")
+    client = get_client(endpoint)
 
     response = await client.chat.completions.create(
-        model=chat_model,
+        model=endpoint.model,
         temperature=0.1,
         messages=_chat_messages(user_prompt),
     )
@@ -139,11 +145,11 @@ async def generate_grounded_stream(
     # 1. Send citations immediately so UI can render source cards
     yield f"event: citations\ndata: {json.dumps(citations_data)}\n\n"
 
-    client = get_async_openai_client()
-    chat_model = os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini")
+    endpoint = resolve_endpoint("chat")
+    client = get_client(endpoint)
 
     stream = await client.chat.completions.create(
-        model=chat_model,
+        model=endpoint.model,
         temperature=0.1,
         messages=_chat_messages(user_prompt),
         stream=True,

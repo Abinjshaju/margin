@@ -2,7 +2,7 @@
 
 ## System boundary
 
-Margin has two runtime services and one external model provider:
+Margin has two runtime services and configurable OpenAI-compatible model providers:
 
 ```text
 Browser
@@ -16,7 +16,7 @@ FastAPI backend (:8000)
   ├─ embedded ChromaDB → named Docker volume
   ├─ BM25 in application memory
   ├─ FlashRank ONNX model in application process
-  └─ OpenAI HTTPS API → embeddings and chat generation
+  └─ OpenAI-compatible APIs → independent embedding and chat providers
 ```
 
 Nginx serves built frontend assets and proxies `/api/` to the backend. FastAPI does not serve or compile the React application.
@@ -37,10 +37,38 @@ Routes translate HTTP failures but delegate domain work to services.
 - `ingestion.py`: file validation, extraction, chunking, embedding, and persistence.
 - `retrieval.py`: dense retrieval, BM25, RRF, and FlashRank.
 - `generation.py`: prompt construction, citation metadata, OpenAI generation, and SSE formatting.
+- `models.py`: per-job endpoint resolution, cached clients, embedding batching and prefixes, and model-specific collection names.
+
+### Model providers
+
+Embedding and chat jobs default to OpenAI with `OPENAI_API_KEY`,
+`OPENAI_EMBEDDING_MODEL=text-embedding-3-small`, and
+`OPENAI_CHAT_MODEL=gpt-4o-mini`. Each job can independently override its base URL,
+key, and model using `MARGIN_EMBEDDING_BASE_URL`, `MARGIN_EMBEDDING_API_KEY`, and
+`MARGIN_EMBEDDING_MODEL`, or the corresponding `MARGIN_CHAT_*` variables.
+Unspecified embedding/chat keys and models retain the OpenAI settings.
+
+The judge resolver defaults to `https://api.groq.com/openai/v1` and
+`openai/gpt-oss-120b`. It uses `MARGIN_JUDGE_API_KEY` before `GROQ_API_KEY`, and
+never uses OpenAI or chat credentials. `MARGIN_JUDGE_BASE_URL` and
+`MARGIN_JUDGE_MODEL` override its defaults. This task provides judge configuration;
+the application request flow does not call the judge.
+
+For any job, a loopback base URL (`localhost`, `127.0.0.1`, or `::1`) with no key
+uses the placeholder key `ollama`. Remote embedding/chat endpoints require a job
+key or `OPENAI_API_KEY`; remote judge endpoints require a judge key or
+`GROQ_API_KEY`. Settings are resolved at call time and clients are cached per
+resolved endpoint. See [`.env.example`](../.env.example) for examples.
 
 ### State
 
 Chroma persists under `data/chroma` in source development and `/app/data/chroma` in Docker. The Compose named volume survives container recreation. There is no relational application database, user table, conversation store, or document ownership model.
+
+The default embedding model retains the `margin_documents` collection. Other
+models use `margin_documents_<slug>`, where the slug lowercases the model ID and
+replaces runs of non-alphanumeric characters with hyphens. Switching embedding
+models selects a separate collection; upload documents again to index them with
+the new model. Switching back restores access to the previous model's index.
 
 The browser holds:
 

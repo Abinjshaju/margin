@@ -11,12 +11,17 @@ The current design is **not safe to expose directly to the public internet or an
 When a PDF is uploaded:
 
 1. The local backend reads and extracts it.
-2. Extracted chunks are sent to OpenAI for embeddings.
+2. Extracted chunks are sent to the configured embedding provider (OpenAI by default).
 3. Extracted text, metadata, and embeddings are persisted in local Chroma storage.
-4. Retrieved excerpts are sent to OpenAI with each question for generation.
+4. Retrieved excerpts are sent to the configured chat provider (OpenAI by default) with each question for generation.
 5. The original PDF remains in browser memory for preview and is not persisted by Margin.
 
-Do not use documents whose handling conflicts with OpenAI account terms, organizational policy, or privacy requirements.
+Per-job provider settings and credential precedence are described in
+[Architecture](architecture.md#model-providers). Judge configuration is independent
+and defaults to Groq; normal document QA does not call the judge. Localhost
+providers receive the same document data as remote providers would.
+
+Do not use documents whose handling conflicts with the selected provider's account terms, organizational policy, or privacy requirements.
 
 ## Existing controls
 
@@ -41,7 +46,7 @@ Anyone who can reach the API can upload, query, and spend the configured OpenAI 
 
 ### No tenant isolation
 
-All chunks share one Chroma collection. Omitting `document_id` searches across stored documents. Never claim multi-user privacy from the current metadata filter.
+Chunks share a Chroma collection per embedding model. Omitting `document_id` searches across stored documents in that collection. Model-specific collections prevent mixing embedding models; they provide no user isolation. Never claim multi-user privacy from the current metadata filter.
 
 ### Prompt injection
 
