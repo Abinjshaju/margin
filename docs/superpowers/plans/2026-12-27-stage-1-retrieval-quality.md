@@ -12,10 +12,10 @@
 
 ## Decisions made (2026-12-27)
 
-- **Downloads:** the benchmark (1.41 GB) and the FlashRank model go on the MacBook. No Ollama downloads are needed.
+- **Downloads:** the benchmark (1.41 GB) is on the Mac mini at `~/margin-data/enterprise-rag-bench/<revision>/`, with both checksums verified. The FlashRank model also goes there. No Ollama downloads are needed.
 - **Answer model:** `gemma4:latest`, already on the Mac mini (8B, Q4_K_M, digest `c6eb396dbd59`).
-- **Mac mini:** the owner's machine. Its Ollama is reached through the existing SSH tunnel at `localhost:11435`; both models were tested on 2026-12-27.
-- **Groq key:** set in the main checkout's `.env`. It is needed only in Task 9 and is never given to coding agents.
+- **Mac mini:** the owner's machine. The full evaluation runs there, beside Ollama and the data. Agents write code on the MacBook; Claude copies commits to the mini over SSH.
+- **Groq key:** needed only in Task 9. The owner adds it to the mini's `.env`; it is never given to coding agents.
 - **How it is built:** Codex, Antigravity and OpenCode run as visible subagents in Herdr. Claude directs them, checks their work and makes every commit.
 
 ## What I found that the spec doesn't cover
@@ -34,8 +34,8 @@
 - Dataset: `onyx-dot-app/EnterpriseRAG-Bench`, revision `69916e31c68aa5963c00248fd7f0bc12d04fd235`. Never commit its data.
 - Seed `20261227`. Sample 20,000 documents. Split 200 tuning and 300 held out.
 - Held-out results never choose a setting.
-- All real embedding and answer runs use Ollama on the Mac mini, through an SSH tunnel at `http://localhost:11435/v1`. Its Ollama port is never opened to the network. Search, reranking and the evaluation itself run on the MacBook.
-- Same embedding, reranking and answer models before and after, on the same machines.
+- Every real evaluation run happens on the Mac mini (M2 Pro, 16 GB) with its local Ollama at `http://localhost:11434/v1`. The MacBook runs only fast tests and the smoke run.
+- Same embedding, reranking and answer models before and after, on the same machine.
 - An evaluation never falls back to another provider. Any reranker failure makes the run invalid.
 - Only public benchmark text goes to Groq.
 - Keep 1-indexed pages, `document_id` scoping, citation numbering, the FlashRank fallback and unbuffered SSE.
@@ -148,7 +148,8 @@ This comes before the baseline because the runner needs it. It doesn't change ra
 - [ ] Write failing metric tests with hand-worked answers. For ranked `[a, b, c]` and expected `{b, x}`: Recall@5 is 0.5, MRR@10 is 0.5, nDCG@10 is 0.6309 / 1.6309 = 0.3869. Identical before/after lists give `(0, 0, 0)`.
 - [ ] Write failing dataset tests on a tiny made-up parquet file: every expected document is kept; random documents fill each source to its original share; the same seed gives the same IDs; the split is 200/300 and balanced by type; tuning and held-out never overlap.
 - [ ] Implement. Read the parquet in batches so the full 2.5 GB is never in memory. The manifest stores the revision, seed, selected IDs and split.
-- [ ] Run `uv run python -m evals prepare`; expect 20,000 documents, 722 of them expected ones, and 470 scorable questions. Commit the manifest only.
+- [ ] `prepare` uses files already in its data folder after checking their checksums, and downloads only what is missing.
+- [ ] On the mini, run `uv run python -m evals prepare`; expect 20,000 documents, 722 of them expected ones, and 470 scorable questions. Commit the manifest only.
 
 ### Task 5: Runner, smoke test and baseline
 
@@ -168,7 +169,7 @@ This comes before the baseline because the runner needs it. It doesn't change ra
 - [ ] Implement. `--smoke` uses fixed fake vectors and a fake ranker, needs no network, and finishes in under a minute.
 - [ ] Add a CI workflow running `ruff`, `mypy`, the fast backend tests, the smoke run, `npm test` and `npm run build`.
 - [ ] All setups use the app's 25 candidates. Report how many distinct documents those contain, since smaller chunks can crowd out documents.
-- [ ] Check that the existing tunnel responds, and set `MARGIN_EMBEDDING_BASE_URL=http://localhost:11435/v1`. If the tunnel drops, the run pauses and resumes; it never switches to the MacBook's Ollama.
+- [ ] Copy the commit to `~/margin-eval` on the mini and set `MARGIN_EMBEDDING_BASE_URL=http://localhost:11434/v1`. If Ollama stops, the run pauses and can resume; it never switches provider.
 - [ ] Time embedding on 500 documents and project the total. One pass is about 96 MB of text and three chunk sizes are needed. **Stop and ask you if the projection exceeds 24 hours.**
 - [ ] Run all four setups on both splits with `--variant baseline`. Report chunks over the 2K embedding limit. Don't use held-out scores for decisions. Commit the result summaries.
 
@@ -223,7 +224,7 @@ This comes before the baseline because the runner needs it. It doesn't change ra
 
 - [ ] Set the app's default config to the fixes that were kept. Run all four setups on held-out questions once with `--variant final`.
 - [ ] Write failing report tests: an interval including zero prints "no clear improvement"; invalid or mismatched runs are refused; the sample-size caveat is always present.
-- [ ] Generate the report: scores overall and by type, each fix's own effect including failures, speed per step with both machines named and Ollama time shown separately, tokens, and the equivalent paid cost at a named price.
+- [ ] Generate the report: scores overall and by type, each fix's own effect including failures, speed per step with the machine named and Ollama time shown separately, tokens, and the equivalent paid cost at a named price.
 - [ ] Add the main table, caveat and report link to the README. Say that existing documents must be uploaded again to get the new chunks.
 - [ ] Run the app using Ollama on the mini, with a temporary data folder. Upload the sample PDF, ask a question, click a citation, and confirm the highlight in a browser.
 - [ ] From a clean clone, run the documented commands with `--smoke`, then `report` from saved results. Run every fast test, the frontend build and `docker compose config --quiet`.
