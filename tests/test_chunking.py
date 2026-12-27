@@ -4,58 +4,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from tokenizers import Tokenizer, models, normalizers, pre_tokenizers, processors
 
 from margin.services import tokens
 from margin.services.chunking import chunk_text
 from margin.services.search import RetrievalConfig, pipeline, reranking, search
-
-
-@pytest.fixture
-def tokenizer(monkeypatch):
-    vocabulary = [
-        "[UNK]",
-        "[CLS]",
-        "[SEP]",
-        "word",
-        "q",
-        "p",
-        "a",
-        "##a",
-        "b",
-        "##b",
-        "café",
-        "中",
-        "文",
-        "🙂",
-        "|",
-        "-",
-        ":",
-        "head",
-        "value",
-        "tail",
-    ]
-    original = Tokenizer(
-        models.WordPiece(
-            {text: i for i, text in enumerate(vocabulary)},
-            unk_token="[UNK]",
-            max_input_chars_per_word=20000,
-        )
-    )
-    original.normalizer = normalizers.BertNormalizer(lowercase=False, strip_accents=False)
-    original.pre_tokenizer = pre_tokenizers.BertPreTokenizer()
-    original.post_processor = processors.TemplateProcessing(
-        single="[CLS] $A [SEP]",
-        pair="[CLS] $A [SEP] $B:1 [SEP]:1",
-        special_tokens=[("[CLS]", 1), ("[SEP]", 2)],
-    )
-    original.enable_truncation(max_length=512)
-    original.enable_padding(length=512)
-    tokens.load_tokenizer.cache_clear()
-    monkeypatch.setattr(tokens, "get_flashrank_ranker", lambda: SimpleNamespace(tokenizer=original))
-    yield original
-    tokens.load_tokenizer.cache_clear()
-    tokens._optional_tokenizer.cache_clear()
 
 
 def reconstruct(parts: list[str]) -> str:

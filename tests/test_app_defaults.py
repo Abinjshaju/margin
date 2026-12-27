@@ -44,50 +44,59 @@ def test_app_default_and_baseline_configs_are_distinct() -> None:
     ) == (True, True, True, 25)
 
 
-def test_process_document_and_retrieve_use_shared_app_defaults(tmp_path, monkeypatch) -> None:
+def test_process_document_and_retrieve_use_shared_app_defaults(
+    tmp_path, monkeypatch, tokenizer
+) -> None:
+    del tokenizer
     client = chromadb.PersistentClient(path=str(tmp_path / "chroma"))
     collection = client.get_or_create_collection(name="app_defaults_test")
 
-    # 500 words (~3,000 chars): 1 chunk under chars-4000, multiple chunks under tokens-384.
-    long_page = " ".join(f"word{i}" for i in range(500)) + " Revenue: $42M."
+    # Page 1 has >384 tokens under tokens-384 (<4000 chars, so 1 chunk under chars-4000).
+    long_page = " ".join("word" for _ in range(500))
+    # Page 2 has "Revenue:" which matches query "Revenue?" only under normalized tokenization.
+    revenue_page = "Quarterly Revenue: $42M."
 
     async def fake_embed(texts: list[str], *, kind: str = "document") -> list[list[float]]:
-        return _fake_embeddings(texts, kind=kind)
+        if kind == "query":
+            return [[1.0, 0.0]]
+        # Give page 1 a higher dense score than page 2 so k=1 requires normalized BM25 to win.
+        return [[1.0, 0.0] if "Revenue:" not in t else [0.1, 1.0] for t in texts]
 
     monkeypatch.setattr(ingestion, "get_chroma_collection", lambda: collection)
     monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: collection)
     monkeypatch.setattr(ingestion, "embed_texts", fake_embed)
-    monkeypatch.setattr(
-        "margin.services.search.pipeline.embed_texts",
-        fake_embed,
-    )
+    monkeypatch.setattr("margin.services.search.pipeline.embed_texts", fake_embed)
     monkeypatch.setattr(
         ingestion,
         "extract_pages",
-        lambda _contents: [{"text": long_page, "page": 1}],
+        lambda _contents: [
+            {"text": long_page, "page": 1},
+            {"text": revenue_page, "page": 2},
+        ],
     )
 
     upload = asyncio.run(ingestion.process_document(_make_upload("quarterly.pdf")))
-    assert upload.chunks > 1
+    # 500 tokens on page 1 splits into 2+ chunks under tokens-384, plus 1 chunk on page 2.
+    assert upload.chunks >= 3
 
-    # Normalized keyword matching matches "Revenue:" when queried with "Revenue?"
     result = asyncio.run(
         retrieval.retrieve(
             "Revenue?",
-            k=3,
+            k=1,
             document_id=upload.document_id,
             use_reranker=False,
         )
     )
-    assert result.items
-    assert any("Revenue: $42M." in item["text"] for item in result.items)
+    assert len(result.items) == 1
+    assert result.items[0]["page"] == 2
+    assert "Revenue: $42M." in result.items[0]["text"]
 
 
-def test_mixed_collection_serves_legacy_and_new_documents(tmp_path, monkeypatch) -> None:
+def test_mixed_collection_serves_legacy_and_new_documents(tmp_path, monkeypatch, tokenizer) -> None:
+    del tokenizer
     client = chromadb.PersistentClient(path=str(tmp_path / "chroma"))
     collection = client.get_or_create_collection(name="mixed_collection_test")
 
-    # Pre-populate a legacy chars-4000 document directly in the collection.
     legacy_text = "Aurora legacy telemetry report with 1200 active sensors."
     collection.add(
         ids=["legacy-doc_p1_c0"],
@@ -109,10 +118,7 @@ def test_mixed_collection_serves_legacy_and_new_documents(tmp_path, monkeypatch)
     monkeypatch.setattr(ingestion, "get_chroma_collection", lambda: collection)
     monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: collection)
     monkeypatch.setattr(ingestion, "embed_texts", fake_embed)
-    monkeypatch.setattr(
-        "margin.services.search.pipeline.embed_texts",
-        fake_embed,
-    )
+    monkeypatch.setattr("margin.services.search.pipeline.embed_texts", fake_embed)
     monkeypatch.setattr(
         ingestion,
         "extract_pages",
@@ -167,17 +173,13 @@ def test_process_document_succeeds_with_capped_fallback_when_tokenizer_unavailab
         "extract_pages",
         lambda _contents: [{"text": text, "page": 1}],
     )
-    tokens._optional_tokenizer.cache_clear()
-    try:
-        with monkeypatch.context() as mp:
-            mp.setattr(
-                tokens,
-                "load_tokenizer",
-                lambda: (_ for _ in ()).throw(RuntimeError("tokenizer unavailable")),
-            )
-            upload = asyncio.run(ingestion.process_document(_make_upload("fallback.pdf")))
-    finally:
-        tokens._optional_tokenizer.cache_clear()
+    monkeypatch.setattr(
+        tokens,
+        "load_tokenizer",
+        lambda: (_ for _ in ()).throw(RuntimeError("tokenizer unavailable")),
+    )
+
+    upload = asyncio.run(ingestion.process_document(_make_upload("fallback.pdf")))
 
     stored = collection.get(where={"document_id": upload.document_id}, include=["documents"])
     docs = stored["documents"] or []

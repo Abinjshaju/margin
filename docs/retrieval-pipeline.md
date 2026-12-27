@@ -5,8 +5,8 @@
 Margin prioritizes evidence recall and citation traceability across prose, tables, exact entities, and multi-fact questions. Each stage addresses a different failure mode.
 
 The pipeline is orchestrated by `search` in `search/pipeline.py`, using the `SearchIndex`
-protocol from `search/index.py`. `ChromaBm25Index` owns Chroma queries and per-request
-BM25 construction. `RetrievalConfig.app_default()` selects the application's
+protocol from `search/index.py`. `ChromaBm25Index` owns Chroma queries and cached
+in-memory BM25 indexes (via `search/bm25_cache.py`). `RetrievalConfig.app_default()` selects the application's
 dense + keyword + reranking behavior with 25 candidates, `tokens-384` chunking
 and `normalized` keyword tokenization, while `RetrievalConfig.baseline()` keeps
 the `chars-4000` and `whitespace` baseline. Chunking also accepts `tokens-256`;
