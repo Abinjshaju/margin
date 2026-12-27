@@ -206,6 +206,13 @@ def test_nomic_latest_alias_shares_collection_but_version_tags_do_not():
     assert providers.collection_name("nomic-embed-text:v1.5") != providers.collection_name(
         "nomic-embed-text:v1.0"
     )
+    empty_a = providers.collection_name("---")
+    empty_b = providers.collection_name("???")
+    empty_c = providers.collection_name("中文")
+    assert len({empty_a, empty_b, empty_c}) == 3
+    for generated in (empty_a, empty_b, empty_c):
+        assert 3 <= len(generated) <= 63
+        assert generated[0].isalnum() and generated[-1].isalnum()
 
 
 @pytest.mark.parametrize(

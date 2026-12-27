@@ -1,5 +1,6 @@
 """Resolve OpenAI-compatible model providers independently for each job."""
 
+import hashlib
 import os
 import re
 from dataclasses import dataclass
@@ -84,4 +85,6 @@ def collection_name(model: str) -> str:
     if model == "text-embedding-3-small":
         return "margin_documents"
     slug = re.sub(r"[^a-z0-9]+", "-", model.lower()).strip("-")
+    if not slug:
+        slug = hashlib.sha256(model.encode("utf-8")).hexdigest()[:12]
     return f"margin_documents_{slug}"
