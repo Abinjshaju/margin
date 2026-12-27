@@ -1,5 +1,7 @@
 import json
+from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 
 import httpx
@@ -557,3 +559,166 @@ def test_answers_tuning_split_writes_tuning_named_files_and_loads_tuning_questio
     summary = json.loads(path.read_text())
     assert summary["provenance"]["settings"]["split"] == "tuning"
     assert summary["provenance"]["settings"]["passages"] == 8
+
+
+def _setup_30_doc_cli_env(tmp_path: Path, monkeypatch) -> tuple[Path, list[list[str]], list[int]]:
+    from evals.dataset.manifest import ids_hash
+
+    documents = [
+        Document(f"doc-{i:02d}", "wiki", f"Title {i:02d}", f"amber note {i:02d} " + "z" * (i + 1))
+        for i in range(30)
+    ]
+    heldout_qs = [
+        Question("hq-1", "basic", "amber note", ("doc-00",), "", ()),
+        Question("hq-2", "high_level", "amber", ("doc-01",), "", ()),
+    ]
+    tuning_qs = [Question("tq-1", "basic", "amber", ("doc-02",), "", ())]
+
+    sample = tmp_path / "sample.jsonl"
+    sample.write_text(
+        "\n".join(
+            json.dumps({"id": d.id, "source": d.source, "title": d.title, "text": d.text})
+            for d in documents
+        )
+        + "\n"
+    )
+    manifest = SimpleNamespace(
+        revision="test-revision",
+        sample_size=len(documents),
+        sample_ids_sha256=ids_hash([d.id for d in documents]),
+        source_counts={"wiki": len(documents)},
+    )
+    monkeypatch.setattr(preparation, "load_manifest", lambda: manifest)
+    monkeypatch.setattr(answers, "load_manifest", lambda: manifest)
+    monkeypatch.setattr(
+        answers,
+        "load_questions",
+        lambda _dir, split: heldout_qs if split == "heldout" else tuning_qs,
+    )
+    monkeypatch.setattr(answers, "require_clean_checkout", lambda: "test-commit")
+    monkeypatch.setattr(preparation, "token_counter", lambda: lambda text: 10)
+    monkeypatch.setattr(answers, "count_tokens", lambda text: len(text.split()))
+    monkeypatch.setattr(
+        provenance, "machine_info", lambda: {"chip": "test-chip", "memory_bytes": 1024}
+    )
+    monkeypatch.setattr(results, "RESULTS_DIR", tmp_path / "published")
+
+    ranker_inputs: list[list[str]] = []
+
+    class SpyRanker:
+        def rerank(self, request):
+            ranker_inputs.append([p["text"] for p in request.passages])
+            return [
+                {"id": p["id"], "text": p["text"], "meta": p["meta"], "score": 1.0 - idx * 0.01}
+                for idx, p in enumerate(request.passages)
+            ]
+
+    monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: SpyRanker())
+    embed_ep = providers.ModelEndpoint("http://localhost:11434/v1", "ollama", "nomic-embed-text")
+    chat_ep = providers.ModelEndpoint("http://localhost:11434/v1", "ollama", "margin-gemma4")
+    monkeypatch.setattr(
+        answers, "resolve_endpoint", lambda job: embed_ep if job == "embedding" else chat_ep
+    )
+    monkeypatch.setattr(
+        generation, "resolve_endpoint", lambda job: embed_ep if job == "embedding" else chat_ep
+    )
+
+    async def fake_embed(texts, kind, endpoint=None):
+        del kind, endpoint
+        return [[1.0, 0.0] for _ in texts]
+
+    monkeypatch.setattr(embed_cache, "embed_texts", AsyncMock(side_effect=fake_embed))
+    monkeypatch.setattr(pipeline, "embed_texts", AsyncMock(side_effect=fake_embed))
+    return tmp_path, ranker_inputs, [len(d.text) for d in documents]
+
+
+def test_answers_cli_defaults_match_explicit_5_heldout_and_cut_to_n_on_25_plus_chunks(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import sys
+
+    from evals import cli
+
+    data_dir, ranker_inputs, _ = _setup_30_doc_cli_env(tmp_path, monkeypatch)
+    seen_calls: dict[str, list[tuple[str, list[dict[str, str]], list[str]]]] = {
+        "omitted": [],
+        "explicit": [],
+        "p10": [],
+    }
+    current_tag = "omitted"
+
+    async def spy_generate(question: str, context: list[dict[str, Any]]):
+        messages, _ = generation.build_grounded_messages(question, context)
+        seen_calls[current_tag].append(
+            (question, messages, [str(c["document_id"]) for c in context])
+        )
+        return generation.GeneratedAnswer("Answer [1].", [], 40, 10, "stop")
+
+    monkeypatch.setattr(answers, "generate_answer_details", spy_generate)
+
+    for tag, argv in (
+        ("omitted", ["evals", "answers", "--variant", "omitted", "--data-dir", str(data_dir)]),
+        (
+            "explicit",
+            [
+                "evals",
+                "answers",
+                "--variant",
+                "explicit",
+                "--passages",
+                "5",
+                "--split",
+                "heldout",
+                "--data-dir",
+                str(data_dir),
+            ],
+        ),
+        (
+            "p10",
+            [
+                "evals",
+                "answers",
+                "--variant",
+                "p10",
+                "--passages",
+                "10",
+                "--data-dir",
+                str(data_dir),
+            ],
+        ),
+    ):
+        current_tag = tag
+        monkeypatch.setattr(sys, "argv", argv)
+        cli.main()
+
+    published = data_dir / "published"
+    assert (published / "omitted-answers.json").exists()
+    assert (published / "explicit-answers.json").exists()
+    assert (data_dir / "runs" / "omitted-answers.jsonl").exists()
+    assert (data_dir / "runs" / "explicit-answers.jsonl").exists()
+
+    # Omitted CLI options give the exact same questions, ordered passages, and built messages
+    assert seen_calls["omitted"] == seen_calls["explicit"]
+    assert all(len(docs) == 5 for _, _, docs in seen_calls["omitted"])
+
+    # N=10 sends 10 passages while reranker still receives the exact same 25 candidates
+    assert all(len(docs) == 10 for _, _, docs in seen_calls["p10"])
+    assert len(ranker_inputs) == 6  # 2 questions x 3 runs
+    assert all(len(cands) == 25 for cands in ranker_inputs)
+    assert ranker_inputs[0] == ranker_inputs[4]
+    assert ranker_inputs[1] == ranker_inputs[5]
+    assert [docs[:5] for _, _, docs in seen_calls["p10"]] == [
+        docs for _, _, docs in seen_calls["explicit"]
+    ]
+
+    # Exact character mean check
+    p10_rows = [
+        row
+        for row in results.read_jsonl(data_dir / "runs" / "p10-answers.jsonl")
+        if row.get("kind") == "answer"
+    ]
+    expected_mean = sum(
+        sum(len(chunk["text"]) for chunk in row["retrieved_chunks"]) for row in p10_rows
+    ) / len(p10_rows)
+    p10_summary = json.loads((published / "p10-answers.json").read_text())
+    assert p10_summary["mean_passage_chars"] == pytest.approx(expected_mean)
