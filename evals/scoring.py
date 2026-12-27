@@ -1,4 +1,4 @@
-"""Score each dataset document once at its best returned chunk rank."""
+"""Collapse repeated chunks per document for document metrics; record raw passage order."""
 
 from typing import TypedDict
 
@@ -22,6 +22,7 @@ class QuestionRow(TypedDict):
     reranked: bool | None
     candidate_count: int
     ranked_document_ids: list[str]
+    passage_document_ids: list[str]
     expected_document_ids: list[str]
 
 
@@ -32,7 +33,10 @@ def validate_reranking(result: SearchResult, setup: str) -> None:
 
 def score_question(question: Question, setup: str, result: SearchResult) -> QuestionRow:
     validate_reranking(result, setup)
-    ranked = list(dict.fromkeys(item["document_id"] for item in result.items))
+    passage_doc_ids = [item["document_id"] for item in result.items]
+    ranked = list(dict.fromkeys(passage_doc_ids))
+    expected_set = set(question.expected_doc_ids)
+    passage_recall_5 = len(set(passage_doc_ids[:5]) & expected_set) / len(expected_set)
     return QuestionRow(
         kind="question",
         question_id=question.id,
@@ -43,10 +47,12 @@ def score_question(question: Question, setup: str, result: SearchResult) -> Ques
             "recall@25": recall_at(ranked, question.expected_doc_ids, 25),
             "mrr@10": mrr_at(ranked, question.expected_doc_ids, 10),
             "ndcg@10": ndcg_at(ranked, question.expected_doc_ids, 10),
+            "passage_recall@5": passage_recall_5,
         },
         distinct_documents=len(ranked),
         reranked=result.reranked,
         candidate_count=len(result.items),
         ranked_document_ids=ranked,
+        passage_document_ids=passage_doc_ids,
         expected_document_ids=list(question.expected_doc_ids),
     )

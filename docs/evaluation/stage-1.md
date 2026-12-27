@@ -22,22 +22,24 @@ All tuning variants tested (`hybrid-rerank`, 188 scorable tuning questions):
 
 ## Tuning Results
 
-| Run | Chunking | Tokenizer | Questions | Recall@5 | Recall@25 | MRR@10 | nDCG@10 |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| baseline-tuning | chars-4000 | whitespace | 188 | 0.7605 | 0.8501 | 0.7518 | 0.7447 |
-| normalized-tuning | chars-4000 | normalized | 188 | 0.7761 | 0.8772 | 0.7418 | 0.7403 |
-| tokens384-tuning | tokens-384 | whitespace | 188 | 0.7693 | 0.8566 | 0.7517 | 0.7486 |
-| tokens256-tuning | tokens-256 | whitespace | 188 | 0.7454 | 0.8140 | 0.7228 | 0.7189 |
-| tokens384-normalized-tuning | tokens-384 | normalized | 188 | 0.7736 | 0.8794 | 0.7567 | 0.7590 |
+Passage Recall@5 is the share of expected documents found in the first 5 returned passages (with repeats counted), matching the 5 passages sent to the answer model.
+
+| Run | Chunking | Tokenizer | Questions | Recall@5 | Passage Recall@5 | Recall@25 | MRR@10 | nDCG@10 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| baseline-tuning | chars-4000 | whitespace | 188 | 0.7605 | not measured yet | 0.8501 | 0.7518 | 0.7447 |
+| normalized-tuning | chars-4000 | normalized | 188 | 0.7761 | not measured yet | 0.8772 | 0.7418 | 0.7403 |
+| tokens384-tuning | tokens-384 | whitespace | 188 | 0.7693 | not measured yet | 0.8566 | 0.7517 | 0.7486 |
+| tokens256-tuning | tokens-256 | whitespace | 188 | 0.7454 | not measured yet | 0.8140 | 0.7228 | 0.7189 |
+| tokens384-normalized-tuning | tokens-384 | normalized | 188 | 0.7736 | not measured yet | 0.8794 | 0.7567 | 0.7590 |
 
 ### Tuning Paired Differences vs Baseline (`hybrid-rerank`, 95% bootstrap CI)
 
-| Variant | Recall@5 | Recall@25 | MRR@10 | nDCG@10 |
-| --- | --- | --- | --- | --- |
-| normalized-tuning | +0.0156 [-0.0121, +0.0447] (no clear improvement) | +0.0271 [-0.0012, +0.0571] (no clear improvement) | -0.0100 [-0.0345, +0.0154] (no clear change) | -0.0044 [-0.0262, +0.0183] (no clear change) |
-| tokens384-tuning | +0.0087 [-0.0400, +0.0575] (no clear improvement) | +0.0065 [-0.0316, +0.0438] (no clear improvement) | -0.0000 [-0.0480, +0.0475] (within rebuild variation) | +0.0039 [-0.0395, +0.0472] (no clear improvement) |
-| tokens256-tuning | -0.0151 [-0.0617, +0.0325] (no clear change) | -0.0361 [-0.0759, +0.0024] (no clear change) | -0.0289 [-0.0729, +0.0136] (no clear change) | -0.0258 [-0.0649, +0.0126] (no clear change) |
-| tokens384-normalized-tuning | +0.0131 [-0.0397, +0.0660] (no clear improvement) | +0.0293 [-0.0134, +0.0721] (no clear improvement) | +0.0050 [-0.0430, +0.0529] (no clear improvement) | +0.0143 [-0.0305, +0.0589] (no clear improvement) |
+| Variant | Recall@5 | Passage Recall@5 | Recall@25 | MRR@10 | nDCG@10 |
+| --- | --- | --- | --- | --- | --- |
+| normalized-tuning | +0.0156 [-0.0121, +0.0447] (no clear improvement) | not measured yet | +0.0271 [-0.0012, +0.0571] (no clear improvement) | -0.0100 [-0.0345, +0.0154] (no clear change) | -0.0044 [-0.0262, +0.0183] (no clear change) |
+| tokens384-tuning | +0.0087 [-0.0400, +0.0575] (no clear improvement) | not measured yet | +0.0065 [-0.0316, +0.0438] (no clear improvement) | -0.0000 [-0.0480, +0.0475] (within rebuild variation) | +0.0039 [-0.0395, +0.0472] (no clear improvement) |
+| tokens256-tuning | -0.0151 [-0.0617, +0.0325] (no clear change) | not measured yet | -0.0361 [-0.0759, +0.0024] (no clear change) | -0.0289 [-0.0729, +0.0136] (no clear change) | -0.0258 [-0.0649, +0.0126] (no clear change) |
+| tokens384-normalized-tuning | +0.0131 [-0.0397, +0.0660] (no clear improvement) | not measured yet | +0.0293 [-0.0134, +0.0721] (no clear improvement) | +0.0050 [-0.0430, +0.0529] (no clear improvement) | +0.0143 [-0.0305, +0.0589] (no clear improvement) |
 
 ## Chroma Approximate Index Variance
 
@@ -50,9 +52,9 @@ The dataset contains 4 repeated document IDs (dsid_6df52fdb96ae4edcb76464738bca3
 
 ## Held-Out Results
 
-| Run | Chunking | Tokenizer | Questions | Recall@5 | Recall@25 | MRR@10 | nDCG@10 |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| baseline-heldout | chars-4000 | whitespace | 282 | 0.7441 | 0.8285 | 0.7210 | 0.7163 |
+| Run | Chunking | Tokenizer | Questions | Recall@5 | Passage Recall@5 | Recall@25 | MRR@10 | nDCG@10 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| baseline-heldout | chars-4000 | whitespace | 282 | 0.7441 | not measured yet | 0.8285 | 0.7210 | 0.7163 |
 
 ### Held-Out Scores by Question Type — Baseline (`baseline-heldout`)
 

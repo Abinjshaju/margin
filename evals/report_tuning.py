@@ -64,6 +64,13 @@ def search_row(
         comp_metrics = {
             m: interval_dict(hr_comp[m], (rebuild_diffs or {}).get(m)) for m in RETRIEVAL_METRICS
         }
+        if "passage_recall@5" in hr_comp:
+            comp_metrics["passage_recall@5"] = interval_dict(
+                hr_comp["passage_recall@5"], (rebuild_diffs or {}).get("passage_recall@5")
+            )
+    means: dict[str, float] = {m: hr["means"][m] for m in RETRIEVAL_METRICS}
+    if isinstance(hr["means"].get("passage_recall@5"), (int, float)):
+        means["passage_recall@5"] = float(hr["means"]["passage_recall@5"])
     return {
         "status": "complete",
         "name": name,
@@ -73,7 +80,7 @@ def search_row(
         "tokenizer": settings["tokenizer"],
         "kept": kept,
         "question_count": summary["question_count"],
-        "means": {m: hr["means"][m] for m in RETRIEVAL_METRICS},
+        "means": means,
         "by_type": by_type,
         "comparison": comp_metrics,
     }

@@ -37,7 +37,12 @@ def _load_finished_run(log_path: Path, expected_split: str) -> LoadedRun:
         ):
             raise ValueError(f"Run log question row is missing required metrics: {log_path}")
         by_setup[str(row["setup"])][str(row["question_id"])] = {
-            m: float(metrics[m]) for m in RETRIEVAL_METRICS
+            **{m: float(metrics[m]) for m in RETRIEVAL_METRICS},
+            **(
+                {"passage_recall@5": float(metrics["passage_recall@5"])}
+                if isinstance(metrics.get("passage_recall@5"), (int, float))
+                else {}
+            ),
         }
     if not by_setup:
         raise ValueError(f"Run log contains no scored questions: {log_path}")
@@ -100,7 +105,14 @@ def compare_runs(
         qids = sorted(before_run.by_setup[setup])
         all_qids.update(qids)
         metric_diffs: dict[str, dict[str, float]] = {}
-        for metric in RETRIEVAL_METRICS:
+        metric_names = list(RETRIEVAL_METRICS)
+        if all(
+            "passage_recall@5" in before_run.by_setup[setup][qid]
+            and "passage_recall@5" in after_run.by_setup[setup][qid]
+            for qid in qids
+        ):
+            metric_names.append("passage_recall@5")
+        for metric in metric_names:
             b_vals = [float(before_run.by_setup[setup][qid][metric]) for qid in qids]
             a_vals = [float(after_run.by_setup[setup][qid][metric]) for qid in qids]
             mean_diff, ci_low, ci_high = paired_bootstrap(b_vals, a_vals)

@@ -67,15 +67,17 @@ def test_embedding_cache_commits_batches_and_resumes_without_repeating_calls(
     monkeypatch.setattr(embed_cache, "embed_texts", calls)
     with EmbeddingCache(path) as cache:
         assert asyncio.run(cache.embed(["one", "two"], "document", endpoint, 0)) == [[0.25], [0.5]]
-        calls.assert_awaited_once_with(["two"], kind="document")
+        calls.assert_awaited_once_with(["two"], kind="document", endpoint=endpoint)
         calls.reset_mock()
         assert asyncio.run(cache.embed(["one", "two"], "document", endpoint, 0)) == [[0.25], [0.5]]
         calls.assert_not_awaited()
         asyncio.run(cache.embed(["one"], "query", endpoint, 0))
-        calls.assert_awaited_once_with(["one"], kind="query")
+        calls.assert_awaited_once_with(["one"], kind="query", endpoint=endpoint)
         calls.reset_mock()
         asyncio.run(cache.embed(["one"], "document", replace(endpoint, model="other"), 0))
-        calls.assert_awaited_once_with(["one"], kind="document")
+        calls.assert_awaited_once_with(
+            ["one"], kind="document", endpoint=replace(endpoint, model="other")
+        )
 
 
 def test_embedding_service_failure_retries_three_times_and_can_resume(
@@ -149,6 +151,18 @@ def test_document_scoring_collapses_chunks_at_best_rank() -> None:
     assert row["distinct_documents"] == 2
     assert row["metrics"]["mrr@10"] == 0.5
     assert row["metrics"]["recall@5"] == row["metrics"]["recall@25"] == 1.0
+
+
+def test_passage_recall_at_5_and_passage_document_ids_preserve_raw_repeats() -> None:
+    from evals.records import Question
+
+    question = Question("q", "basic", "question", ("b",), "", ())
+    items = [candidate("a", i) for i in range(5)] + [candidate("b", 0)]
+    row = score_question(question, "dense", SearchResult(items, None, {}))
+
+    assert row["passage_document_ids"] == ["a", "a", "a", "a", "a", "b"]
+    assert row["metrics"]["recall@5"] == 1.0
+    assert row["metrics"]["passage_recall@5"] == 0.0
 
 
 def test_invalid_reranking_marks_log_and_summary_refuses_it(tmp_path) -> None:

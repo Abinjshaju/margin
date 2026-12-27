@@ -22,21 +22,27 @@ def _fmt_stage_ms(stages: dict[str, Any], key: str) -> str:
 
 def _render_means_table(rows: list[dict[str, Any]]) -> list[str]:
     lines = [
-        "| Run | Chunking | Tokenizer | Questions | Recall@5 | Recall@25 | MRR@10 | nDCG@10 |",
-        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
+        "| Run | Chunking | Tokenizer | Questions | Recall@5 | Passage Recall@5 "
+        "| Recall@25 | MRR@10 | nDCG@10 |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in rows:
         if row.get("status") != "complete":
             lines.append(
                 f"| {row['name']} | {row['chunking']} | {row['tokenizer']} "
-                "| not measured yet | not measured yet | not measured yet "
+                "| not measured yet | not measured yet | not measured yet | not measured yet "
                 "| not measured yet | not measured yet |"
             )
             continue
         m = row["means"]
+        p_r5 = (
+            f"{m['passage_recall@5']:.4f}"
+            if isinstance(m.get("passage_recall@5"), (int, float))
+            else "not measured yet"
+        )
         lines.append(
             f"| {row['name']} | {row['chunking']} | {row['tokenizer']} | {row['question_count']} "
-            f"| {m['recall@5']:.4f} | {m['recall@25']:.4f} "
+            f"| {m['recall@5']:.4f} | {p_r5} | {m['recall@25']:.4f} "
             f"| {m['mrr@10']:.4f} | {m['ndcg@10']:.4f} |"
         )
     return lines
@@ -79,15 +85,15 @@ def _render_tuning_intervals(tuning: list[dict[str, Any]]) -> list[str]:
     lines = [
         "### Tuning Paired Differences vs Baseline (`hybrid-rerank`, 95% bootstrap CI)",
         "",
-        "| Variant | Recall@5 | Recall@25 | MRR@10 | nDCG@10 |",
-        "| --- | --- | --- | --- | --- |",
+        "| Variant | Recall@5 | Passage Recall@5 | Recall@25 | MRR@10 | nDCG@10 |",
+        "| --- | --- | --- | --- | --- | --- |",
     ]
     for row in tuning:
         if row["name"] == "baseline-tuning":
             continue
         if row.get("status") != "complete":
             lines.append(
-                f"| {row['name']} | not measured yet | not measured yet "
+                f"| {row['name']} | not measured yet | not measured yet | not measured yet "
                 "| not measured yet | not measured yet |"
             )
             continue
@@ -95,11 +101,20 @@ def _render_tuning_intervals(tuning: list[dict[str, Any]]) -> list[str]:
         if comp is None:
             lines.append(
                 f"| {row['name']} | interval not measured yet | interval not measured yet "
-                "| interval not measured yet | interval not measured yet |"
+                "| interval not measured yet | interval not measured yet "
+                "| interval not measured yet |"
             )
         else:
-            cells = " | ".join(_fmt_interval(comp[m]) for m in RETRIEVAL_METRICS)
-            lines.append(f"| {row['name']} | {cells} |")
+            p_r5 = (
+                _fmt_interval(comp["passage_recall@5"])
+                if "passage_recall@5" in comp
+                else "not measured yet"
+            )
+            lines.append(
+                f"| {row['name']} | {_fmt_interval(comp['recall@5'])} | {p_r5} "
+                f"| {_fmt_interval(comp['recall@25'])} | {_fmt_interval(comp['mrr@10'])} "
+                f"| {_fmt_interval(comp['ndcg@10'])} |"
+            )
     return lines
 
 
@@ -155,6 +170,12 @@ def _render_heldout_section(heldout: dict[str, Any]) -> list[str]:
         )
         for metric in RETRIEVAL_METRICS:
             lines.append(f"- `{metric}`: {_fmt_interval(paired['metrics'][metric])}")
+        if "passage_recall@5" in paired["metrics"]:
+            lines.append(
+                f"- `passage_recall@5`: {_fmt_interval(paired['metrics']['passage_recall@5'])}"
+            )
+        else:
+            lines.append("- `passage_recall@5`: not measured yet.")
     return lines
 
 
@@ -247,6 +268,9 @@ def render_search_sections(payload: dict[str, Any]) -> list[str]:
         *_render_tuning_changes(tuning),
         "",
         "## Tuning Results",
+        "",
+        "Passage Recall@5 is the share of expected documents found in the first 5 returned "
+        "passages (with repeats counted), matching the 5 passages sent to the answer model.",
         "",
         *_render_means_table(tuning),
         "",

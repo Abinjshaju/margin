@@ -104,11 +104,16 @@ export MARGIN_CHAT_MODEL=margin-gemma4
 Real runs require clean tracked files, prepared data and machine chip/memory
 information. The default `--max-cost 0` refuses paid hosts. `--data-dir` selects
 the prepared folder. Setups are `keyword`, `dense`, `hybrid`, `hybrid-rerank`;
-each requests 25 chunks, then scores unique documents at their best rank.
+each requests 25 chunks, then collapses repeated chunks from the same document to
+its earliest occurrence to score unique documents at their best rank.
+`passage_recall@5` also records the share of expected documents in the first 5
+raw passages (repeats included), and `passage_document_ids` records raw passage order.
 Questions without expected documents are counted and skipped for quality scores.
 
-SQLite caches document/query embeddings by model, kind and text. Isolated Chroma
-indexes have completion markers; interrupted builds rebuild from cached vectors.
+SQLite caches document/query embeddings by model, kind and text under
+`<data-dir>/providers/<provider-fingerprint-prefix>/embeddings.sqlite3`, and isolated
+Chroma indexes live under `<data-dir>/providers/<provider-fingerprint-prefix>/indices/`.
+Interrupted index builds rebuild from cached vectors.
 Raw JSONL under the data folder resumes only with the same fingerprint; a changed
 commit, model, sample or settings requires another variant. Reranker failures
 invalidate the run. Token counts include the Nomic prefix without truncation or
@@ -126,8 +131,11 @@ immutable options are shared with index building and execution.
 `tests/test_keyword_tokens.py` covers Unicode words, joined identifiers, numbers,
 whitespace parity, keyword retrieval and wordless questions/corpora. Evaluation
 regressions check tokenizer propagation, changed-run refusal and storage reuse.
-These tests use invented data without network or model calls. No tokenizer
-quality improvement or keep decision has been measured.
+These tests use invented data without network or model calls. On tuning questions,
+`tokens-384 + normalized` achieved the highest full-search `nDCG@10` while keeping
+`Recall@5` above baseline and is kept as `RetrievalConfig.app_default()`, though its
+95% confidence interval includes zero; see the
+[Stage 1 evaluation report](evaluation/stage-1.md).
 
 Quality comparisons reuse candidate searches only within each question. Speed
 uses fresh query embeddings and an unwrapped hybrid-rerank index: one warm-up,

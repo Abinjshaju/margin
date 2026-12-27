@@ -180,6 +180,38 @@ def test_compare_runs_refuses_mismatched_questions(tmp_path: Path) -> None:
         )
 
 
+def test_compare_runs_includes_passage_recall_when_present_and_omits_when_absent(
+    tmp_path: Path,
+) -> None:
+    rows_a = [
+        (qid, setup, {**metrics, "passage_recall@5": 0.4})
+        for qid, setup, metrics in _base_rows(0.0)
+    ]
+    rows_b = [
+        (qid, setup, {**metrics, "passage_recall@5": 0.8})
+        for qid, setup, metrics in _base_rows(0.2)
+    ]
+    _write_log(tmp_path / "runs" / "b1-tuning.jsonl", _identity(variant="b1"), rows_a)
+    _write_log(tmp_path / "runs" / "b2-tuning.jsonl", _identity(variant="b2"), rows_b)
+
+    both_path = compare_runs(
+        "b1", "b2", "tuning", data_dir=tmp_path, results_dir=tmp_path / "results"
+    )
+    both_data = json.loads(both_path.read_text())
+    assert "passage_recall@5" in both_data["setups"]["hybrid-rerank"]["metrics"]
+    assert both_data["setups"]["hybrid-rerank"]["metrics"]["passage_recall@5"][
+        "mean_diff"
+    ] == pytest.approx(0.4)
+
+    # One old log without passage_recall@5 -> omitted cleanly
+    _write_log(tmp_path / "runs" / "old-tuning.jsonl", _identity(variant="old"), _base_rows(0.0))
+    mixed_path = compare_runs(
+        "old", "b2", "tuning", data_dir=tmp_path, results_dir=tmp_path / "results"
+    )
+    mixed_data = json.loads(mixed_path.read_text())
+    assert "passage_recall@5" not in mixed_data["setups"]["hybrid-rerank"]["metrics"]
+
+
 def test_compare_runs_refuses_tampered_fingerprint_matching_rows(tmp_path: Path) -> None:
     _write_log(
         tmp_path / "runs" / "baseline-tuning.jsonl",

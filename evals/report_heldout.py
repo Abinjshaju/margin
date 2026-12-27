@@ -47,12 +47,17 @@ def build_heldout_payload(
         heldout["paired_comparison"] = {"status": "not measured yet"}
     else:
         hr_metrics = heldout_comp["setups"]["hybrid-rerank"]["metrics"]
+        paired_metrics = {
+            m: report_tuning.interval_dict(hr_metrics[m], rebuild_diffs.get(m))
+            for m in RETRIEVAL_METRICS
+        }
+        if "passage_recall@5" in hr_metrics:
+            paired_metrics["passage_recall@5"] = report_tuning.interval_dict(
+                hr_metrics["passage_recall@5"], rebuild_diffs.get("passage_recall@5")
+            )
         heldout["paired_comparison"] = {
             "status": "complete",
-            "metrics": {
-                m: report_tuning.interval_dict(hr_metrics[m], rebuild_diffs.get(m))
-                for m in RETRIEVAL_METRICS
-            },
+            "metrics": paired_metrics,
         }
     return heldout
 
