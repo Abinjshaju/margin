@@ -13,6 +13,8 @@ Margin is currently a showcase project, but well-scoped improvements are welcome
 ```bash
 cp .env.example .env
 uv sync
+# Include the optional evals group (PyArrow) when running Stage 1 evaluation commands:
+uv sync --frozen --group evals
 cd frontend && npm ci && cd ..
 ```
 

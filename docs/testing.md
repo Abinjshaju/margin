@@ -50,8 +50,9 @@ reranker's question budget. It requires no cached model or downloads. Run it wit
 ## Pinned public dataset and document metrics
 
 ```bash
-python -m evals prepare
-python -m evals prepare --data-dir /path/to/dataset
+uv sync --frozen --group evals
+.venv/bin/python -m evals prepare
+.venv/bin/python -m evals prepare --data-dir /path/to/dataset
 .venv/bin/python -m pytest tests/evals -q
 ```
 
@@ -76,24 +77,26 @@ This sample is easier than the full corpus; do not compare its scores with the p
 
 ## Retrieval runner
 
+Prerequisites: `uv sync --frozen --group evals` for PyArrow, `ollama pull nomic-embed-text` for local embeddings, `ollama create margin-gemma4 -f evals/Modelfile` (after pulling `gemma4`) for held-out answers, and `MARGIN_JUDGE_BASE_URL` / `MARGIN_JUDGE_API_KEY` / `MARGIN_JUDGE_MODEL` for `evals judge`.
+
 ```bash
-python -m evals run --smoke
+.venv/bin/python -m evals run --smoke
 export MARGIN_EMBEDDING_BASE_URL=http://localhost:11434/v1
 export MARGIN_EMBEDDING_MODEL=nomic-embed-text
-python -m evals run --split tuning --variant baseline
-python -m evals run --split tuning --variant tokens384 --chunking tokens-384
-python -m evals run --split tuning --variant normalized --tokenizer normalized
-python -m evals run --split heldout --variant baseline --setups all
-python -m evals run --split tuning --variant timing --setups hybrid-rerank --limit-documents 500 --limit-questions 30
+.venv/bin/python -m evals run --split tuning --variant baseline
+.venv/bin/python -m evals run --split tuning --variant tokens384 --chunking tokens-384
+.venv/bin/python -m evals run --split tuning --variant normalized --tokenizer normalized
+.venv/bin/python -m evals run --split heldout --variant baseline --setups all
+.venv/bin/python -m evals run --split tuning --variant timing --setups hybrid-rerank --limit-documents 500 --limit-questions 30
 export MARGIN_CHAT_BASE_URL=http://localhost:11434/v1
 export MARGIN_CHAT_MODEL=margin-gemma4
-python -m evals answers --variant baseline
-python -m evals answers --variant final --chunking tokens-384 --tokenizer normalized
-python -m evals judge --before baseline --after final
-python -m evals label --before baseline --after final
-python -m evals agreement --before baseline --after final
-python -m evals compare --before baseline --after final --split heldout
-python -m evals report
+.venv/bin/python -m evals answers --variant baseline
+.venv/bin/python -m evals answers --variant final --chunking tokens-384 --tokenizer normalized
+.venv/bin/python -m evals judge --before baseline --after final
+.venv/bin/python -m evals label --before baseline --after final
+.venv/bin/python -m evals agreement --before baseline --after final
+.venv/bin/python -m evals compare --before baseline --after final --split heldout
+.venv/bin/python -m evals report
 ```
 
 `evals answers` selects 100 type-balanced held-out questions (including `high_level` and `info_not_found`), runs `hybrid-rerank` (`k=5`) for all questions before loading `MARGIN_CHAT_*`, checks the 16,384-token context limit and `finish_reason`, logs raw answers/citations under `data/`, and writes `evals/results/<variant>-answers.json` without document text. `evals judge` grades both variants in blinded seeded order under free-tier limits (`10 RPM`, `100 RPD`, `8,000 TPM`, `200,000 TPD`), pausing cleanly at daily caps and writing `evals/results/<before>-vs-<after>-grades.json`. `evals label` exports 50 stratified rows to `labels.csv` (formula-escaped, without variant or judge grade); `evals agreement` scores human-judge agreement and Cohen's kappa. `evals compare` computes paired 95% bootstrap intervals from two finished search logs into `evals/results/<before>-vs-<after>-<split>.json`, and `evals report` generates `docs/evaluation/stage-1.md` and `docs/evaluation/stage-1.json` from committed summaries.

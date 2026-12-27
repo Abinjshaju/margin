@@ -12,6 +12,8 @@
 ```bash
 cp .env.example .env
 uv sync
+# Add --frozen --group evals when running Stage 1 evaluation tools:
+uv sync --frozen --group evals
 uv run uvicorn margin.main:app --reload
 ```
 
@@ -28,7 +30,7 @@ the named third-party packages that do not provide them.
 
 ```bash
 .venv/bin/ruff check .
-.venv/bin/mypy margin
+.venv/bin/mypy margin evals eval_benchmark.py scripts/generate_synthetic_fixture.py
 ```
 
 ## Frontend development

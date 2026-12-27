@@ -65,7 +65,7 @@ Do not move frontend rendering or state into FastAPI. Do not serve the React sou
 - Run `uv run pytest tests/test_security_boundaries.py tests/test_core_behaviors.py` for backend boundary changes.
 - Run `.venv/bin/ruff check .` and `.venv/bin/mypy margin` for Python changes.
 - Run the provider and retrieval step tests after changing those services.
-- Run `.venv/bin/mypy margin evals` and `.venv/bin/python -m pytest tests/evals tests/test_core_behaviors.py tests/test_security_boundaries.py -q` for evaluation changes.
+- Run `.venv/bin/mypy margin evals eval_benchmark.py scripts/generate_synthetic_fixture.py` and `.venv/bin/python -m pytest tests/evals tests/test_core_behaviors.py tests/test_security_boundaries.py -q` for evaluation changes.
 - Run `npm test` and `npm run build` from `frontend/` for frontend changes.
 - Run `docker compose config --quiet` for Compose changes.
 - Run the paid RAG benchmark only when credentials and model calls are intended.
