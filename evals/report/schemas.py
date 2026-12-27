@@ -1,6 +1,6 @@
 """Pydantic schemas for committed evaluation summaries and comparisons."""
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -37,6 +37,10 @@ class SearchProvenance(_InputModel):
     settings: SearchSettings
     machine: MachineInfo | None = None
     fingerprint: str | None = None
+
+
+class CompareProvenance(SearchProvenance):
+    fingerprint: str = Field(min_length=1)
 
 
 class MetricMeans(_InputModel):
@@ -137,11 +141,21 @@ class GradeVariantStats(_InputModel):
     wrong_refusal_rate: float | None = None
 
 
+ThreeFloats = tuple[float, float, float]
+
+
+class PairedDifferences(_InputModel):
+    paired_count: int | None = None
+    correct: ThreeFloats | None = None
+    completeness: ThreeFloats | None = None
+    wrong_refusal: ThreeFloats | None = None
+
+
 class GradesSummary(_InputModel):
     status: Literal["complete"]
     provenance: GradeProvenance
     variants: dict[str, GradeVariantStats]
-    paired_differences: dict[str, Any] = Field(default_factory=dict)
+    paired_differences: PairedDifferences = Field(default_factory=PairedDifferences)
 
 
 class AgreementDimension(_InputModel):
@@ -184,6 +198,6 @@ class CompareSummary(_InputModel):
     split: str
     before: str
     after: str
-    before_provenance: SearchProvenance
-    after_provenance: SearchProvenance
+    before_provenance: CompareProvenance
+    after_provenance: CompareProvenance
     setups: CompareSetups

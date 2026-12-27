@@ -16,12 +16,15 @@ def _has_output_tokens(answers: dict[str, Any]) -> bool:
     return False
 
 
-def _all_rates_configured(rates_by_role: dict[str, Any], answers: dict[str, Any]) -> bool:
+def _all_rates_configured(
+    rates_by_role: dict[str, Any], answers: dict[str, Any], grades: dict[str, Any]
+) -> bool:
     need_answer_output = _has_output_tokens(answers)
+    need_judge_output = grades.get("status") == "complete"
     for role, rates in rates_by_role.items():
         if rates.get("input_per_1m") is None:
             return False
-        if role == "judge" and rates.get("output_per_1m") is None:
+        if role == "judge" and need_judge_output and rates.get("output_per_1m") is None:
             return False
         if role == "answer" and need_answer_output and rates.get("output_per_1m") is None:
             return False
@@ -112,7 +115,7 @@ def render_answer_sections(payload: dict[str, Any]) -> list[str]:
     """Render answer token/cost, judge grade, and human agreement sections."""
     price = payload["pricing"]
     rates = price["rates_usd_per_1m"]
-    rates_set = _all_rates_configured(rates, payload["answers"])
+    rates_set = _all_rates_configured(rates, payload["answers"], payload["grades"])
     rate_status = "configured" if rates_set else "price not set"
     lines = [
         "## Held-Out Answers, Judge Grades, and Human Agreement",

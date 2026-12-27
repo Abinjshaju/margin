@@ -99,10 +99,10 @@ def _render_tuning_intervals(tuning: list[dict[str, Any]]) -> list[str]:
             continue
         comp = row.get("comparison")
         if comp is None:
+            missing_cell = f"interval not measured yet (`baseline-vs-{row['name']}`)"
             lines.append(
-                f"| {row['name']} | interval not measured yet | interval not measured yet "
-                "| interval not measured yet | interval not measured yet "
-                "| interval not measured yet |"
+                f"| {row['name']} | {missing_cell} | {missing_cell} "
+                f"| {missing_cell} | {missing_cell} | {missing_cell} |"
             )
         else:
             p_r5 = (

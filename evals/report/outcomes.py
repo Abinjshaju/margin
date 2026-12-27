@@ -45,9 +45,9 @@ def build_grades_payload(raw: Any) -> dict[str, Any]:
         ("completeness", True),
         ("wrong_refusal", False),
     ):
-        vals = raw_paired.get(metric)
-        if isinstance(vals, list) and len(vals) == 3:
-            diff, low, high = float(vals[0]), float(vals[1]), float(vals[2])
+        vals = getattr(raw_paired, metric)
+        if vals is not None:
+            diff, low, high = vals
             paired[metric] = {
                 "mean_diff": diff,
                 "ci_low": low,
@@ -61,6 +61,6 @@ def build_grades_payload(raw: Any) -> dict[str, Any]:
         "status": "complete",
         "judge_model": raw.provenance.judge_model,
         "variants": {name: stats.model_dump() for name, stats in raw.variants.items()},
-        "paired_count": raw_paired.get("paired_count"),
+        "paired_count": raw_paired.paired_count,
         "paired_differences": paired,
     }

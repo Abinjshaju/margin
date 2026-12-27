@@ -19,9 +19,9 @@ from evals.report.expected_files import (
 from evals.report.schemas import (
     AgreementSummary,
     AnswerSummary,
+    CompareProvenance,
     CompareSummary,
     GradesSummary,
-    SearchProvenance,
     SearchSummary,
 )
 
@@ -124,21 +124,20 @@ def _check_matching_provenance(
 
 def _validate_comparison_against_summary(
     comp_name: str,
-    comp_prov: SearchProvenance,
+    comp_prov: CompareProvenance,
     summary_name: str,
     summary: SearchSummary,
 ) -> None:
     sum_prov = summary.provenance
-    if comp_prov.fingerprint:
-        if sum_prov.fingerprint and comp_prov.fingerprint != sum_prov.fingerprint:
-            raise ValueError(f"{comp_name} fingerprint does not match {summary_name}")
-        raw_sum_prov = {
-            k: v
-            for k, v in summary.model_dump(by_alias=True)["provenance"].items()
-            if k != "fingerprint"
-        }
-        if comp_prov.fingerprint != fingerprint(raw_sum_prov):
-            raise ValueError(f"{comp_name} provenance fingerprint differs from {summary_name}")
+    if sum_prov.fingerprint and comp_prov.fingerprint != sum_prov.fingerprint:
+        raise ValueError(f"{comp_name} fingerprint does not match {summary_name}")
+    raw_sum_prov = {
+        k: v
+        for k, v in summary.model_dump(by_alias=True)["provenance"].items()
+        if k != "fingerprint"
+    }
+    if comp_prov.fingerprint != fingerprint(raw_sum_prov):
+        raise ValueError(f"{comp_name} provenance fingerprint differs from {summary_name}")
     if comp_prov.commit != sum_prov.commit:
         raise ValueError(f"{comp_name} differs from {summary_name} in commit")
     _check_matching_provenance(comp_name, comp_prov, summary_name, sum_prov)

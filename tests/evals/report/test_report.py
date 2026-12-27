@@ -149,14 +149,22 @@ def test_report_renders_realistic_grades_and_agreement_tables(tmp_path: Path) ->
     final_heldout["provenance"]["settings"]["tokenizer"] = "normalized"
     (results_dir / "final-heldout.json").write_text(json.dumps(final_heldout))
 
+    from evals.identity import fingerprint
+
     compare_payload: dict[str, Any] = {
         "status": "complete",
         "split": "heldout",
         "before": "baseline",
         "after": "final",
         "question_count": 282,
-        "before_provenance": baseline_heldout["provenance"],
-        "after_provenance": final_heldout["provenance"],
+        "before_provenance": {
+            **baseline_heldout["provenance"],
+            "fingerprint": fingerprint(baseline_heldout["provenance"]),
+        },
+        "after_provenance": {
+            **final_heldout["provenance"],
+            "fingerprint": fingerprint(final_heldout["provenance"]),
+        },
         "setups": {
             "hybrid-rerank": {
                 "question_count": 282,
@@ -393,28 +401,94 @@ def test_report_renders_answer_tokens_and_price_not_set(tmp_path: Path, monkeypa
     assert "price not set" in md
     assert payload["answers"]["baseline"]["equivalent_paid_cost_display"] == "price not set"
 
-    # Partial price table (input set, output None, nonzero completion) -> price not set
+    # Every other rate set, 0 answer completion tokens, no grades -> configured
+    for role, rates in (
+        ("embedding", {"input_per_1m": 0.02, "output_per_1m": None}),
+        ("answer", {"input_per_1m": 0.15, "output_per_1m": None}),
+        ("judge", {"input_per_1m": 0.15, "output_per_1m": None}),
+    ):
+        monkeypatch.setitem(pricing.EQUIVALENT_PRICES_USD_PER_1M, role, rates)
+
+    zero_out = json.loads(json.dumps(answers_payload))
+    zero_out["tokens"]["total_completion_tokens"] = 0
+    zero_out["tokens"]["mean_completion_tokens"] = 0.0
+    (results_dir / "baseline-answers.json").write_text(json.dumps(zero_out))
+    md_zero, _ = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out_zero", manifest_path=MANIFEST_PATH
+    )
+    assert "status: configured" in md_zero.read_text(encoding="utf-8")
+
+    # Nonzero answer completion tokens with answer output_per_1m=None -> price not set
+    (results_dir / "baseline-answers.json").write_text(json.dumps(answers_payload))
+    md_ans_missing, _ = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out_ans", manifest_path=MANIFEST_PATH
+    )
+    assert "status: price not set" in md_ans_missing.read_text(encoding="utf-8")
+
+    # Answer output set, grades present, judge output_per_1m=None -> price not set
     monkeypatch.setitem(
         pricing.EQUIVALENT_PRICES_USD_PER_1M,
         "answer",
-        {"input_per_1m": 0.15, "output_per_1m": None},
+        {"input_per_1m": 0.15, "output_per_1m": 0.60},
     )
-    md_partial, _ = generate_report(
-        results_dir=results_dir, out_dir=tmp_path / "out2", manifest_path=MANIFEST_PATH
+    grades_payload = {
+        "status": "complete",
+        "provenance": {"judge_model": "openai/gpt-oss-120b"},
+        "variants": {
+            "baseline": {
+                "question_count": 10,
+                "graded_count": 10,
+                "failed_count": 0,
+                "correct_rate": 0.5,
+            },
+            "final": {
+                "question_count": 10,
+                "graded_count": 10,
+                "failed_count": 0,
+                "correct_rate": 0.5,
+            },
+        },
+    }
+    (results_dir / "baseline-vs-final-grades.json").write_text(json.dumps(grades_payload))
+    md_judge_missing, _ = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out_judge", manifest_path=MANIFEST_PATH
     )
-    assert "status: price not set" in md_partial.read_text(encoding="utf-8")
+    assert "status: price not set" in md_judge_missing.read_text(encoding="utf-8")
+
+    # Judge output_per_1m also set -> configured
+    monkeypatch.setitem(
+        pricing.EQUIVALENT_PRICES_USD_PER_1M,
+        "judge",
+        {"input_per_1m": 0.15, "output_per_1m": 0.60},
+    )
+    md_all_set, _ = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out_all", manifest_path=MANIFEST_PATH
+    )
+    assert "status: configured" in md_all_set.read_text(encoding="utf-8")
 
 
 def test_within_rebuild_variation_and_unknown_commit_reported(tmp_path: Path) -> None:
+    from evals.identity import fingerprint
+
     results_dir = tmp_path / "results"
     _copy_committed_results(results_dir)
 
-    final_heldout = json.loads((results_dir / "baseline-heldout.json").read_text())
+    base_heldout = json.loads((results_dir / "baseline-heldout.json").read_text())
+    final_heldout = json.loads(json.dumps(base_heldout))
     final_heldout["provenance"]["settings"]["variant"] = "final"
     final_heldout["provenance"]["settings"]["chunking"] = "tokens-384"
     final_heldout["provenance"]["settings"]["tokenizer"] = "normalized"
     final_heldout["provenance"]["commit"] = "0000000unknown"
     (results_dir / "final-heldout.json").write_text(json.dumps(final_heldout))
+
+    before_prov = {
+        **base_heldout["provenance"],
+        "fingerprint": fingerprint(base_heldout["provenance"]),
+    }
+    after_prov = {
+        **final_heldout["provenance"],
+        "fingerprint": fingerprint(final_heldout["provenance"]),
+    }
 
     # Difference smaller than rebuild variation (+0.0010 <= ~0.0022) even though CI > 0
     compare_payload: dict[str, Any] = {
@@ -423,10 +497,8 @@ def test_within_rebuild_variation_and_unknown_commit_reported(tmp_path: Path) ->
         "before": "baseline",
         "after": "final",
         "question_count": 282,
-        "before_provenance": json.loads((results_dir / "baseline-heldout.json").read_text())[
-            "provenance"
-        ],
-        "after_provenance": final_heldout["provenance"],
+        "before_provenance": before_prov,
+        "after_provenance": after_prov,
         "setups": {
             "hybrid-rerank": {
                 "question_count": 282,
@@ -457,6 +529,8 @@ def test_within_rebuild_variation_and_unknown_commit_reported(tmp_path: Path) ->
 def test_report_handles_deleting_each_expected_file_one_at_a_time(
     tmp_path: Path, missing_name: str
 ) -> None:
+    from evals.report.expected_files import SPECS_BY_NAME
+
     results_dir = tmp_path / "results"
     _copy_committed_results(results_dir)
     target = results_dir / f"{missing_name}.json"
@@ -473,6 +547,68 @@ def test_report_handles_deleting_each_expected_file_one_at_a_time(
         if missing_name in line and "not measured yet" in line.lower()
     ]
     assert lines_for_file, f"Expected a 'not measured yet' line mentioning {missing_name}"
+    if SPECS_BY_NAME[missing_name].kind == "search":
+        speed_section = md.split("## Speed per Step")[1].split("## Held-Out Answers")[0]
+        assert any(
+            line.startswith(f"| {missing_name} |") and "not measured yet" in line
+            for line in speed_section.splitlines()
+        )
+
+
+@pytest.mark.parametrize(
+    "comp_name",
+    [
+        "baseline-vs-normalized-tuning",
+        "baseline-vs-tokens256-tuning",
+        "baseline-vs-tokens384-tuning",
+        "baseline-vs-tokens384-normalized-tuning",
+    ],
+)
+def test_report_handles_deleting_each_tuning_comparison_file(
+    tmp_path: Path, comp_name: str
+) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    (results_dir / f"{comp_name}.json").unlink()
+
+    md_path, _ = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+    )
+    md = md_path.read_text(encoding="utf-8")
+    interval_section = md.split("### Tuning Paired Differences vs Baseline")[1].split(
+        "## Chroma Approximate Index Variance"
+    )[0]
+    assert f"interval not measured yet (`{comp_name}`)" in interval_section
+
+
+def _required_field_paths(
+    model_cls: type[Any], sample: dict[str, Any], prefix: str = ""
+) -> list[str]:
+    from typing import get_args, get_origin
+
+    from pydantic import BaseModel
+
+    paths: list[str] = []
+    for name, field_info in model_cls.model_fields.items():
+        if not field_info.is_required():
+            continue
+        key = field_info.alias or name
+        path = f"{prefix}.{key}" if prefix else key
+        paths.append(path)
+        val = sample.get(key)
+        ann = field_info.annotation
+        if isinstance(ann, type) and issubclass(ann, BaseModel) and isinstance(val, dict):
+            paths.extend(_required_field_paths(ann, val, path))
+        elif get_origin(ann) is dict and isinstance(val, dict) and val:
+            val_type = get_args(ann)[1]
+            first_key = next(iter(val))
+            if (
+                isinstance(val_type, type)
+                and issubclass(val_type, BaseModel)
+                and isinstance(val[first_key], dict)
+            ):
+                paths.extend(_required_field_paths(val_type, val[first_key], f"{path}.{first_key}"))
+    return paths
 
 
 def _del_nested(obj: dict[str, Any], path: str) -> None:
@@ -483,133 +619,136 @@ def _del_nested(obj: dict[str, Any], path: str) -> None:
     del cur[parts[-1]]
 
 
-@pytest.mark.parametrize(
-    "field_path",
-    [
-        "status",
-        "question_count",
-        "provenance",
-        "provenance.commit",
-        "provenance.dataset_revision",
-        "provenance.sample_hash",
-        "provenance.models.embedding",
-        "provenance.settings.chunking",
-        "provenance.settings.tokenizer",
-        "setups.hybrid-rerank",
-        "setups.hybrid-rerank.means.ndcg@10",
-        "speed.stages_ms",
-    ],
-)
-def test_report_refuses_missing_required_search_field(tmp_path: Path, field_path: str) -> None:
-    results_dir = tmp_path / "results"
-    _copy_committed_results(results_dir)
-    data = json.loads((results_dir / "normalized-tuning.json").read_text())
-    _del_nested(data, field_path)
-    (results_dir / "normalized-tuning.json").write_text(json.dumps(data))
-
-    leaf = field_path.split(".")[-1]
-    with pytest.raises(ValueError, match=leaf):
-        generate_report(
-            results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
-        )
-
-
-@pytest.mark.parametrize(
-    "field_path",
-    [
-        "status",
-        "question_count",
-        "provenance.settings",
-        "tokens.total_prompt_tokens",
-        "tokens.total_completion_tokens",
-    ],
-)
-def test_report_refuses_missing_required_answer_field(tmp_path: Path, field_path: str) -> None:
-    results_dir = tmp_path / "results"
-    _copy_committed_results(results_dir)
-    bh = json.loads((results_dir / "baseline-heldout.json").read_text())
-    data: dict[str, Any] = {
-        "status": "complete",
-        "question_count": 100,
-        "provenance": {
-            "dataset_revision": bh["provenance"]["dataset_revision"],
-            "sample_hash": bh["provenance"]["sample_hash"],
-            "models": {"chat": "gemma4", "embedding": "nomic-embed-text"},
-            "settings": {
-                "split": "heldout",
-                "variant": "baseline",
-                "chunking": "chars-4000",
-                "tokenizer": "whitespace",
-            },
-        },
-        "tokens": {
-            "total_prompt_tokens": 100,
-            "total_completion_tokens": 10,
-            "mean_prompt_tokens": 1.0,
-            "mean_completion_tokens": 0.1,
-        },
-    }
-    _del_nested(data, field_path)
-    (results_dir / "baseline-answers.json").write_text(json.dumps(data))
-
-    leaf = field_path.split(".")[-1]
-    with pytest.raises(ValueError, match=leaf):
-        generate_report(
-            results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
-        )
-
-
-@pytest.mark.parametrize(
-    ("file_kind", "field_path"),
-    [
-        ("grades", "provenance.judge_model"),
-        ("grades", "variants.baseline.graded_count"),
-        ("grades", "variants.baseline.correct_rate"),
-        ("agreement", "judge_model"),
-        ("agreement", "count"),
-        ("agreement", "correct.agreement_rate"),
-        ("agreement", "declined.cohens_kappa"),
-    ],
-)
-def test_report_refuses_missing_required_grade_or_agreement_field(
-    tmp_path: Path, file_kind: str, field_path: str
+def test_report_refuses_removing_any_required_field_across_all_five_schemas(
+    tmp_path: Path,
 ) -> None:
-    results_dir = tmp_path / "results"
-    _copy_committed_results(results_dir)
-    if file_kind == "grades":
-        data: dict[str, Any] = {
-            "status": "complete",
-            "provenance": {"judge_model": "openai/gpt-oss-120b"},
-            "variants": {
-                "baseline": {
-                    "question_count": 10,
-                    "graded_count": 10,
-                    "failed_count": 0,
-                    "correct_rate": 0.5,
+    from evals.report.schemas import (
+        AgreementSummary,
+        AnswerSummary,
+        CompareSummary,
+        GradesSummary,
+        SearchSummary,
+    )
+
+    base_results = tmp_path / "base"
+    _copy_committed_results(base_results)
+    bh = json.loads((base_results / "baseline-heldout.json").read_text())
+
+    samples: list[tuple[str, type[Any], dict[str, Any]]] = [
+        (
+            "normalized-tuning.json",
+            SearchSummary,
+            json.loads((base_results / "normalized-tuning.json").read_text()),
+        ),
+        (
+            "baseline-vs-normalized-tuning.json",
+            CompareSummary,
+            json.loads((base_results / "baseline-vs-normalized-tuning.json").read_text()),
+        ),
+        (
+            "baseline-answers.json",
+            AnswerSummary,
+            {
+                "status": "complete",
+                "question_count": 100,
+                "provenance": {
+                    "dataset_revision": bh["provenance"]["dataset_revision"],
+                    "sample_hash": bh["provenance"]["sample_hash"],
+                    "models": {"chat": "gemma4", "embedding": "nomic-embed-text"},
+                    "settings": {
+                        "split": "heldout",
+                        "variant": "baseline",
+                        "chunking": "chars-4000",
+                        "tokenizer": "whitespace",
+                    },
                 },
-                "final": {
-                    "question_count": 10,
-                    "graded_count": 10,
-                    "failed_count": 0,
-                    "correct_rate": 0.5,
+                "tokens": {
+                    "total_prompt_tokens": 100,
+                    "total_completion_tokens": 10,
+                    "mean_prompt_tokens": 1.0,
+                    "mean_completion_tokens": 0.1,
                 },
             },
-        }
-        fname = "baseline-vs-final-grades.json"
-    else:
-        data = {
-            "status": "complete",
-            "judge_model": "openai/gpt-oss-120b",
-            "count": 50,
-            "correct": {"agreement_rate": 0.9, "cohens_kappa": 0.8},
-            "declined": {"agreement_rate": 0.9, "cohens_kappa": 0.8},
-        }
-        fname = "baseline-vs-final-agreement.json"
-    _del_nested(data, field_path)
-    (results_dir / fname).write_text(json.dumps(data))
+        ),
+        (
+            "baseline-vs-final-grades.json",
+            GradesSummary,
+            {
+                "status": "complete",
+                "provenance": {"judge_model": "openai/gpt-oss-120b"},
+                "variants": {
+                    "baseline": {
+                        "question_count": 10,
+                        "graded_count": 10,
+                        "failed_count": 0,
+                        "correct_rate": 0.5,
+                    },
+                    "final": {
+                        "question_count": 10,
+                        "graded_count": 10,
+                        "failed_count": 0,
+                        "correct_rate": 0.5,
+                    },
+                },
+            },
+        ),
+        (
+            "baseline-vs-final-agreement.json",
+            AgreementSummary,
+            {
+                "status": "complete",
+                "judge_model": "openai/gpt-oss-120b",
+                "count": 50,
+                "correct": {"agreement_rate": 0.9, "cohens_kappa": 0.8},
+                "declined": {"agreement_rate": 0.9, "cohens_kappa": 0.8},
+            },
+        ),
+    ]
 
-    leaf = field_path.split(".")[-1]
-    with pytest.raises(ValueError, match=leaf):
+    for filename, schema_cls, sample in samples:
+        paths = _required_field_paths(schema_cls, sample)
+        assert paths
+        for idx, field_path in enumerate(paths):
+            run_dir = tmp_path / f"case_{schema_cls.__name__}_{idx}"
+            _copy_committed_results(run_dir)
+            mutated = json.loads(json.dumps(sample))
+            _del_nested(mutated, field_path)
+            (run_dir / filename).write_text(json.dumps(mutated))
+            leaf = field_path.split(".")[-1]
+            with pytest.raises(ValueError) as exc_info:
+                generate_report(
+                    results_dir=run_dir,
+                    out_dir=tmp_path / f"out_{schema_cls.__name__}_{idx}",
+                    manifest_path=MANIFEST_PATH,
+                )
+            assert filename in str(exc_info.value)
+            assert leaf in str(exc_info.value)
+
+
+def test_report_refuses_invalid_grade_paired_differences_value(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    grades_payload = {
+        "status": "complete",
+        "provenance": {"judge_model": "openai/gpt-oss-120b"},
+        "variants": {
+            "baseline": {
+                "question_count": 10,
+                "graded_count": 10,
+                "failed_count": 0,
+                "correct_rate": 0.5,
+            },
+            "final": {
+                "question_count": 10,
+                "graded_count": 10,
+                "failed_count": 0,
+                "correct_rate": 0.5,
+            },
+        },
+        "paired_differences": {"paired_count": 10, "correct": [None, 0.0, 1.0]},
+    }
+    (results_dir / "baseline-vs-final-grades.json").write_text(json.dumps(grades_payload))
+    with pytest.raises(ValueError, match="paired_differences\\.correct"):
         generate_report(
             results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
         )
