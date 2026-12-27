@@ -1,17 +1,27 @@
 #!/usr/bin/env python3
 """Generate Margin's repository-owned synthetic RAG benchmark PDF."""
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import reportlab
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.styles import ParagraphStyle, StyleSheet1, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.pdfgen.canvas import Canvas
+from reportlab.platypus import (
+    Flowable,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "tests" / "fixtures" / "margin-synthetic-benchmark.pdf"
@@ -26,7 +36,8 @@ pdfmetrics.registerFont(TTFont("MarginSans-Bold", str(FONT_DIR / "VeraBd.ttf")))
 pdfmetrics.registerFontFamily("MarginSans", normal="MarginSans", bold="MarginSans-Bold")
 
 
-def footer(canvas, document):
+def footer(canvas: Canvas, document: SimpleDocTemplate) -> None:
+    """Draw the page footer rule and page number."""
     canvas.saveState()
     canvas.setStrokeColor(colors.HexColor("#D5DDD9"))
     canvas.line(0.7 * inch, 0.52 * inch, 7.8 * inch, 0.52 * inch)
@@ -37,7 +48,8 @@ def footer(canvas, document):
     canvas.restoreState()
 
 
-def metric_table(rows):
+def metric_table(rows: Sequence[Sequence[str]]) -> Table:
+    """Build a styled financial metrics table."""
     table = Table(rows, colWidths=[2.65 * inch, 1.45 * inch, 1.45 * inch, 1.45 * inch])
     table.setStyle(
         TableStyle(
@@ -59,8 +71,7 @@ def metric_table(rows):
     return table
 
 
-def build():
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+def _build_styles() -> StyleSheet1:
     styles = getSampleStyleSheet()
     styles.add(
         ParagraphStyle(
@@ -127,8 +138,11 @@ def build():
             leading=11,
         )
     )
+    return styles
 
-    story = [
+
+def _page_one(styles: StyleSheet1) -> list[Flowable]:
+    return [
         Spacer(1, 0.55 * inch),
         Paragraph("MARGIN SYNTHETIC BENCHMARK", styles["Kicker"]),
         Paragraph("Arbor Dynamics<br/>2026 Field Operations Brief", styles["TitleCenter"]),
@@ -160,6 +174,11 @@ def build():
             styles["SmallMuted"],
         ),
         PageBreak(),
+    ]
+
+
+def _page_two(styles: StyleSheet1) -> list[Flowable]:
+    return [
         Paragraph("FINANCIAL REVIEW", styles["Kicker"]),
         Paragraph("Quarterly operating results", styles["Section"]),
         Paragraph(
@@ -192,6 +211,11 @@ def build():
             styles["SmallMuted"],
         ),
         PageBreak(),
+    ]
+
+
+def _page_three(styles: StyleSheet1) -> list[Flowable]:
+    return [
         Paragraph("MANUFACTURING AND ENERGY", styles["Kicker"]),
         Paragraph("Expansion programs", styles["Section"]),
         Paragraph("Northline assembly", styles["Subsection"]),
@@ -226,6 +250,11 @@ def build():
             styles["SmallMuted"],
         ),
         PageBreak(),
+    ]
+
+
+def _page_four(styles: StyleSheet1) -> list[Flowable]:
+    return [
         Paragraph("AUTONOMY PLATFORM", styles["Kicker"]),
         Paragraph("Canopy Navigator 6.2", styles["Section"]),
         Paragraph(
@@ -263,8 +292,23 @@ def build():
         ),
     ]
 
+
+def _build_story(styles: StyleSheet1) -> list[Flowable]:
+    return [
+        *_page_one(styles),
+        *_page_two(styles),
+        *_page_three(styles),
+        *_page_four(styles),
+    ]
+
+
+def build(output: Path = OUTPUT) -> Path:
+    """Build the synthetic benchmark PDF at output and return its path."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    styles = _build_styles()
+    story = _build_story(styles)
     document = SimpleDocTemplate(
-        str(OUTPUT),
+        str(output),
         pagesize=letter,
         leftMargin=0.7 * inch,
         rightMargin=0.7 * inch,
@@ -275,7 +319,8 @@ def build():
         subject="Synthetic RAG benchmark fixture",
     )
     document.build(story, onFirstPage=footer, onLaterPages=footer)
-    print(OUTPUT)
+    print(output)
+    return output
 
 
 if __name__ == "__main__":

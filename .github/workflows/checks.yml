@@ -19,7 +19,7 @@ jobs:
       - run: uv sync --frozen --group evals
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy margin evals
+      - run: uv run mypy margin evals eval_benchmark.py scripts/generate_synthetic_fixture.py
       - run: uv run pytest tests -q --ignore=tests/test_rag_benchmark.py
       - run: uv run python -m evals run --smoke
       - uses: actions/setup-node@v4

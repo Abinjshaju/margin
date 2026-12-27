@@ -4,6 +4,7 @@ import pytest
 from dotenv import load_dotenv
 from fastapi import UploadFile
 
+from eval_benchmark import cited_source_pages
 from margin.models.schemas import ChatRequest
 from margin.routes.chat import chat
 from margin.services.ingestion import process_document
@@ -34,7 +35,7 @@ async def ask(question: str, document_id: str):
 
 
 def cited_pages(response):
-    return [citation.page for citation in response.citations]
+    return cited_source_pages(response.answer, response.citations)
 
 
 @pytest.mark.asyncio

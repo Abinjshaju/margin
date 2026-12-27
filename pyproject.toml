@@ -57,7 +57,7 @@ strict = true
 
 [[tool.mypy.overrides]]
 # These installed libraries do not publish typing stubs or py.typed markers.
-module = ["flashrank.*", "pymupdf4llm.*", "rank_bm25.*", "pyarrow.*"]
+module = ["flashrank.*", "pymupdf4llm.*", "rank_bm25.*", "pyarrow.*", "reportlab.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

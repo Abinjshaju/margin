@@ -10,20 +10,43 @@ Evaluates 4 levels of retrieval and generation accuracy on a fictional document:
 """
 
 import asyncio
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import TypedDict
 
 from dotenv import load_dotenv
 from fastapi import UploadFile
 
-from margin.models.schemas import ChatRequest
+from margin.models.schemas import ChatRequest, CitationReference
 from margin.routes.chat import chat
 from margin.services.ingestion import process_document
 
 load_dotenv()
 
 TEST_PDF = Path(__file__).parent / "tests" / "fixtures" / "margin-synthetic-benchmark.pdf"
+_CITATION_RE = re.compile(r"\[(\d+)\]")
 
-BENCHMARK_CASES = [
+
+class BenchmarkCase(TypedDict):
+    level: str
+    question: str
+    expected_facts: list[tuple[str, ...]]
+    expected_pages: list[int]
+
+
+@dataclass(frozen=True)
+class BenchmarkOutcome:
+    facts_matched: int
+    facts_total: int
+    facts_ok: bool
+    cited_pages: list[int]
+    page_ok: bool
+    passed: bool
+
+
+BENCHMARK_CASES: list[BenchmarkCase] = [
     {
         "level": "Level 1: Direct Fact Retrieval",
         "question": "In which cities did Arbor Dynamics launch the Canopy shuttle?",
@@ -81,7 +104,68 @@ BENCHMARK_CASES = [
 ]
 
 
-async def run_evaluation():
+def cited_source_pages(answer: str, citations: Sequence[CitationReference]) -> list[int]:
+    """Return unique page numbers for inline [n] citations actually referenced in answer."""
+    by_source = {c.source_id: c.page for c in citations}
+    pages: list[int] = []
+    for match in _CITATION_RE.findall(answer):
+        source_id = int(match)
+        if source_id in by_source and by_source[source_id] not in pages:
+            pages.append(by_source[source_id])
+    return pages
+
+
+def score_benchmark_case(
+    case: BenchmarkCase, answer: str, citations: Sequence[CitationReference]
+) -> BenchmarkOutcome:
+    """Score fact recall and cited-page grounding for one benchmark answer."""
+    answer_lower = answer.lower()
+    facts_matched = sum(
+        1
+        for alt_group in case["expected_facts"]
+        if any(alt.lower() in answer_lower or alt in answer for alt in alt_group)
+    )
+    facts_total = len(case["expected_facts"])
+    facts_ok = facts_matched == facts_total
+    cited_pages = cited_source_pages(answer, citations)
+    page_ok = any(page in cited_pages for page in case["expected_pages"])
+    return BenchmarkOutcome(
+        facts_matched=facts_matched,
+        facts_total=facts_total,
+        facts_ok=facts_ok,
+        cited_pages=cited_pages,
+        page_ok=page_ok,
+        passed=facts_ok and page_ok,
+    )
+
+
+async def _index_benchmark_pdf(pdf_path: Path) -> str:
+    print(f"📄 Checking/Indexing document: {pdf_path.name}...")
+    with pdf_path.open("rb") as f:
+        upload = UploadFile(file=f, filename=pdf_path.name)
+        doc_res = await process_document(upload)
+    print(
+        f"✅ Indexed {doc_res.pages_processed} pages, {doc_res.chunks} chunks "
+        f"(Doc ID: {doc_res.document_id[:8]}...)\n"
+    )
+    return doc_res.document_id
+
+
+def _print_case_result(
+    idx: int, total: int, case: BenchmarkCase, answer: str, outcome: BenchmarkOutcome
+) -> None:
+    status = "✅ PASS" if outcome.passed else "❌ FAIL"
+    print(f"[{idx}/{total}] {case['level']}")
+    print(f"  Q: {case['question']}")
+    print(f"  Result: {status}")
+    print(f"  Answer: {answer[:120]}...")
+    print(f"  Citations: {outcome.cited_pages} (Expected any of: {case['expected_pages']})")
+    print(f"  Facts matched: {outcome.facts_matched}/{outcome.facts_total}")
+    print("-" * 80)
+
+
+async def run_evaluation() -> None:
+    """Run the live RAG benchmark suite against the synthetic PDF fixture."""
     print("=" * 80)
     print("🚀 Starting Grounded RAG Benchmark Evaluation Suite")
     print("=" * 80)
@@ -90,53 +174,17 @@ async def run_evaluation():
         print(f"❌ Error: Benchmark PDF not found at {TEST_PDF}")
         return
 
-    print(f"📄 Checking/Indexing document: {TEST_PDF.name}...")
-    with open(TEST_PDF, "rb") as f:
-        upload = UploadFile(file=f, filename=TEST_PDF.name)
-        doc_res = await process_document(upload)
-        print(
-            f"✅ Indexed {doc_res.pages_processed} pages, {doc_res.chunks} chunks "
-            f"(Doc ID: {doc_res.document_id[:8]}...)\n"
-        )
-
+    document_id = await _index_benchmark_pdf(TEST_PDF)
     passed_count = 0
     total_count = len(BENCHMARK_CASES)
 
     for idx, case in enumerate(BENCHMARK_CASES, start=1):
-        print(f"[{idx}/{total_count}] {case['level']}")
-        print(f"  Q: {case['question']}")
-
-        req = ChatRequest(
-            question=case["question"],
-            k=5,
-            document_id=doc_res.document_id,
-        )
+        req = ChatRequest(question=case["question"], k=5, document_id=document_id)
         res = await chat(req)
-        answer_lower = res.answer.lower()
-
-        # Check fact recall with alternative synonyms/formats
-        facts_found = []
-        for alt_group in case["expected_facts"]:
-            if any(alt.lower() in answer_lower or alt in res.answer for alt in alt_group):
-                facts_found.append(alt_group[0])
-        facts_ok = len(facts_found) == len(case["expected_facts"])
-
-        # Check page grounding
-        cited_pages = [c.page for c in res.citations]
-        page_ok = any(p in cited_pages for p in case["expected_pages"])
-
-        is_passed = facts_ok and page_ok
-        if is_passed:
+        outcome = score_benchmark_case(case, res.answer, res.citations)
+        if outcome.passed:
             passed_count += 1
-            status = "✅ PASS"
-        else:
-            status = "❌ FAIL"
-
-        print(f"  Result: {status}")
-        print(f"  Answer: {res.answer[:120]}...")
-        print(f"  Citations: {cited_pages} (Expected any of: {case['expected_pages']})")
-        print(f"  Facts matched: {len(facts_found)}/{len(case['expected_facts'])}")
-        print("-" * 80)
+        _print_case_result(idx, total_count, case, res.answer, outcome)
 
     score_pct = (passed_count / total_count) * 100
     print("\n" + "=" * 80)
