@@ -20,12 +20,13 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `margin/services/extraction.py`: page-preserving PDF extraction.
 - `margin/services/ingestion.py`: validation, existing character chunking and indexing.
 - `margin/services/search/`: configuration, index adapter, fusion, reranking and pipeline.
-- `margin/services/retrieval.py`: four-parameter application wrapper returning search items.
+- `margin/services/retrieval.py`: `retrieve` returns search results for routes; four-parameter `retrieve_context` returns only items.
 - `margin/services/records.py`: typed page, indexed chunk and candidate contracts.
 - `frontend/`: independent React application; communicate through `frontend/src/api.ts`.
 - `tests/test_security_boundaries.py`: fast local boundary tests.
 - `tests/test_core_behaviors.py`: deterministic ingestion, citation, packaging, and configuration regressions.
 - `tests/test_providers.py`, `tests/test_retrieval_steps.py`: offline provider and search regressions.
+- `tests/test_reranker_failure.py`: reranker fallback, warnings and API/SSE status regressions.
 - `tests/test_rag_benchmark.py`: live OpenAI benchmark; it spends API credits.
 - `data/`, `.env`, and `private-docs/`: local and intentionally ignored.
 

@@ -90,11 +90,37 @@ Response:
       "snippet": "Relevant source text...",
       "document_id": "uuid"
     }
-  ]
+  ],
+  "reranked": true
 }
 ```
 
 `sources` is a backwards-compatibility alias and currently duplicates `citations` in server responses.
+
+Every `/chat` response includes `reranked`, including responses with no context:
+
+| Value | Meaning |
+| --- | --- |
+| `true` | FlashRank successfully reranked the retrieved candidates |
+| `false` | Reranking failed; the answer uses the existing fused candidate order |
+| `null` | Reranking was disabled or unnecessary (zero or one candidate) |
+
+A reranker download, initialization or scoring failure does not fail the answer.
+The reranking service logs one warning with exception information, without
+including the question or document text in its log message. Citation scores
+retain their existing semantics: reranker scores after success, original
+candidate scores when using the fused-order fallback.
+
+Example with no context:
+
+```json
+{
+  "answer": "I couldn't find any relevant context in the uploaded documents.",
+  "citations": [],
+  "sources": [],
+  "reranked": null
+}
+```
 
 ## `POST /chat/stream`
 
@@ -103,6 +129,9 @@ The request body matches `/chat`. Response content type is `text/event-stream`.
 Event sequence:
 
 ```text
+event: retrieval
+data: {"reranked":true}
+
 event: citations
 data: [{...citation metadata...}]
 
@@ -115,6 +144,13 @@ data: {"text":" answer"}
 event: done
 data: {}
 ```
+
+The first event is always `retrieval`, before `citations` or any model-generated
+delta. Its `reranked` field uses the same `true`, `false`, or `null` meanings as
+the JSON response. A stream with no context begins with
+`event: retrieval` and `data: {"reranked":null}`, followed by empty citations,
+the no-context answer delta, and `done`. The current frontend ignores unknown
+events, including `retrieval`, and continues rendering citations and answer text.
 
 Nginx buffering is disabled for `/api/` so deltas reach the browser immediately.
 

@@ -327,6 +327,7 @@ def test_empty_library_chat_needs_no_model_credentials(monkeypatch, tmp_path, ro
             "answer": "I couldn't find any relevant context in the uploaded documents.",
             "citations": [],
             "sources": [],
+            "reranked": None,
         }
     else:
         assert "couldn't find any relevant context" in response.text
@@ -364,7 +365,9 @@ def test_generation_uses_chat_endpoint_for_both_modes(monkeypatch, streaming):
     context = [{"text": "Evidence", "document": "test.pdf", "page": 1, "chunk_id": 0}]
 
     async def run_stream():
-        return [event async for event in generation.generate_grounded_stream("question", context)]
+        return [
+            event async for event in generation.generate_grounded_stream("question", context, None)
+        ]
 
     output = asyncio.run(
         run_stream() if streaming else generation.generate_grounded_answer("question", context)

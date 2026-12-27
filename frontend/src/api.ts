@@ -1,4 +1,4 @@
-import type { Citation, UploadResult } from './types'
+import type { Citation, RetrievalStatus, UploadResult } from './types'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api'
 
@@ -45,7 +45,7 @@ export async function streamAnswer(question: string, documentId: string, callbac
       if (line.startsWith('data:')) data.push(line.slice(5).trimStart())
     }
     if (!data.length) return
-    const payload = JSON.parse(data.join('\n')) as Citation[] | { text?: string }
+    const payload = JSON.parse(data.join('\n')) as Citation[] | RetrievalStatus | { text?: string }
     if (event === 'citations') callbacks.onCitations(payload as Citation[])
     if (event === 'delta') callbacks.onDelta((payload as { text?: string }).text ?? '')
   }

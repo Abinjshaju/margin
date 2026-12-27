@@ -44,7 +44,7 @@ Routes translate HTTP failures but delegate domain work to services.
 - `search/fusion.py`: pure reciprocal rank fusion.
 - `search/reranking.py`: FlashRank instance, scoring and existing fused-order fallback.
 - `search/pipeline.py`: search coordination, reranking status and stage timings.
-- `retrieval.py`: the four-parameter `retrieve_context` wrapper returning only search items.
+- `retrieval.py`: `retrieve` returns search items/status/timings for chat routes; the four-parameter `retrieve_context` wrapper still returns only items.
 - `generation.py`: prompt construction, citation metadata, OpenAI generation, and SSE formatting.
 
 The public search contracts (`RetrievalConfig`, `SearchIndex`, `ChromaBm25Index`,
@@ -64,7 +64,8 @@ construct BM25. The application retains the baseline behavior. Internal
 `reranked` is `True` on reranking success, `False` on reranking failure with the
 existing fused-order fallback, and `None` when reranking is off or unnecessary.
 Timings are internal milliseconds for embedding, dense search, keyword search,
-fusion, reranking and total time; HTTP responses remain unchanged.
+fusion, reranking and total time. Chat JSON always includes `reranked`; streams
+start with a `retrieval` event carrying the same status before citations.
 
 ### Model providers
 
@@ -137,14 +138,14 @@ Refreshing the browser clears that UI session.
 6. RRF merges dense and sparse rankings.
 7. FlashRank reranks up to 25 candidates and returns the best `k`.
 8. Generation formats numbered sources and sends them to the chat model.
-9. `/chat/stream` emits citations, deltas, and completion as SSE events.
+9. `/chat/stream` emits retrieval status, citations, deltas, and completion as SSE events.
 10. React renders Markdown and replaces citation references with interactive controls.
 11. PDF.js opens the cited page and highlights text-layer fragments matching the source snippet.
 
 ## Failure and fallback behavior
 
 - Layout-aware extraction failure falls back to plain text extraction.
-- FlashRank failure falls back to the RRF order.
+- FlashRank failure logs one warning with exception information, falls back to the RRF order, and reports `reranked=false` to API clients.
 - Empty retrieval returns an explicit no-context answer, including when no API keys are configured.
 - API and stream failures appear as an assistant error message in the UI.
 - Chroma is local; volume loss means indexed content must be uploaded again.

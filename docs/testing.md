@@ -22,7 +22,7 @@ Add fast tests for deterministic validation, parsing, fusion helpers, and protoc
 The deterministic search regression suite is also local and makes no model calls:
 
 ```bash
-.venv/bin/python -m pytest tests/test_retrieval_steps.py tests/test_providers.py tests/test_security_boundaries.py tests/test_core_behaviors.py -q
+.venv/bin/python -m pytest tests/test_reranker_failure.py tests/test_retrieval_steps.py tests/test_providers.py tests/test_security_boundaries.py tests/test_core_behaviors.py -q
 ```
 
 `tests/fixtures/retrieval_golden.json` records the pre-refactor baseline for 12
@@ -34,6 +34,11 @@ ranker. Its public-wrapper path works with the original `47239e4` implementation
 and the current layout; explicit-config golden tests exercise `search` directly.
 It can be copied to an old checkout to verify provenance. Changes to the golden file need
 review; regenerating it is not evidence that a retrieval behavior change is safe.
+
+Reranker failure tests cover unchanged fallback order, one warning per failure,
+all three status values and SSE event order. Frontend API tests exercise the
+public stream parser with fragmented input and verify that the new retrieval
+event leaves citation and text callbacks unchanged.
 
 ## Live RAG benchmark
 

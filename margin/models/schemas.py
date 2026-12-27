@@ -27,6 +27,10 @@ class ChatResponse(BaseModel):
     answer: str
     citations: list[CitationReference] = []
     sources: list[CitationReference] = []
+    reranked: bool | None = Field(
+        default=None,
+        description="True if reranked; false if reranking failed; null if disabled or unnecessary",
+    )
 
 
 class DocumentUploadResponse(BaseModel):

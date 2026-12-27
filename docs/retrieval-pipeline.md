@@ -76,6 +76,12 @@ Why: a cross-encoder can judge pairwise relevance more precisely than independen
 
 Trade-off: it consumes CPU, downloads a model on first use, and each process loads its own ranker. Margin falls back to RRF if reranking fails.
 
+The reranking service logs one warning with exception information on failure and
+preserves the fused candidate order. Chat JSON and the stream's initial
+`retrieval` event expose `reranked`: `true` for success, `false` for failure with
+fallback, and `null` when reranking was disabled or unnecessary. Rankings and
+citation scores are unchanged by this status reporting.
+
 ## 7. Grounded generation
 
 The top passages are numbered and supplied to the chat model. Instructions require inline citations, prohibit unsupported extrapolation, and define an insufficient-evidence response.

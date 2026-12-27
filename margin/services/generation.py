@@ -136,9 +136,10 @@ async def generate_grounded_answer(
 
 
 async def generate_grounded_stream(
-    question: str, context: list[Candidate]
+    question: str, context: list[Candidate], reranked: bool | None
 ) -> AsyncGenerator[str, None]:
-    """Streams SSE events (citations metadata followed by delta tokens and completion)."""
+    """Send retrieval status, citations, answer deltas and completion in that order."""
+    yield f"event: retrieval\ndata: {json.dumps({'reranked': reranked})}\n\n"
     if not context:
         yield f"event: citations\ndata: {json.dumps([])}\n\n"
         yield f"event: delta\ndata: {json.dumps({'text': NO_CONTEXT_ANSWER})}\n\n"

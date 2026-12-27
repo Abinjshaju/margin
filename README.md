@@ -94,7 +94,7 @@ Start with [the documentation map](docs/README.md), or go directly to:
 | [Getting started](docs/getting-started.md) | Docker setup, configuration, first run, and teardown |
 | [Architecture](docs/architecture.md) | Components, search steps and index adapter, model providers and credential scope, request flows, persistence, and boundaries |
 | [Retrieval pipeline](docs/retrieval-pipeline.md) | Why each RAG stage exists and its trade-offs |
-| [API reference](docs/api-reference.md) | HTTP contracts, SSE events, and example requests |
+| [API reference](docs/api-reference.md) | HTTP contracts, reranking status, SSE events, and example requests |
 | [Development guide](docs/development.md) | Local backend/frontend workflows and change locations |
 | [Testing and evaluation](docs/testing.md) | Fast tests, paid benchmark tests, expected behavior, and interpretation |
 | [Security model](docs/security.md) | Current controls, threat model, limitations, and hardening path |

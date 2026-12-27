@@ -3,7 +3,7 @@ from fastapi.responses import StreamingResponse
 
 from margin.models.schemas import ChatRequest, ChatResponse
 from margin.services.generation import generate_grounded_answer, generate_grounded_stream
-from margin.services.retrieval import retrieve_context
+from margin.services.retrieval import retrieve
 
 router = APIRouter(prefix="", tags=["chat"])
 
@@ -11,7 +11,7 @@ router = APIRouter(prefix="", tags=["chat"])
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     try:
-        context = await retrieve_context(
+        result = await retrieve(
             question=request.question,
             k=request.k,
             document_id=request.document_id,
@@ -21,15 +21,16 @@ async def chat(request: ChatRequest) -> ChatResponse:
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Retrieval error: {exc}") from exc
 
-    if not context:
+    if not result.items:
         return ChatResponse(
             answer="I couldn't find any relevant context in the uploaded documents.",
             citations=[],
             sources=[],
+            reranked=result.reranked,
         )
 
     try:
-        answer, citations = await generate_grounded_answer(request.question, context)
+        answer, citations = await generate_grounded_answer(request.question, result.items)
     except HTTPException:
         raise
     except Exception as exc:
@@ -39,13 +40,14 @@ async def chat(request: ChatRequest) -> ChatResponse:
         answer=answer,
         citations=citations,
         sources=citations,
+        reranked=result.reranked,
     )
 
 
 @router.post("/chat/stream")
 async def chat_stream(request: ChatRequest) -> StreamingResponse:
     try:
-        context = await retrieve_context(
+        result = await retrieve(
             question=request.question,
             k=request.k,
             document_id=request.document_id,
@@ -56,7 +58,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
         raise HTTPException(status_code=500, detail=f"Retrieval error: {exc}") from exc
 
     return StreamingResponse(
-        generate_grounded_stream(request.question, context),
+        generate_grounded_stream(request.question, result.items, reranked=result.reranked),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

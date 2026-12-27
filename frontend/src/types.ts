@@ -16,6 +16,10 @@ export type Citation = {
   document_id: string | null
 }
 
+export type RetrievalStatus = {
+  reranked: boolean | null
+}
+
 export type Message = {
   id: string
   role: 'user' | 'assistant'
