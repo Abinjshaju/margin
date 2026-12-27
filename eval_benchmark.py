@@ -26,7 +26,7 @@ from margin.services.ingestion import process_document
 load_dotenv()
 
 TEST_PDF = Path(__file__).parent / "tests" / "fixtures" / "margin-synthetic-benchmark.pdf"
-_CITATION_RE = re.compile(r"\[(\d+)\]")
+_CITATION_GROUP = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 
 
 class BenchmarkCase(TypedDict):
@@ -105,13 +105,14 @@ BENCHMARK_CASES: list[BenchmarkCase] = [
 
 
 def cited_source_pages(answer: str, citations: Sequence[CitationReference]) -> list[int]:
-    """Return unique page numbers for inline [n] citations actually referenced in answer."""
+    """Return unique page numbers for inline [1] and [1, 2] citations in answer."""
     by_source = {c.source_id: c.page for c in citations}
     pages: list[int] = []
-    for match in _CITATION_RE.findall(answer):
-        source_id = int(match)
-        if source_id in by_source and by_source[source_id] not in pages:
-            pages.append(by_source[source_id])
+    for group in _CITATION_GROUP.findall(answer):
+        for raw in group.split(","):
+            source_id = int(raw.strip())
+            if source_id in by_source and by_source[source_id] not in pages:
+                pages.append(by_source[source_id])
     return pages
 
 

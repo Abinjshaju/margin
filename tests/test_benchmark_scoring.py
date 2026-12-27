@@ -18,6 +18,7 @@ def _citation(source_id: int, page: int) -> CitationReference:
 def test_cited_source_pages_resolves_only_actually_cited_sources() -> None:
     citations = [_citation(1, 1), _citation(2, 4), _citation(3, 2)]
     assert cited_source_pages("Fact [2] and [1] and [2] and [99].", citations) == [4, 1]
+    assert cited_source_pages("Combined fact [1, 3] and [2, 99].", citations) == [1, 2, 4]
     assert cited_source_pages("Fact with no inline citation.", citations) == []
 
 
