@@ -14,10 +14,15 @@ def _variant_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
     ]
     info_not_found = [row for row in graded if row["type"] == "info_not_found"]
     other = [row for row in graded if row["type"] != "info_not_found"]
+    failed_rows = [row for row in rows if row["failed"]]
     return {
         "question_count": len(rows),
         "graded_count": len(graded),
-        "failed_count": sum(1 for row in rows if row["failed"]),
+        "failed_count": len(failed_rows),
+        "failure_reasons": {
+            reason: sum(1 for row in failed_rows if row.get("failure_reason") == reason)
+            for reason in ("malformed", "too_large")
+        },
         "correct_rate": fmean(1.0 if row["grade"]["correct"] else 0.0 for row in graded)
         if graded
         else 0.0,

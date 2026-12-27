@@ -20,6 +20,10 @@ class RateLimitStop(RuntimeError):
         self.remaining = remaining
 
 
+class RequestTooLargeError(ValueError):
+    pass
+
+
 class RateLimiter:
     def __init__(
         self,
@@ -67,6 +71,10 @@ class RateLimiter:
             self._window.popleft()
 
     async def before_request(self, estimated_tokens: int, remaining: int) -> None:
+        if estimated_tokens > self.tpm:
+            raise RequestTooLargeError(
+                f"Estimated request ({estimated_tokens} tokens) exceeds {self.tpm} TPM limit"
+            )
         self._roll_day()
         if self.day_requests >= self.rpd or self.day_tokens + estimated_tokens > self.tpd:
             raise RateLimitStop(

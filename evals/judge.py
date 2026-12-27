@@ -20,7 +20,7 @@ from evals.download import DEFAULT_DATA_DIR
 from evals.embed_cache import ModelUnavailable
 from evals.grade_summary import summarize_grades
 from evals.grading_prompt import Grade, build_judge_messages, judge_prompt_hash, parse_grade
-from evals.rate_limits import RateLimiter, RateLimitStop
+from evals.rate_limits import RateLimiter, RateLimitStop, RequestTooLargeError
 from evals.records import Question
 from margin.services.providers import ModelEndpoint, get_client, resolve_endpoint
 
@@ -45,6 +45,17 @@ class BlindedItem:
 
 @dataclass(frozen=True)
 class JudgeCallResult:
+    raw_output: str
+    prompt_tokens: int
+    completion_tokens: int
+    attempts: int
+    malformed_api: bool = False
+
+
+@dataclass(frozen=True)
+class GradingOutcome:
+    grade: Grade | None
+    failure_reason: str | None
     raw_output: str
     prompt_tokens: int
     completion_tokens: int
@@ -99,6 +110,26 @@ def _blinded_items(
     return items
 
 
+def _is_json_validate_failed(exc: APIStatusError) -> bool:
+    if exc.status_code != 400 or not isinstance(exc.body, dict):
+        return False
+    err = exc.body.get("error")
+    code = err.get("code") if isinstance(err, dict) else exc.body.get("code")
+    return code == "json_validate_failed"
+
+
+def _record_request(limiter: RateLimiter, log: results.RunLog, tokens: int, outcome: str) -> None:
+    limiter.record(tokens)
+    log.append(
+        {
+            "kind": "request",
+            "utc_day": limiter.current_day(),
+            "tokens": tokens,
+            "outcome": outcome,
+        }
+    )
+
+
 async def _call_judge(
     endpoint: ModelEndpoint,
     item: BlindedItem,
@@ -126,26 +157,58 @@ async def _call_judge(
                 messages=messages,
             )
         except RateLimitError as exc:
-            limiter.record(0)
-            log.append(
-                {
-                    "kind": "request",
-                    "utc_day": limiter.current_day(),
-                    "tokens": 0,
-                    "outcome": "rate_limited",
-                }
-            )
+            _record_request(limiter, log, 0, "rate_limited")
             retry_after = exc.response.headers.get("retry-after") if exc.response else None
             await limiter.handle_429(retry_after, remaining)
             continue
-        except (APIConnectionError, APITimeoutError, APIStatusError):
+        except APIStatusError as exc:
+            if _is_json_validate_failed(exc):
+                _record_request(limiter, log, est_tokens, "malformed")
+                return JudgeCallResult("", est_tokens, 0, attempts, malformed_api=True)
+            _record_request(limiter, log, est_tokens, "error")
+            raise ModelUnavailable("Model service unavailable; this run can be resumed") from None
+        except (APIConnectionError, APITimeoutError):
+            _record_request(limiter, log, est_tokens, "error")
             raise ModelUnavailable("Model service unavailable; this run can be resumed") from None
         usage = getattr(response, "usage", None)
-        p_tok = int(getattr(usage, "prompt_tokens", 0) or 0)
-        c_tok = int(getattr(usage, "completion_tokens", 0) or 0)
-        limiter.record(p_tok + c_tok)
+        raw_p = getattr(usage, "prompt_tokens", None) if usage else None
+        raw_c = getattr(usage, "completion_tokens", None) if usage else None
+        p_tok = int(raw_p) if raw_p is not None else est_tokens
+        c_tok = int(raw_c) if raw_c is not None else 0
         raw = response.choices[0].message.content or ""
         return JudgeCallResult(raw, p_tok, c_tok, attempts)
+
+
+async def _run_grading_attempts(
+    endpoint: ModelEndpoint,
+    item: BlindedItem,
+    limiter: RateLimiter,
+    log: results.RunLog,
+    remaining: int,
+) -> GradingOutcome:
+    total_prompt, total_completion, total_attempts = 0, 0, 0
+    raw = ""
+    for _ in range(2):
+        try:
+            call = await _call_judge(endpoint, item, limiter, log, remaining)
+        except RequestTooLargeError:
+            return GradingOutcome(
+                None, "too_large", raw, total_prompt, total_completion, total_attempts
+            )
+        total_prompt += call.prompt_tokens
+        total_completion += call.completion_tokens
+        total_attempts += call.attempts
+        raw = call.raw_output
+        if call.malformed_api:
+            continue
+        try:
+            parsed = parse_grade(raw, len(item.question.answer_facts))
+        except ValueError:
+            _record_request(limiter, log, call.prompt_tokens + call.completion_tokens, "malformed")
+            continue
+        _record_request(limiter, log, call.prompt_tokens + call.completion_tokens, "ok")
+        return GradingOutcome(parsed, None, raw, total_prompt, total_completion, total_attempts)
+    return GradingOutcome(None, "malformed", raw, total_prompt, total_completion, total_attempts)
 
 
 async def _grade_item(
@@ -156,36 +219,14 @@ async def _grade_item(
     remaining: int,
 ) -> dict[str, Any]:
     is_empty = item.answer_row.get("failed") or not str(item.answer_row.get("answer", "")).strip()
-    total_prompt, total_completion, total_attempts = 0, 0, 0
-    raw = ""
     elapsed = 0.0
-    parsed: Grade | None = (
-        Grade(correct=False, completeness=0.0, declined=False) if is_empty else None
-    )
-    if not is_empty:
+    if is_empty:
+        outcome = GradingOutcome(
+            Grade(correct=False, completeness=0.0, declined=False), None, "", 0, 0, 0
+        )
+    else:
         started = perf_counter()
-        for _ in range(2):
-            call = await _call_judge(endpoint, item, limiter, log, remaining)
-            total_prompt += call.prompt_tokens
-            total_completion += call.completion_tokens
-            total_attempts += call.attempts
-            raw = call.raw_output
-            try:
-                parsed = parse_grade(raw, len(item.question.answer_facts))
-                outcome = "ok"
-            except ValueError:
-                parsed = None
-                outcome = "malformed"
-            log.append(
-                {
-                    "kind": "request",
-                    "utc_day": limiter.current_day(),
-                    "tokens": call.prompt_tokens + call.completion_tokens,
-                    "outcome": outcome,
-                }
-            )
-            if parsed is not None:
-                break
+        outcome = await _run_grading_attempts(endpoint, item, limiter, log, remaining)
         elapsed = perf_counter() - started
     return {
         "kind": "grade",
@@ -193,12 +234,13 @@ async def _grade_item(
         "variant": item.variant,
         "question_id": item.question.id,
         "type": item.question.type,
-        "grade": asdict(parsed) if parsed is not None else None,
-        "failed": parsed is None,
-        "raw_output": raw,
-        "prompt_tokens": total_prompt,
-        "completion_tokens": total_completion,
-        "attempts": total_attempts,
+        "grade": asdict(outcome.grade) if outcome.grade is not None else None,
+        "failed": outcome.grade is None,
+        "failure_reason": outcome.failure_reason,
+        "raw_output": outcome.raw_output,
+        "prompt_tokens": outcome.prompt_tokens,
+        "completion_tokens": outcome.completion_tokens,
+        "attempts": outcome.attempts,
         "seconds": elapsed,
         "utc_day": limiter.current_day(),
         "model": endpoint.model,
