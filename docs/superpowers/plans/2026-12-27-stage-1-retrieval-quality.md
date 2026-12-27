@@ -40,7 +40,24 @@
 - Only public benchmark text goes to Groq.
 - Keep 1-indexed pages, `document_id` scoping, citation numbering, the FlashRank fallback and unbuffered SSE.
 - `retrieve_context(question, k, document_id, use_reranker)` keeps its signature and return type.
+- Code standards: every task follows the "Code standards" section, and every review checks it.
 - Out of scope: Qdrant, Postgres, new file types, the v1 API and UI changes. The spec's optional second provider for the app is not built.
+
+## Code standards
+
+
+1. Structure: each module has one job and its name says what it is. HTTP code stays in routes/, business logic in services/, evaluation code in evals/. evals/ may import margin/; margin/ never imports evals/ or tests/.
+2. Dependencies point one way: routes -> services -> storage and providers. No circular imports, and no importing a helper from an unrelated module that happens to hold it.
+3. Readability: descriptive names, functions that do one thing, early returns over deep nesting. Split a function that mixes levels of detail or passes about 50 lines.
+4. Types on every public function. Prefer a dataclass or TypedDict to an untyped dict for data shared between modules.
+5. Comments and docstrings explain why, or a contract. They don't repeat the code.
+6. Errors: no silent except. Catch specific exceptions; where a broad catch is needed for a fallback, log it and say why.
+7. No dead code, unused imports, leftover compatibility wrappers, copy-pasted logic or unexplained constants.
+8. Settings are read in one place. No secrets in code, logs, tests or error messages.
+9. Tests check behaviour, not internals. Names state the expected result. No network. Clean output.
+10. No speculative features or abstractions the task doesn't need.
+11. Docs match the code and are short. README, docs/ and AGENTS.md agree on structure.
+12. ruff (lint and format) and mypy pass once Task 2B adds them.
 
 ## Review Focus
 
@@ -90,6 +107,24 @@
 - [ ] Implement. `retrieve_context()` becomes a thin wrapper that returns `search(...).items`.
 - [ ] Run all fast tests; expect passes. Commit.
 
+### Task 2B: Tidy the structure and add automatic checks
+
+**Files:** rename `margin/services/models.py` to `providers.py`; create `margin/services/vector_store.py`, `margin/services/extraction.py`, and `margin/services/search/` with `__init__.py`, `config.py`, `index.py`, `fusion.py`, `reranking.py`, `pipeline.py`; remove `search_config.py` and `index.py`; modify `ingestion.py`, `retrieval.py`, `generation.py`, `pyproject.toml`, `uv.lock`, the tests and docs
+
+Done before more code builds on the current layout. Behaviour doesn't change.
+
+**Produces:**
+- `providers.py`: everything Task 1 produced. The old name clashed with `margin/models/`, which holds API schemas.
+- `vector_store.py`: `get_chroma_path()`, `get_chroma_collection()`. Search no longer imports from ingestion.
+- `extraction.py`: `extract_pages(file_bytes: bytes) -> list[Page]`
+- `search/`: Task 2's names, exported from `margin.services.search`. `retrieval.py` keeps `retrieve_context()` with its original four parameters only.
+- Later tasks: read `services/index.py` as `services/search/index.py`, and Task 6's and 7's search changes as belonging in `services/search/`.
+
+- [ ] Add `ruff` and `mypy` to the dev group, with settings in `pyproject.toml`. Lint rules: `E, F, I, B, UP, SIM, C901`; line length 100.
+- [ ] Move the code. Remove unused compatibility wrappers.
+- [ ] The golden file must stay byte-identical, and no test may lose an assertion.
+- [ ] Run `ruff check`, `ruff format --check`, `mypy margin` and every fast test; expect all to pass. Commit formatting separately from the moves.
+
 ### Task 3: Make reranker failures visible (fix 3)
 
 **Files:** modify `retrieval.py`, `margin/models/schemas.py`, `margin/routes/chat.py`, `generation.py`, `docs/api-reference.md`; test `tests/test_reranker_failure.py`
@@ -131,7 +166,7 @@ This comes before the baseline because the runner needs it. It doesn't change ra
   - Several chunks from one document count once, at the best rank.
   - Each result stores the commit, settings, dataset revision, model names and machine.
 - [ ] Implement. `--smoke` uses fixed fake vectors and a fake ranker, needs no network, and finishes in under a minute.
-- [ ] Add a CI workflow running the fast backend tests, the smoke run, `npm test` and `npm run build`.
+- [ ] Add a CI workflow running `ruff`, `mypy`, the fast backend tests, the smoke run, `npm test` and `npm run build`.
 - [ ] All setups use the app's 25 candidates. Report how many distinct documents those contain, since smaller chunks can crowd out documents.
 - [ ] Check that the existing tunnel responds, and set `MARGIN_EMBEDDING_BASE_URL=http://localhost:11435/v1`. If the tunnel drops, the run pauses and resumes; it never switches to the MacBook's Ollama.
 - [ ] Time embedding on 500 documents and project the total. One pass is about 96 MB of text and three chunk sizes are needed. **Stop and ask you if the projection exceeds 24 hours.**
@@ -192,4 +227,5 @@ This comes before the baseline because the runner needs it. It doesn't change ra
 - [ ] Add the main table, caveat and report link to the README. Say that existing documents must be uploaded again to get the new chunks.
 - [ ] Run the app using Ollama on the mini, with a temporary data folder. Upload the sample PDF, ask a question, click a citation, and confirm the highlight in a browser.
 - [ ] From a clean clone, run the documented commands with `--smoke`, then `report` from saved results. Run every fast test, the frontend build and `docker compose config --quiet`.
+- [ ] Review the whole repository against the code standards, including older files, and fix what is found: layout, naming, dead code, frontend readability, docs and `CONTRIBUTING.md`.
 - [ ] Check each acceptance item in the spec, commit, and ask before pushing.
