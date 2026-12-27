@@ -88,9 +88,12 @@ export MARGIN_CHAT_BASE_URL=http://localhost:11434/v1
 export MARGIN_CHAT_MODEL=margin-gemma4
 python -m evals answers --variant baseline
 python -m evals answers --variant final --chunking tokens-384 --tokenizer normalized
+python -m evals judge --before baseline --after final
+python -m evals label --before baseline --after final
+python -m evals agreement --before baseline --after final
 ```
 
-`evals answers` selects 100 type-balanced held-out questions (including `high_level` and `info_not_found`), runs `hybrid-rerank` (`k=5`) for all questions before loading `MARGIN_CHAT_*`, checks the 16,384-token context limit and `finish_reason`, logs raw answers/citations under `data/`, and writes `evals/results/<variant>-answers.json` without document text.
+`evals answers` selects 100 type-balanced held-out questions (including `high_level` and `info_not_found`), runs `hybrid-rerank` (`k=5`) for all questions before loading `MARGIN_CHAT_*`, checks the 16,384-token context limit and `finish_reason`, logs raw answers/citations under `data/`, and writes `evals/results/<variant>-answers.json` without document text. `evals judge` grades both variants in blinded seeded order under free-tier limits (`10 RPM`, `100 RPD`, `8,000 TPM`, `200,000 TPD`), pausing cleanly at daily caps and writing `evals/results/<before>-vs-<after>-grades.json`. `evals label` exports 50 stratified rows to `labels.csv` (formula-escaped, without variant or judge grade); `evals agreement` scores human-judge agreement and Cohen's kappa.
 
 Real runs require clean tracked files, prepared data and machine chip/memory
 information. The default `--max-cost 0` refuses paid hosts. `--data-dir` selects

@@ -14,6 +14,19 @@ from evals.identity import fingerprint
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
+def read_jsonl(path: Path, *, truncate_torn: bool = False) -> list[dict[str, Any]]:
+    raw = path.read_bytes()
+    lines = raw.splitlines(keepends=True)
+    if lines and not lines[-1].endswith(b"\n"):
+        lines.pop()
+    records: list[dict[str, Any]] = [json.loads(line) for line in lines]
+    if truncate_torn:
+        # Remove torn bytes before appending, otherwise the next record would join them.
+        with path.open("r+b") as stream:
+            stream.truncate(sum(map(len, lines)))
+    return records
+
+
 class RunLog:
     def __init__(self, path: Path, identity: dict[str, Any]) -> None:
         self.path, self.identity = path, identity
@@ -28,11 +41,7 @@ class RunLog:
             self.append({"kind": "run", "provenance": identity})
 
     def _restore(self) -> None:
-        raw = self.path.read_bytes()
-        lines = raw.splitlines(keepends=True)
-        if lines and not lines[-1].endswith(b"\n"):
-            lines.pop()
-        records = [json.loads(line) for line in lines]
+        records = read_jsonl(self.path, truncate_torn=True)
         if not records or records[0].get("fingerprint") != self.fingerprint:
             raise ValueError("Run fingerprint differs; use a different variant for changed inputs")
         if any(row.get("fingerprint") != self.fingerprint for row in records):
@@ -41,9 +50,6 @@ class RunLog:
             self._remember(row)
         if self.status == "invalid":
             raise scoring.InvalidRun("This run is invalid; it cannot resume or produce a summary")
-        # Remove torn bytes before appending, otherwise the next record would join them.
-        with self.path.open("r+b") as stream:
-            stream.truncate(sum(map(len, lines)))
 
     def _remember(self, row: dict[str, Any]) -> None:
         self.rows.append(row)
