@@ -149,8 +149,9 @@ The first event is always `retrieval`, before `citations` or any model-generated
 delta. Its `reranked` field uses the same `true`, `false`, or `null` meanings as
 the JSON response. A stream with no context begins with
 `event: retrieval` and `data: {"reranked":null}`, followed by empty citations,
-the no-context answer delta, and `done`. The current frontend ignores unknown
-events, including `retrieval`, and continues rendering citations and answer text.
+the no-context answer delta, and `done`. The frontend ignores unknown
+events, including `retrieval`, continues rendering citations and answer text, and
+treats `event: error` or a stream ending without `event: done` as a failure.
 
 Nginx buffering is disabled for `/api/` so deltas reach the browser immediately.
 

@@ -37,6 +37,7 @@ export async function streamAnswer(question: string, documentId: string, callbac
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  let completed = false
   const parseEvent = (raw: string) => {
     let event = 'message'
     const data: string[] = []
@@ -45,9 +46,16 @@ export async function streamAnswer(question: string, documentId: string, callbac
       if (line.startsWith('data:')) data.push(line.slice(5).trimStart())
     }
     if (!data.length) return
-    const payload = JSON.parse(data.join('\n')) as Citation[] | RetrievalStatus | { text?: string }
+    const payload = JSON.parse(data.join('\n')) as
+      | Citation[]
+      | RetrievalStatus
+      | { text?: string; detail?: string }
     if (event === 'citations') callbacks.onCitations(payload as Citation[])
     if (event === 'delta') callbacks.onDelta((payload as { text?: string }).text ?? '')
+    if (event === 'error') {
+      throw new Error((payload as { detail?: string }).detail ?? 'The answer could not be generated.')
+    }
+    if (event === 'done') completed = true
   }
 
   while (true) {
@@ -59,4 +67,5 @@ export async function streamAnswer(question: string, documentId: string, callbac
     if (done) break
   }
   if (buffer.trim()) parseEvent(buffer)
+  if (!completed) throw new Error('The answer stream ended unexpectedly before completing.')
 }
