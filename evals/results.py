@@ -40,7 +40,12 @@ def load_finished_log(
     if not fp or any(row.get("fingerprint") != fp for row in records):
         raise ValueError(f"Run log has mismatched fingerprints: {path}")
     statuses = [row.get("status") for row in records if row.get("kind") == "status"]
-    if not statuses or statuses[-1] != "complete":
+    if (
+        not statuses
+        or statuses[-1] != "complete"
+        or records[-1].get("kind") != "status"
+        or records[-1].get("status") != "complete"
+    ):
         raise ValueError(f"Run log is not complete (status={statuses}): {path}")
     if fp != fingerprint(records[0]["provenance"]):
         raise ValueError(f"Run log fingerprint does not match provenance: {path}")
