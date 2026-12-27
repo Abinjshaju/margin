@@ -8,7 +8,7 @@ from rank_bm25 import BM25Okapi
 
 from margin.services.records import Candidate, IndexedChunk
 from margin.services.search.bm25_cache import Bm25Entry, get_or_build_bm25, invalidate_bm25
-from margin.services.search.config import RetrievalConfig
+from margin.services.search.config import RetrievalConfig, TokenizerMode
 from margin.services.search.keywords import keyword_tokens
 
 # Page Chroma get() reads to stay well below SQLite's SQL variable limit on large collections.
@@ -32,8 +32,8 @@ class SearchIndex(Protocol):
 
 
 class ChromaBm25Index:
-    def __init__(self, collection: Collection, tokenizer: str) -> None:
-        self.tokenizer = RetrievalConfig(tokenizer=tokenizer).tokenizer
+    def __init__(self, collection: Collection, tokenizer: TokenizerMode) -> None:
+        self.tokenizer: TokenizerMode = RetrievalConfig(tokenizer=tokenizer).tokenizer
         self.collection = collection
 
     def add(self, chunks: list[IndexedChunk], embeddings: list[list[float]]) -> None:

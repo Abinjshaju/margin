@@ -18,6 +18,7 @@ from evals.provenance import current_commit, provenance
 from evals.records import Document, Question
 from evals.results import RunLog
 from margin.services.providers import ModelEndpoint
+from margin.services.search.config import TokenizerMode
 
 FIXTURE = Path(__file__).with_name("fixtures") / "smoke.json"
 
@@ -68,7 +69,9 @@ async def _smoke(data_dir: Path, fixture: dict[str, Any], options: RunOptions) -
         return await execute(Execution(built, questions, options, endpoint, cache, log))
 
 
-def run_smoke(*, chunking: str = "chars-4000", tokenizer: str = "whitespace") -> dict[str, Any]:
+def run_smoke(
+    *, chunking: str = "chars-4000", tokenizer: TokenizerMode = "whitespace"
+) -> dict[str, Any]:
     fixture = json.loads(FIXTURE.read_text())
     with tempfile.TemporaryDirectory(prefix="margin-smoke-", dir=Path.cwd()) as directory:
         options = RunOptions(data_dir=Path(directory), chunking=chunking, tokenizer=tokenizer)

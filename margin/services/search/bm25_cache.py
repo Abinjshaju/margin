@@ -9,10 +9,10 @@ from chromadb.api.models.Collection import Collection
 from chromadb.api.types import Metadata
 from rank_bm25 import BM25Okapi
 
-from margin.services.search.config import RetrievalConfig
+from margin.services.search.config import RetrievalConfig, TokenizerMode
 
 MAX_ENTRIES = 8
-CacheKey = tuple[tuple[object, object], str, str | None]
+CacheKey = tuple[tuple[object, object], TokenizerMode, str | None]
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,7 @@ class Bm25Cache:
     def get_or_build(
         self,
         collection: Collection,
-        tokenizer: str,
+        tokenizer: TokenizerMode,
         document_id: str | None,
         builder: Callable[[], Bm25Entry],
     ) -> Bm25Entry:
@@ -93,7 +93,7 @@ _cache = Bm25Cache()
 
 def get_or_build_bm25(
     collection: Collection,
-    tokenizer: str,
+    tokenizer: TokenizerMode,
     document_id: str | None,
     builder: Callable[[], Bm25Entry],
 ) -> Bm25Entry:

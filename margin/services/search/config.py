@@ -1,21 +1,23 @@
 """Explicit switches for the existing retrieval pipeline."""
 
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import ClassVar, Literal
+
+TokenizerMode = Literal["whitespace", "normalized"]
 
 
 @dataclass(frozen=True)
 class RetrievalConfig:
     CHUNKING_OPTIONS: ClassVar[tuple[str, ...]] = ("chars-4000", "tokens-256", "tokens-384")
 
-    TOKENIZER_OPTIONS: ClassVar[tuple[str, ...]] = ("whitespace", "normalized")
+    TOKENIZER_OPTIONS: ClassVar[tuple[TokenizerMode, ...]] = ("whitespace", "normalized")
 
     keyword: bool = True
     dense: bool = True
     rerank: bool = True
     candidate_k: int = 25
     chunking: str = "chars-4000"
-    tokenizer: str = "whitespace"
+    tokenizer: TokenizerMode = "whitespace"
 
     def __post_init__(self) -> None:
         if self.chunking not in self.CHUNKING_OPTIONS:

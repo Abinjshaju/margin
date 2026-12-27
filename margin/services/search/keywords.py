@@ -2,7 +2,7 @@
 
 import re
 
-from margin.services.search.config import RetrievalConfig
+from margin.services.search.config import RetrievalConfig, TokenizerMode
 
 _WORDS = re.compile(r"[^\W_]+(?:[-._/][^\W_]+)*")
 _PARTS = re.compile(r"[-._/]")
@@ -10,7 +10,7 @@ _PARTS = re.compile(r"[-._/]")
 _THOUSANDS = re.compile(r"(?<![\d,])\d{1,3}(?:,\d{3})+(?!,?\d)")
 
 
-def keyword_tokens(text: str, mode: str) -> list[str]:
+def keyword_tokens(text: str, mode: TokenizerMode) -> list[str]:
     if mode not in RetrievalConfig.TOKENIZER_OPTIONS:
         raise ValueError(f"Unsupported tokenizer: {mode}")
     if mode == "whitespace":
