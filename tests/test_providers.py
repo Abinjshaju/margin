@@ -15,9 +15,15 @@ from margin.services.search import RetrievalConfig, pipeline
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch):
     for name in (
-        "OPENAI_API_KEY", "OPENAI_EMBEDDING_MODEL", "OPENAI_CHAT_MODEL", "GROQ_API_KEY",
-        *(f"MARGIN_{job}_{field}" for job in ("EMBEDDING", "CHAT", "JUDGE")
-          for field in ("BASE_URL", "API_KEY", "MODEL")),
+        "OPENAI_API_KEY",
+        "OPENAI_EMBEDDING_MODEL",
+        "OPENAI_CHAT_MODEL",
+        "GROQ_API_KEY",
+        *(
+            f"MARGIN_{job}_{field}"
+            for job in ("EMBEDDING", "CHAT", "JUDGE")
+            for field in ("BASE_URL", "API_KEY", "MODEL")
+        ),
     ):
         monkeypatch.delenv(name, raising=False)
     cached_client = providers.get_client
@@ -28,12 +34,12 @@ def isolated_environment(monkeypatch):
 
 def test_existing_defaults_and_legacy_model_overrides(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
-    assert providers.resolve_endpoint("embedding") == providers.ModelEndpoint(None,
-        "openai-test",
-        "text-embedding-3-small")
-    assert providers.resolve_endpoint("chat") == providers.ModelEndpoint(None,
-        "openai-test",
-        "gpt-4o-mini")
+    assert providers.resolve_endpoint("embedding") == providers.ModelEndpoint(
+        None, "openai-test", "text-embedding-3-small"
+    )
+    assert providers.resolve_endpoint("chat") == providers.ModelEndpoint(
+        None, "openai-test", "gpt-4o-mini"
+    )
     monkeypatch.setenv("OPENAI_EMBEDDING_MODEL", "legacy-embedding")
     monkeypatch.setenv("OPENAI_CHAT_MODEL", "legacy-chat")
     assert providers.resolve_endpoint("embedding").model == "legacy-embedding"
@@ -45,16 +51,15 @@ def test_job_overrides_are_independent_and_read_at_call_time(monkeypatch, job):
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
     monkeypatch.setenv("GROQ_API_KEY", "groq-test")
     before = {name: providers.resolve_endpoint(name) for name in ("embedding", "chat", "judge")}
-    for field, value in (("BASE_URL",
-        "https://provider.example/v1"),
-        ("API_KEY",
-        "job-key"),
-        ("MODEL",
-        "job-model")):
+    for field, value in (
+        ("BASE_URL", "https://provider.example/v1"),
+        ("API_KEY", "job-key"),
+        ("MODEL", "job-model"),
+    ):
         monkeypatch.setenv(f"MARGIN_{job.upper()}_{field}", value)
-    assert providers.resolve_endpoint(job) == providers.ModelEndpoint("https://provider.example/v1",
-        "job-key",
-        "job-model")
+    assert providers.resolve_endpoint(job) == providers.ModelEndpoint(
+        "https://provider.example/v1", "job-key", "job-model"
+    )
     for other in before.keys() - {job}:
         assert providers.resolve_endpoint(other) == before[other]
 
@@ -89,11 +94,15 @@ def test_loopback_endpoints_need_no_key(monkeypatch, host, job):
     assert providers.resolve_endpoint(job).api_key == "ollama"
 
 
-@pytest.mark.parametrize("url",
-    [None,
-    "https://remote.example/v1",
-    "https://localhost.example/v1",
-    "https://localhost@remote.example/v1"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        None,
+        "https://remote.example/v1",
+        "https://localhost.example/v1",
+        "https://localhost@remote.example/v1",
+    ],
+)
 @pytest.mark.parametrize("job", ["embedding", "chat"])
 def test_remote_or_default_endpoint_requires_key(monkeypatch, url, job):
     if url:
@@ -106,11 +115,17 @@ def test_remote_or_default_endpoint_requires_key(monkeypatch, url, job):
 
 
 @pytest.mark.parametrize("job", ["embedding", "chat", "judge"])
-@pytest.mark.parametrize("url", [
-    "https://other.example/v1", "https://api.openai.com.attacker.example/v1",
-    "https://api.groq.com.attacker.example/v1", "https://api.openai.com@other.example/v1",
-    "http://api.openai.com/v1", "http://api.groq.com/openai/v1",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://other.example/v1",
+        "https://api.openai.com.attacker.example/v1",
+        "https://api.groq.com.attacker.example/v1",
+        "https://api.openai.com@other.example/v1",
+        "http://api.openai.com/v1",
+        "http://api.groq.com/openai/v1",
+    ],
+)
 def test_custom_remote_url_never_uses_default_credentials(monkeypatch, job, url):
     monkeypatch.setenv("OPENAI_API_KEY", "openai-must-not-leak")
     monkeypatch.setenv("GROQ_API_KEY", "groq-must-not-leak")
@@ -161,14 +176,17 @@ def test_endpoint_is_frozen_and_clients_are_cached_per_endpoint(monkeypatch):
     with pytest.raises(FrozenInstanceError):
         endpoint.model = "other"
     first = providers.get_client(endpoint)
-    assert providers.get_client(providers.ModelEndpoint(endpoint.base_url,
-        endpoint.api_key,
-        endpoint.model)) is first
+    assert (
+        providers.get_client(
+            providers.ModelEndpoint(endpoint.base_url, endpoint.api_key, endpoint.model)
+        )
+        is first
+    )
     factory.assert_called_once_with(base_url=endpoint.base_url, api_key="ollama")
     providers.get_client(providers.ModelEndpoint(endpoint.base_url, "new-key", endpoint.model))
-    providers.get_client(providers.ModelEndpoint("http://localhost:1234/v1",
-        "ollama",
-        endpoint.model))
+    providers.get_client(
+        providers.ModelEndpoint("http://localhost:1234/v1", "ollama", endpoint.model)
+    )
     providers.get_client(providers.ModelEndpoint(endpoint.base_url, "ollama", "other-model"))
     assert factory.call_count == 4
 
@@ -190,28 +208,38 @@ def test_nomic_latest_alias_shares_collection_but_version_tags_do_not():
     )
 
 
-@pytest.mark.parametrize("model",
-    ["nomic-embed-text",
-    "nomic-embed-text:latest",
-    "nomic-embed-text:v1.5",
-    "text-embedding-3-small",
-    "other-nomic-embed-text:latest"])
+@pytest.mark.parametrize(
+    "model",
+    [
+        "nomic-embed-text",
+        "nomic-embed-text:latest",
+        "nomic-embed-text:v1.5",
+        "text-embedding-3-small",
+        "other-nomic-embed-text:latest",
+    ],
+)
 @pytest.mark.parametrize("kind", ["document", "query"])
 def test_embedding_prefixes_batching_and_order(monkeypatch, model, kind):
     monkeypatch.setenv("MARGIN_EMBEDDING_MODEL", model)
     monkeypatch.setenv("MARGIN_EMBEDDING_BASE_URL", "http://localhost:11434/v1")
-    create = AsyncMock(side_effect=lambda **kwargs: SimpleNamespace(
-        data=[SimpleNamespace(embedding=[float(i)]) for i in range(len(kwargs["input"]))]
-    ))
-    monkeypatch.setattr(providers,
+    create = AsyncMock(
+        side_effect=lambda **kwargs: SimpleNamespace(
+            data=[SimpleNamespace(embedding=[float(i)]) for i in range(len(kwargs["input"]))]
+        )
+    )
+    monkeypatch.setattr(
+        providers,
         "get_client",
-        lambda endpoint: SimpleNamespace(embeddings=SimpleNamespace(create=create)))
+        lambda endpoint: SimpleNamespace(embeddings=SimpleNamespace(create=create)),
+    )
     texts = [f"text {i}" for i in range(101)]
     result = asyncio.run(providers.embed_texts(texts, kind))
     prefix = f"search_{kind}: " if model.split(":", 1)[0] == "nomic-embed-text" else ""
     assert create.call_count == 2
-    assert create.call_args_list[0].kwargs == {"model": model,
-        "input": [prefix + text for text in texts[:100]]}
+    assert create.call_args_list[0].kwargs == {
+        "model": model,
+        "input": [prefix + text for text in texts[:100]],
+    }
     assert create.call_args_list[1].kwargs["input"] == [prefix + texts[100]]
     assert result == [[float(i)] for i in range(100)] + [[0.0]]
     assert texts[0] == "text 0"
@@ -223,10 +251,16 @@ def test_ingestion_and_search_use_correct_embedding_kind(monkeypatch):
     monkeypatch.setattr(pipeline, "embed_texts", embed)
     index = Mock()
     index.count.return_value = 1
-    index.dense_search.return_value = [{
-        "text": "document", "document": "test.pdf", "document_id": "doc-1",
-        "chunk_id": 0, "page": 1, "score": 0.5,
-    }]
+    index.dense_search.return_value = [
+        {
+            "text": "document",
+            "document": "test.pdf",
+            "document_id": "doc-1",
+            "chunk_id": 0,
+            "page": 1,
+            "score": 0.5,
+        }
+    ]
     index.keyword_search.return_value = []
     monkeypatch.setattr(
         ingestion, "extract_pages", lambda contents: [{"text": "document", "page": 1}]
@@ -254,13 +288,12 @@ def test_switching_embedding_model_isolates_indexed_chunks(monkeypatch):
             )
         return collections[name]
 
-    monkeypatch.setattr(vector_store,
-        "_chroma_client",
-        SimpleNamespace(get_or_create_collection=get_collection))
-    monkeypatch.setattr(ingestion,
-        "extract_pages",
-        lambda contents: [{"page": 1,
-        "text": "old evidence"}])
+    monkeypatch.setattr(
+        vector_store, "_chroma_client", SimpleNamespace(get_or_create_collection=get_collection)
+    )
+    monkeypatch.setattr(
+        ingestion, "extract_pages", lambda contents: [{"page": 1, "text": "old evidence"}]
+    )
     monkeypatch.setattr(ingestion, "embed_texts", AsyncMock(return_value=[[0.1, 0.2]]))
     upload = UploadFile(filename="test.pdf", file=BytesIO(b"%PDF-test"))
     result = asyncio.run(ingestion.process_document(upload))
@@ -292,7 +325,8 @@ def test_empty_library_chat_needs_no_model_credentials(monkeypatch, tmp_path, ro
     if route == "/chat":
         assert response.json() == {
             "answer": "I couldn't find any relevant context in the uploaded documents.",
-            "citations": [], "sources": [],
+            "citations": [],
+            "sources": [],
         }
     else:
         assert "couldn't find any relevant context" in response.text
@@ -313,8 +347,12 @@ def test_generation_uses_chat_endpoint_for_both_modes(monkeypatch, streaming):
             choices=[SimpleNamespace(delta=SimpleNamespace(content="Answer [1]"))]
         )
 
-    response = chunks() if streaming else SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(content="Answer [1]"))]
+    response = (
+        chunks()
+        if streaming
+        else SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="Answer [1]"))]
+        )
     )
     create = AsyncMock(return_value=response)
 
@@ -332,7 +370,7 @@ def test_generation_uses_chat_endpoint_for_both_modes(monkeypatch, streaming):
         run_stream() if streaming else generation.generate_grounded_answer("question", context)
     )
     assert output
-    assert endpoints == [providers.ModelEndpoint("http://localhost:11434/v1",
-        "ollama",
-        "local-chat")]
+    assert endpoints == [
+        providers.ModelEndpoint("http://localhost:11434/v1", "ollama", "local-chat")
+    ]
     assert create.call_args.kwargs["model"] == "local-chat"

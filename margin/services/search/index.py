@@ -16,15 +16,13 @@ class SearchIndex(Protocol):
 
     def count(self) -> int: ...
 
-    def keyword_search(self,
-        question: str,
-        limit: int,
-        document_id: str | None) -> list[Candidate]: ...
+    def keyword_search(
+        self, question: str, limit: int, document_id: str | None
+    ) -> list[Candidate]: ...
 
-    def dense_search(self,
-        vector: list[float],
-        limit: int,
-        document_id: str | None) -> list[Candidate]: ...
+    def dense_search(
+        self, vector: list[float], limit: int, document_id: str | None
+    ) -> list[Candidate]: ...
 
 
 class ChromaBm25Index:
@@ -40,8 +38,15 @@ class ChromaBm25Index:
             # Chroma's union of vector sequence types is invariant; values are valid vectors.
             embeddings=cast(Embeddings, embeddings),
             documents=[chunk["text"] for chunk in chunks],
-            metadatas=[{"document_id": chunk["document_id"], "filename": chunk["filename"],
-                        "page": chunk["page"], "chunk_id": chunk["chunk_id"]} for chunk in chunks],
+            metadatas=[
+                {
+                    "document_id": chunk["document_id"],
+                    "filename": chunk["filename"],
+                    "page": chunk["page"],
+                    "chunk_id": chunk["chunk_id"],
+                }
+                for chunk in chunks
+            ],
         )
 
     def delete(self, document_id: str) -> None:
@@ -50,10 +55,9 @@ class ChromaBm25Index:
     def count(self) -> int:
         return self.collection.count()
 
-    def dense_search(self,
-        vector: list[float],
-        limit: int,
-        document_id: str | None) -> list[Candidate]:
+    def dense_search(
+        self, vector: list[float], limit: int, document_id: str | None
+    ) -> list[Candidate]:
         query_params: dict[str, Any] = {
             "query_embeddings": [vector],
             "n_results": limit,
@@ -101,9 +105,9 @@ class ChromaBm25Index:
         tokenized_corpus = [doc.lower().split() for doc in corpus]
         bm25 = BM25Okapi(tokenized_corpus)
         bm25_scores = bm25.get_scores(question.lower().split())
-        top_indices = sorted(range(len(bm25_scores)),
-            key=lambda i: bm25_scores[i],
-            reverse=True)[:limit]
+        top_indices = sorted(range(len(bm25_scores)), key=lambda i: bm25_scores[i], reverse=True)[
+            :limit
+        ]
         candidates: list[Candidate] = []
         for idx in top_indices:
             if bm25_scores[idx] <= 0:

@@ -30,8 +30,12 @@ def _time_stage(timings: dict[str, float], stage: str) -> Iterator[None]:
 
 
 async def _dense_candidates(
-    question: str, limit: int, document_id: str | None, index: SearchIndex,
-    query_vector: list[float] | None, timings: dict[str, float],
+    question: str,
+    limit: int,
+    document_id: str | None,
+    index: SearchIndex,
+    query_vector: list[float] | None,
+    timings: dict[str, float],
 ) -> list[Candidate]:
     if query_vector is None:
         with _time_stage(timings, "embedding"):
@@ -41,8 +45,12 @@ async def _dense_candidates(
 
 
 async def _find_candidates(
-    question: str, document_id: str | None, config: RetrievalConfig,
-    index: SearchIndex, query_vector: list[float] | None, timings: dict[str, float],
+    question: str,
+    document_id: str | None,
+    config: RetrievalConfig,
+    index: SearchIndex,
+    query_vector: list[float] | None,
+    timings: dict[str, float],
 ) -> list[Candidate]:
     count = index.count()
     if count == 0:
@@ -63,8 +71,12 @@ async def _find_candidates(
 
 
 async def search(
-    question: str, k: int, document_id: str | None, config: RetrievalConfig,
-    index: SearchIndex, query_vector: list[float] | None = None,
+    question: str,
+    k: int,
+    document_id: str | None,
+    config: RetrievalConfig,
+    index: SearchIndex,
+    query_vector: list[float] | None = None,
 ) -> SearchResult:
     started = perf_counter()
     timings = {stage: 0.0 for stage in ("embedding", "dense", "keyword", "fusion", "rerank")}

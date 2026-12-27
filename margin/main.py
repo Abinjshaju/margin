@@ -14,11 +14,12 @@ def _cors_origins() -> list[str]:
     configured = os.getenv("MARGIN_CORS_ORIGINS", "http://localhost:3000,http://localhost:5173")
     return [origin.strip() for origin in configured.split(",") if origin.strip()]
 
+
 app = FastAPI(
     title="Margin",
     description=(
-        'High-Performance Grounded Hybrid RAG Engine with '
-        'Layout-Aware Ingestion, RRF Fusion & Cross-Encoder Reranking'
+        "High-Performance Grounded Hybrid RAG Engine with "
+        "Layout-Aware Ingestion, RRF Fusion & Cross-Encoder Reranking"
     ),
     version="0.1.0",
 )

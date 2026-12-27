@@ -26,11 +26,9 @@ class _PdfDocument(Protocol):
 # PyMuPDF's Document constructor and iteration lack complete type annotations.
 _open_pdf = cast(Callable[..., _PdfDocument], fitz.open)
 
+
 def extract_pages(file_bytes: bytes) -> list[Page]:
-    (
-        'Extracts structured Markdown and tables using pymupdf4llm '
-        'while preserving page boundaries.'
-    )
+    "Extracts structured Markdown and tables using pymupdf4llm while preserving page boundaries."
     try:
         doc = _open_pdf(stream=file_bytes, filetype="pdf")
     except Exception as exc:
@@ -56,6 +54,3 @@ def extract_pages(file_bytes: bytes) -> list[Page]:
 
     doc.close()
     return pages
-
-
-

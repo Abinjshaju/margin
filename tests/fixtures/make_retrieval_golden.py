@@ -33,14 +33,28 @@ TEXTS = [
     "Operating margin fell as sensor production costs increased.",
 ]
 VECTORS = [
-    [1.0, 0.1, 0.2], [0.2, 1.0, 0.1], [0.4, 0.2, 0.8], [0.9, 0.4, 0.1],
-    [0.5, 0.1, 0.8], [0.1, 0.9, 0.3], [0.8, 0.1, 0.4], [0.3, 0.3, 0.9],
-    [0.1, 0.2, 1.0], [0.2, 0.8, 0.6], [0.4, 0.1, 0.9], [0.1, 1.0, 0.4],
+    [1.0, 0.1, 0.2],
+    [0.2, 1.0, 0.1],
+    [0.4, 0.2, 0.8],
+    [0.9, 0.4, 0.1],
+    [0.5, 0.1, 0.8],
+    [0.1, 0.9, 0.3],
+    [0.8, 0.1, 0.4],
+    [0.3, 0.3, 0.9],
+    [0.1, 0.2, 1.0],
+    [0.2, 0.8, 0.6],
+    [0.4, 0.1, 0.9],
+    [0.1, 1.0, 0.4],
 ]
 CHUNKS = [
-    {"text": text, "document_id": f"doc-{i // 4 + 1}",
-     "filename": f"report-{i // 4 + 1}.pdf", "page": i % 4 + 1,
-     "chunk_id": i % 4, "vector": VECTORS[i]}
+    {
+        "text": text,
+        "document_id": f"doc-{i // 4 + 1}",
+        "filename": f"report-{i // 4 + 1}.pdf",
+        "page": i % 4 + 1,
+        "chunk_id": i % 4,
+        "vector": VECTORS[i],
+    }
     for i, text in enumerate(TEXTS)
 ]
 QUESTIONS = [
@@ -79,22 +93,29 @@ class FakeCollection:
             return 1.0 - dot / norms
 
         rows = sorted(self._filtered(where), key=distance)[:n_results]
-        return {"documents": [[row["text"] for row in rows]],
-                "metadatas": [[self._metadata(row) for row in rows]],
-                "distances": [[distance(row) for row in rows]]}
+        return {
+            "documents": [[row["text"] for row in rows]],
+            "metadatas": [[self._metadata(row) for row in rows]],
+            "distances": [[distance(row) for row in rows]],
+        }
 
     def get(self, include, where=None):
         rows = self._filtered(where)
-        return {"documents": [row["text"] for row in rows],
-                "metadatas": [self._metadata(row) for row in rows]}
+        return {
+            "documents": [row["text"] for row in rows],
+            "metadatas": [self._metadata(row) for row in rows],
+        }
 
 
 class FakeRanker:
     def rerank(self, request):
         terms = set(request.query.lower().split())
         results = [
-            {**passage, "score": len(terms & set(passage["text"].lower().split())) / 5
-             + (len(passage["text"]) % 11) / 1000}
+            {
+                **passage,
+                "score": len(terms & set(passage["text"].lower().split())) / 5
+                + (len(passage["text"]) % 11) / 1000,
+            }
             for passage in request.passages
         ]
         return sorted(results, key=lambda result: result["score"], reverse=True)
@@ -106,36 +127,43 @@ async def record_cases(config=None):
     vectors = {question: vector for question, vector, _ in QUESTIONS}
     collection = FakeCollection()
     with ExitStack() as stack:
-        stack.enter_context(patch.object(retrieval,
-            "get_chroma_collection",
-            return_value=collection))
+        stack.enter_context(
+            patch.object(retrieval, "get_chroma_collection", return_value=collection)
+        )
         if find_spec("margin.services.search") is not None:
             from margin.services.search import ChromaBm25Index, pipeline, reranking
 
             embed = AsyncMock(side_effect=lambda texts, kind: [vectors[text] for text in texts])
             stack.enter_context(patch.object(pipeline, "embed_texts", embed))
-            stack.enter_context(patch.object(reranking, "get_flashrank_ranker",
-                                            return_value=FakeRanker()))
+            stack.enter_context(
+                patch.object(reranking, "get_flashrank_ranker", return_value=FakeRanker())
+            )
         else:
             embed = AsyncMock(side_effect=lambda question: vectors[question])
             stack.enter_context(patch.object(retrieval, "_embed_query", embed))
-            stack.enter_context(patch.object(retrieval, "get_flashrank_ranker",
-                                            return_value=FakeRanker()))
+            stack.enter_context(
+                patch.object(retrieval, "get_flashrank_ranker", return_value=FakeRanker())
+            )
         cases = []
         for question, _, scoped_document in QUESTIONS:
             for document_id in (None, scoped_document):
                 for use_reranker in (False, True):
-                    arguments = dict(question=question, k=5, document_id=document_id,
-                                     use_reranker=use_reranker)
+                    arguments = dict(
+                        question=question, k=5, document_id=document_id, use_reranker=use_reranker
+                    )
                     if config is None:
                         items = await retrieval.retrieve_context(**arguments)
                     else:
                         from dataclasses import replace
 
                         selected = replace(config, rerank=use_reranker)
-                        result = await pipeline.search(question, 5, document_id, selected,
-                                                       ChromaBm25Index(collection,
-                                                           selected.tokenizer))
+                        result = await pipeline.search(
+                            question,
+                            5,
+                            document_id,
+                            selected,
+                            ChromaBm25Index(collection, selected.tokenizer),
+                        )
                         items = result.items
                     cases.append({**arguments, "items": items})
     return cases

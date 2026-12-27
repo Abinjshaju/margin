@@ -19,6 +19,7 @@ class CitationReference(BaseModel):
 
 class Source(CitationReference):
     """Backwards compatibility alias for CitationReference."""
+
     pass
 
 

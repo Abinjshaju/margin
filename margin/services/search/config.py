@@ -22,5 +22,11 @@ class RetrievalConfig:
 
     @classmethod
     def baseline(cls) -> "RetrievalConfig":
-        return cls(keyword=True, dense=True, rerank=True, candidate_k=25,
-                   chunking="chars-4000", tokenizer="whitespace")
+        return cls(
+            keyword=True,
+            dense=True,
+            rerank=True,
+            candidate_k=25,
+            chunking="chars-4000",
+            tokenizer="whitespace",
+        )

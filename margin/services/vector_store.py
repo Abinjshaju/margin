@@ -28,5 +28,3 @@ def get_chroma_collection() -> Collection:
         name=collection_name(model),
         metadata={"hnsw:space": "cosine"},
     )
-
-

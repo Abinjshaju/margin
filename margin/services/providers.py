@@ -63,9 +63,7 @@ def get_client(endpoint: ModelEndpoint) -> AsyncOpenAI:
     return AsyncOpenAI(base_url=endpoint.base_url, api_key=endpoint.api_key)
 
 
-async def embed_texts(
-    texts: list[str], kind: Literal["document", "query"]
-) -> list[list[float]]:
+async def embed_texts(texts: list[str], kind: Literal["document", "query"]) -> list[list[float]]:
     endpoint = resolve_endpoint("embedding")
     client = get_client(endpoint)
     prefix = f"search_{kind}: " if endpoint.model.split(":", 1)[0] == "nomic-embed-text" else ""

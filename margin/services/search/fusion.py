@@ -31,5 +31,3 @@ def reciprocal_rank_fusion(
         item["rrf_score"] = scores[key]
         fused_items.append(item)
     return fused_items
-
-

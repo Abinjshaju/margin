@@ -9,22 +9,21 @@ from margin.services.providers import get_client, resolve_endpoint
 from margin.services.records import Candidate
 
 SYSTEM_PROMPT = (
-    'You are a precise, grounded document QA assistant. Answer '
+    "You are a precise, grounded document QA assistant. Answer "
     "the user's question using ONLY the provided context.\n\n"
     "Grounding & Synthesis Rules:\n"
-    '1. Every factual statement or key piece of information in '
-    'your answer MUST include an inline citation citing the '
-    'source number, for example [1] or [1, 2].\n'
+    "1. Every factual statement or key piece of information in "
+    "your answer MUST include an inline citation citing the "
+    "source number, for example [1] or [1, 2].\n"
     "2. Place citations directly after the sentence or clause they support.\n"
     "3. Synthesize information across narrative text, bullet points, and tables.\n"
-    '4. If the context does not contain enough information to '
+    "4. If the context does not contain enough information to "
     "answer the question, state: 'I cannot determine the answer "
     "from the uploaded documents.'\n"
     "5. Do not make up facts or extrapolate beyond the provided text."
 )
 NO_CONTEXT_ANSWER = (
-    "I couldn't find any relevant context in the uploaded "
-    'documents to answer your question.'
+    "I couldn't find any relevant context in the uploaded documents to answer your question."
 )
 _WORD_PATTERN = re.compile(r"[\w.-]+", re.UNICODE)
 _PASSAGE_PATTERN = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -76,8 +75,7 @@ def _evidence_snippet(text: str, question: str, max_chars: int = 480) -> str:
     start = max(0, min(center - max_chars // 3, len(best_passage) - max_chars))
     snippet = best_passage[start : start + max_chars].strip()
     return (
-        f"{'...' if start else ''}{snippet}"
-        f"{'...' if start + max_chars < len(best_passage) else ''}"
+        f"{'...' if start else ''}{snippet}{'...' if start + max_chars < len(best_passage) else ''}"
     )
 
 
