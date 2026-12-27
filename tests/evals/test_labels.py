@@ -134,3 +134,24 @@ def test_cohens_kappa_matches_hand_worked_example() -> None:
     assert labels.cohens_kappa(
         [(True, True), (True, False), (False, False), (False, False)]
     ) == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("tamper", ["row_fingerprint", "duplicate_grade"])
+def test_labels_refuse_tampered_row_fingerprint_or_duplicate_grade_row(
+    tmp_path, monkeypatch, tamper
+) -> None:
+    directory = _run_complete_judge(tmp_path, monkeypatch)
+    grades_path = directory / "runs" / "before-vs-after-grades.jsonl"
+    rows = [json.loads(line) for line in grades_path.read_text().splitlines()]
+    if tamper == "row_fingerprint":
+        for r in rows:
+            if r.get("kind") == "grade":
+                r["fingerprint"] = "other-run"
+                break
+    else:
+        g = next(r for r in rows if r.get("kind") == "grade")
+        rows.insert(-1, dict(g))
+    grades_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+
+    with pytest.raises(ValueError):
+        labels.export_labels("before", "after", data_dir=directory, count=6)

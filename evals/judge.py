@@ -64,17 +64,11 @@ class GradingOutcome:
 
 def _load_finished_answers(data_dir: Path, variant: str) -> LoadedAnswers:
     path = data_dir / "runs" / f"{variant}-answers.jsonl"
-    if not path.exists():
-        raise ValueError(f"Answer log not found for variant {variant}: {path}")
-    records = results.read_jsonl(path)
-    if not records:
-        raise ValueError(f"Answer log is empty for variant {variant}")
-    statuses = [row.get("status") for row in records if row.get("kind") == "status"]
-    if not statuses or statuses[-1] != "complete":
-        raise ValueError(f"Answer log for {variant} is not complete (status: {statuses})")
-    prov = records[0]["provenance"]
-    rows = {row["question_id"]: row for row in records if row.get("kind") == "answer"}
-    return LoadedAnswers(variant, records[0]["fingerprint"], prov, rows)
+    fp, prov, item_rows = results.load_finished_log(
+        path, "answer", lambda row: str(row["question_id"])
+    )
+    rows = {str(row["question_id"]): row for row in item_rows}
+    return LoadedAnswers(variant, fp, prov, rows)
 
 
 def _validate_pair(before: LoadedAnswers, after: LoadedAnswers) -> None:
@@ -87,6 +81,8 @@ def _validate_pair(before: LoadedAnswers, after: LoadedAnswers) -> None:
         "sample_text_hash",
         "prompt_sha256",
         "context_limit",
+        "provider_fingerprint",
+        "chat_provider_fingerprint",
     ):
         if b_prov.get(key) != a_prov.get(key):
             raise ValueError(f"Answer logs differ on {key}")

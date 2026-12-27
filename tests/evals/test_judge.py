@@ -199,6 +199,34 @@ def test_judge_same_day_and_next_day_resume_from_request_rows(tmp_path, monkeypa
     assert path is not None and calls == 3
 
 
+def _tamper_answer_log(rows: list[dict], mismatch: str) -> list[dict]:
+    if mismatch == "unfinished":
+        return [r for r in rows if r.get("kind") != "status"]
+    if mismatch == "invalid":
+        rows[-1]["status"] = "invalid"
+        return rows
+    if mismatch == "questions":
+        return [r for r in rows if r.get("question_id") != "q-2"]
+    if mismatch == "chat_model":
+        rows[0]["provenance"]["models"]["chat"] = "other-chat"
+        return rows
+    if mismatch == "embedding_model":
+        rows[0]["provenance"]["models"]["embedding"] = "other-embed"
+        return rows
+    if mismatch == "row_fingerprint":
+        for row in rows:
+            if row.get("kind") == "answer":
+                row["fingerprint"] = "tampered"
+                break
+        return rows
+    if mismatch == "duplicate_row":
+        ans = next(r for r in rows if r.get("kind") == "answer")
+        rows.insert(-1, dict(ans))
+        return rows
+    rows[0]["provenance"][mismatch] = "changed"
+    return rows
+
+
 @pytest.mark.parametrize(
     "mismatch",
     [
@@ -213,6 +241,10 @@ def test_judge_same_day_and_next_day_resume_from_request_rows(tmp_path, monkeypa
         "dataset_revision",
         "sample_hash",
         "sample_text_hash",
+        "provider_fingerprint",
+        "chat_provider_fingerprint",
+        "row_fingerprint",
+        "duplicate_row",
     ],
 )
 def test_judge_refuses_invalid_or_mismatched_answer_logs(tmp_path, monkeypatch, mismatch) -> None:
@@ -221,19 +253,7 @@ def test_judge_refuses_invalid_or_mismatched_answer_logs(tmp_path, monkeypatch, 
     if mismatch == "missing":
         after_path.unlink()
     else:
-        rows = results.read_jsonl(after_path)
-        if mismatch == "unfinished":
-            rows = [r for r in rows if r.get("kind") != "status"]
-        elif mismatch == "invalid":
-            rows[-1]["status"] = "invalid"
-        elif mismatch == "questions":
-            rows = [r for r in rows if r.get("question_id") != "q-2"]
-        elif mismatch == "chat_model":
-            rows[0]["provenance"]["models"]["chat"] = "other-chat"
-        elif mismatch == "embedding_model":
-            rows[0]["provenance"]["models"]["embedding"] = "other-embed"
-        else:
-            rows[0]["provenance"][mismatch] = "changed"
+        rows = _tamper_answer_log(results.read_jsonl(after_path), mismatch)
         after_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
 
     with pytest.raises(ValueError):

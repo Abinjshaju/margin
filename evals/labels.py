@@ -34,17 +34,10 @@ def _load_finished_grades(
     data_dir: Path, before: str, after: str
 ) -> tuple[str, str, list[dict[str, Any]]]:
     path = data_dir / "runs" / f"{before}-vs-{after}-grades.jsonl"
-    if not path.exists():
-        raise ValueError(f"Grades log not found: {path}")
-    records = results.read_jsonl(path)
-    if not records:
-        raise ValueError("Grades log is empty")
-    statuses = [row.get("status") for row in records if row.get("kind") == "status"]
-    if not statuses or statuses[-1] != "complete":
-        raise ValueError(f"Grades log is not complete (status: {statuses})")
-    fingerprint = str(records[0]["fingerprint"])
-    judge_model = str(records[0]["provenance"]["judge_model"])
-    grades = [row for row in records if row.get("kind") == "grade"]
+    fingerprint, prov, grades = results.load_finished_log(
+        path, "grade", lambda row: (str(row["variant"]), str(row["question_id"]))
+    )
+    judge_model = str(prov["judge_model"])
     return fingerprint, judge_model, grades
 
 

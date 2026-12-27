@@ -27,9 +27,14 @@ def _variant_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
         if graded
         else 0.0,
         "mean_completeness": fmean(completeness_vals) if completeness_vals else None,
-        "correct_refusals": sum(1 for row in info_not_found if row["grade"]["declined"]),
+        "correct_refusals": sum(
+            1 for row in info_not_found if row["grade"]["correct"] and row["grade"]["declined"]
+        ),
         "correct_refusal_rate": (
-            fmean(1.0 if row["grade"]["declined"] else 0.0 for row in info_not_found)
+            fmean(
+                1.0 if (row["grade"]["correct"] and row["grade"]["declined"]) else 0.0
+                for row in info_not_found
+            )
             if info_not_found
             else None
         ),

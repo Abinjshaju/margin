@@ -3,7 +3,7 @@
 import json
 import os
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Hashable, Mapping
 from pathlib import Path
 from statistics import fmean
 from typing import Any
@@ -25,6 +25,34 @@ def read_jsonl(path: Path, *, truncate_torn: bool = False) -> list[dict[str, Any
         with path.open("r+b") as stream:
             stream.truncate(sum(map(len, lines)))
     return records
+
+
+def load_finished_log(
+    path: Path, item_kind: str, key_fn: Callable[[dict[str, Any]], Hashable]
+) -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
+    """Validate header, per-row fingerprints, final complete status, and item uniqueness."""
+    if not path.exists():
+        raise ValueError(f"Run log not found: {path}")
+    records = read_jsonl(path)
+    if not records or records[0].get("kind") != "run" or "provenance" not in records[0]:
+        raise ValueError(f"Run log is missing its header record: {path}")
+    fp = str(records[0].get("fingerprint") or "")
+    if not fp or any(row.get("fingerprint") != fp for row in records):
+        raise ValueError(f"Run log has mismatched fingerprints: {path}")
+    statuses = [row.get("status") for row in records if row.get("kind") == "status"]
+    if not statuses or statuses[-1] != "complete":
+        raise ValueError(f"Run log is not complete (status={statuses}): {path}")
+
+    items: list[dict[str, Any]] = []
+    seen: set[Hashable] = set()
+    for row in records:
+        if row.get("kind") == item_kind:
+            key = key_fn(row)
+            if key in seen:
+                raise ValueError(f"Duplicate {item_kind} record {key!r} in {path}")
+            seen.add(key)
+            items.append(row)
+    return fp, dict(records[0]["provenance"]), items
 
 
 class RunLog:

@@ -18,20 +18,9 @@ class LoadedRun:
 
 
 def _load_finished_run(log_path: Path, expected_split: str) -> LoadedRun:
-    if not log_path.exists():
-        raise ValueError(f"Run log not found: {log_path}")
-    records = results.read_jsonl(log_path)
-    if not records or records[0].get("kind") != "run":
-        raise ValueError(f"Run log is missing its header record: {log_path}")
-    fp = str(records[0].get("fingerprint") or "")
-    if not fp or any(row.get("fingerprint") != fp for row in records):
-        raise ValueError(f"Run log has mismatched fingerprints: {log_path}")
-
-    statuses = [row.get("status") for row in records if row.get("kind") == "status"]
-    if not statuses or statuses[-1] != "complete":
-        raise ValueError(f"Run log is not complete (status={statuses}): {log_path}")
-
-    provenance = dict(records[0]["provenance"])
+    fp, provenance, items = results.load_finished_log(
+        log_path, "question", lambda row: (str(row["setup"]), str(row["question_id"]))
+    )
     settings = provenance.get("settings") or {}
     if settings.get("partial") is True:
         raise ValueError(f"Partial runs cannot be compared: {log_path}")
@@ -41,9 +30,8 @@ def _load_finished_run(log_path: Path, expected_split: str) -> LoadedRun:
         )
 
     by_setup: dict[str, dict[str, dict[str, float]]] = defaultdict(dict)
-    for row in records:
-        if row.get("kind") == "question":
-            by_setup[str(row["setup"])][str(row["question_id"])] = dict(row["metrics"])
+    for row in items:
+        by_setup[str(row["setup"])][str(row["question_id"])] = dict(row["metrics"])
     if not by_setup:
         raise ValueError(f"Run log contains no scored questions: {log_path}")
     return LoadedRun(fingerprint=fp, provenance=provenance, by_setup=dict(by_setup))
