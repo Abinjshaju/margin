@@ -44,7 +44,7 @@ event leaves citation and text callbacks unchanged.
 
 ```bash
 python -m evals prepare
-python -m evals prepare --data-dir /path/to/dataset --update
+python -m evals prepare --data-dir /path/to/dataset
 .venv/bin/python -m pytest tests/evals -q
 ```
 
@@ -66,6 +66,38 @@ Binary nDCG@k discounts expected-document hits by rank and normalizes against id
 Metrics require unique ranked IDs and nonempty expected sets. Paired bootstrap returns
 mean(after − before) and a 95% percentile interval from 10,000 question resamples.
 This sample is easier than the full corpus; do not compare its scores with the public leaderboard.
+
+## Retrieval runner
+
+```bash
+python -m evals run --smoke
+export MARGIN_EMBEDDING_BASE_URL=http://localhost:11434/v1
+export MARGIN_EMBEDDING_MODEL=nomic-embed-text
+python -m evals run --split tuning --variant baseline
+python -m evals run --split heldout --variant baseline --setups all
+python -m evals run --split tuning --variant timing --setups hybrid-rerank --limit-documents 500 --limit-questions 30
+```
+
+Real runs require clean tracked files, prepared data and machine chip/memory
+information. The default `--max-cost 0` refuses paid hosts. `--data-dir` selects
+the prepared folder. Setups are `keyword`, `dense`, `hybrid`, `hybrid-rerank`;
+each requests 25 chunks, then scores unique documents at their best rank.
+Questions without expected documents are counted and skipped for quality scores.
+
+SQLite caches document/query embeddings by model, kind and text. Isolated Chroma
+indexes have completion markers; interrupted builds rebuild from cached vectors.
+Raw JSONL under the data folder resumes only with the same fingerprint; a changed
+commit, model, sample or settings requires another variant. Reranker failures
+invalidate the run. Token counts include the Nomic prefix without truncation or
+padding; the summary counts chunks over 2,048 embedding tokens.
+
+Quality comparisons reuse candidate searches only within each question. Speed
+uses fresh query embeddings and an unwrapped hybrid-rerank index: one warm-up,
+then the first 30 split questions, with P50/P95 per stage. Complete full runs
+write `evals/results/<variant>-<split>.json`; any limit marks a run partial and
+keeps its summary under the data folder. Smoke uses invented data and fake models
+in a temporary folder and publishes no benchmark summary. CI runs the offline
+tests, smoke and frontend checks without secrets.
 
 ## Live RAG benchmark
 

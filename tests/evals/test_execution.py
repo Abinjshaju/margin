@@ -1,0 +1,240 @@
+import asyncio
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from evals import embed_cache, execution, indexing, provenance, results, runner
+from evals.embed_cache import EmbeddingCache
+from evals.indexing import BuiltIndex
+from evals.manifest import ids_hash
+from evals.records import Document, Question
+from evals.results import InvalidRun, RunLog
+from evals.setups import SETUPS
+from evals.smoke import FakeRanker
+from margin.services.providers import ModelEndpoint
+from margin.services.search import pipeline, reranking
+
+
+@pytest.fixture
+def offline_run(tmp_path, monkeypatch):
+    documents = [
+        Document("a", "wiki", "Amber title", "amber project"),
+        Document("b", "wiki", "Birch title", "birch project"),
+    ]
+    questions = [
+        Question("q-a", "basic", "amber", ("a",), "", ()),
+        Question("q-b", "basic", "birch", ("b",), "", ()),
+        Question("q-skip", "info_not_found", "absent", (), "", ()),
+    ]
+    sample = tmp_path / "sample.jsonl"
+    sample.write_text(
+        "\n".join(
+            json.dumps({"id": doc.id, "source": doc.source, "title": doc.title, "text": doc.text})
+            for doc in documents
+        )
+        + "\n"
+    )
+    description = SimpleNamespace(
+        revision="test-revision",
+        sample_size=2,
+        sample_ids_sha256=ids_hash(["a", "b"]),
+        source_counts={"wiki": 2},
+    )
+    monkeypatch.setattr(runner, "load_manifest", lambda: description)
+    monkeypatch.setattr(runner, "load_questions", lambda *args: questions)
+    monkeypatch.setattr(runner, "require_clean_checkout", lambda: "test-commit")
+    endpoint = ModelEndpoint("http://localhost/v1", "ollama", "fixed-vectors")
+    monkeypatch.setattr(runner, "resolve_endpoint", lambda job: endpoint)
+    monkeypatch.setattr(runner, "token_counter", lambda: lambda text: 10)
+    monkeypatch.setattr(
+        provenance, "machine_info", lambda: {"chip": "test-chip", "memory_bytes": 1024}
+    )
+    monkeypatch.setattr(results, "RESULTS_DIR", tmp_path / "published")
+    monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: FakeRanker())
+
+    async def embed(texts, kind):
+        return [[1.0, 0.0] if "amber" in text else [0.0, 1.0] for text in texts]
+
+    cached = AsyncMock(side_effect=embed)
+    live = AsyncMock(side_effect=embed)
+    monkeypatch.setattr(embed_cache, "embed_texts", cached)
+    monkeypatch.setattr(pipeline, "embed_texts", live)
+    return tmp_path, cached, live
+
+
+def test_complete_real_path_records_provenance_and_resumes_without_model_calls(offline_run) -> None:
+    directory, cached, live = offline_run
+    path = runner.run(list(SETUPS), "tuning", "test", data_dir=directory)
+    summary = json.loads(path.read_text())
+    assert path.parent == results.RESULTS_DIR
+    assert summary["status"] == "complete" and summary["skipped_count"] == 1
+    assert summary["question_count"] == 2
+    assert summary["provenance"]["commit"] == "test-commit"
+    assert summary["provenance"]["dataset_revision"] == "test-revision"
+    assert summary["provenance"]["models"]["embedding"] == "fixed-vectors"
+    assert summary["provenance"]["machine"]["chip"] == "test-chip"
+    assert summary["speed"]["cached"] is False and summary["speed"]["question_count"] == 3
+    assert live.await_count == 4  # one warm-up plus three fresh query embeddings
+    for setup in summary["setups"].values():
+        assert setup["question_count"] == setup["by_type"]["basic"]["question_count"] == 2
+    encoded = json.dumps(summary)
+    assert str(directory) not in encoded and "ollama" not in encoded
+    assert "hostname" not in encoded and "username" not in encoded
+    original = path.read_bytes()
+    cached.reset_mock()
+    live.reset_mock()
+    assert runner.run(list(SETUPS), "tuning", "test", data_dir=directory).read_bytes() == original
+    cached.assert_not_awaited()
+    live.assert_not_awaited()
+
+
+def test_interrupted_quality_resumes_cached_embeddings_and_finished_rows(offline_run) -> None:
+    directory, cached, live = offline_run
+    original = cached.side_effect
+
+    async def interrupt(texts, kind):
+        if texts == ["birch"] and kind == "query":
+            raise RuntimeError("interrupted")
+        return await original(texts, kind)
+
+    cached.side_effect = interrupt
+    with pytest.raises(RuntimeError, match="interrupted"):
+        runner.run(list(SETUPS), "tuning", "resume", data_dir=directory)
+    assert not results.RESULTS_DIR.exists()
+    cached.side_effect = original
+    cached.reset_mock()
+    result = runner.run(list(SETUPS), "tuning", "resume", data_dir=directory)
+    assert json.loads(result.read_text())["question_count"] == 2
+    cached.assert_awaited_once_with(["birch"], kind="query")
+    rows = [
+        json.loads(line)
+        for line in (directory / "runs/resume-tuning.jsonl").read_text().splitlines()
+    ]
+    finished = [(row["question_id"], row["setup"]) for row in rows if row["kind"] == "question"]
+    assert len(finished) == len(set(finished)) == 8
+
+
+def test_partial_run_never_writes_a_committed_summary(offline_run) -> None:
+    directory, _, _ = offline_run
+    path = runner.run(
+        ["dense"], "tuning", "limited", data_dir=directory, limit_documents=1, limit_questions=1
+    )
+    assert path.parent == directory / "runs"
+    summary = json.loads(path.read_text())
+    assert summary["status"] == "partial"
+    assert summary["provenance"]["settings"]["partial"] is True
+    assert not results.RESULTS_DIR.exists()
+    with pytest.raises(ValueError, match="Partial"):
+        results.write_summary(results.RESULTS_DIR / "forbidden.json", summary)
+
+
+def test_reranker_failure_invalidates_whole_run_and_writes_no_summary(
+    offline_run, monkeypatch
+) -> None:
+    directory, _, _ = offline_run
+    monkeypatch.setattr(
+        reranking, "get_flashrank_ranker", Mock(side_effect=RuntimeError("unavailable"))
+    )
+    with pytest.raises(InvalidRun):
+        runner.run(list(SETUPS), "tuning", "invalid", data_dir=directory)
+    assert not results.RESULTS_DIR.exists()
+    rows = [
+        json.loads(line)
+        for line in (directory / "runs/invalid-tuning.jsonl").read_text().splitlines()
+    ]
+    assert rows[-1]["status"] == "invalid"
+
+
+def test_dirty_checkout_is_refused_before_resolving_a_provider(tmp_path, monkeypatch) -> None:
+    dirty = Mock(return_value=SimpleNamespace(returncode=1))
+    monkeypatch.setattr(provenance.subprocess, "run", dirty)
+    endpoint = Mock(side_effect=AssertionError("Provider must not resolve"))
+    monkeypatch.setattr(runner, "resolve_endpoint", endpoint)
+    with pytest.raises(ValueError, match="uncommitted"):
+        runner.run(["dense"], "tuning", "dirty", data_dir=tmp_path)
+    endpoint.assert_not_called()
+
+
+def test_speed_pass_runs_first_30_questions_without_candidate_or_embedding_cache(
+    tmp_path, monkeypatch
+) -> None:
+    items = [
+        {"document_id": doc, "document": doc, "text": doc, "page": 1, "chunk_id": 0, "score": 0.9}
+        for doc in ("a", "b")
+    ]
+    index = SimpleNamespace(
+        count=lambda: 2, dense_search=Mock(return_value=items), keyword_search=Mock(return_value=[])
+    )
+    built = BuiltIndex(index, 2, 0, tmp_path / "complete.json")
+    questions = [Question(f"q{i}", "unscorable", f"question{i}", (), "", ()) for i in range(35)]
+    live = AsyncMock(return_value=[[0.1]])
+    monkeypatch.setattr(pipeline, "embed_texts", live)
+    monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: FakeRanker())
+    with EmbeddingCache(tmp_path / "cache.sqlite3") as cache:
+        log = RunLog(tmp_path / "speed.jsonl", {"commit": "test"})
+        context = execution.Execution(
+            built,
+            questions,
+            ["dense"],
+            ModelEndpoint("http://localhost", "ollama", "fixed"),
+            0,
+            cache,
+            log,
+        )
+        summary = asyncio.run(execution.execute(context))
+    assert (
+        live.await_count == index.dense_search.call_count == index.keyword_search.call_count == 31
+    )
+    assert live.await_args_list[0].args == (["question0"],)
+    assert [row["question_id"] for row in log.rows if row["kind"] == "speed"] == [
+        f"q{i}" for i in range(30)
+    ]
+    assert summary["speed"]["question_count"] == 30
+    assert all(row["p95"] >= row["p50"] >= 0 for row in summary["speed"]["stages_ms"].values())
+
+
+def test_token_counter_disables_limits_on_a_clone_only(monkeypatch) -> None:
+    from tokenizers import Tokenizer, models, pre_tokenizers
+
+    tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0, "word": 1}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    tokenizer.enable_truncation(max_length=2)
+    tokenizer.enable_padding(length=4)
+    monkeypatch.setattr(
+        indexing, "get_flashrank_ranker", lambda: SimpleNamespace(tokenizer=tokenizer)
+    )
+    count = indexing.token_counter()
+    assert count("word " * 2049) == 2049
+    assert tokenizer.truncation["max_length"] == 2 and tokenizer.padding["length"] == 4
+
+
+def test_unavailable_hardware_is_explicit_and_real_runs_are_refused(monkeypatch) -> None:
+    monkeypatch.setattr(provenance, "_machine_probe", Mock(side_effect=PermissionError()))
+    machine = provenance.machine_info()
+    assert machine["chip"] is None and machine["memory_bytes"] is None
+    endpoint = ModelEndpoint("http://localhost", "ollama", "fixed")
+    with pytest.raises(ValueError, match="machine"):
+        provenance.provenance("commit", "revision", "hash", endpoint, {"setup_names": []})
+    smoke = provenance.provenance(
+        "commit", "revision", "hash", endpoint, {"setup_names": [], "smoke": True}
+    )
+    assert smoke["machine"]["chip"] is None
+
+
+def test_tokenizer_initialization_failure_invalidates_before_embedding(
+    offline_run, monkeypatch
+) -> None:
+    directory, cached, live = offline_run
+    monkeypatch.setattr(runner, "token_counter", Mock(side_effect=RuntimeError("bad archive")))
+    with pytest.raises(InvalidRun, match="Tokenizer"):
+        runner.run(["dense"], "tuning", "bad-tokenizer", data_dir=directory)
+    assert not results.RESULTS_DIR.exists()
+    rows = [
+        json.loads(line)
+        for line in (directory / "runs/bad-tokenizer-tuning.jsonl").read_text().splitlines()
+    ]
+    assert rows[-1]["status"] == "invalid"
+    cached.assert_not_awaited()
+    live.assert_not_awaited()

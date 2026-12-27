@@ -1,0 +1,121 @@
+"""Fingerprint-checked append-only progress and complete-run summaries."""
+
+import json
+import os
+from collections import defaultdict
+from collections.abc import Mapping
+from pathlib import Path
+from statistics import fmean
+from typing import Any
+
+from evals.identity import fingerprint
+from evals.scoring import InvalidRun as InvalidRun
+
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
+
+
+class RunLog:
+    def __init__(self, path: Path, identity: dict[str, Any]) -> None:
+        self.path, self.identity = path, identity
+        self.fingerprint = fingerprint(identity)
+        self.rows: list[dict[str, Any]] = []
+        self.finished: set[tuple[str, str]] = set()
+        self.status = "running"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists():
+            self._restore()
+        else:
+            self.append({"kind": "run", "provenance": identity})
+
+    def _restore(self) -> None:
+        raw = self.path.read_bytes()
+        lines = raw.splitlines(keepends=True)
+        if lines and not lines[-1].endswith(b"\n"):
+            lines.pop()
+        records = [json.loads(line) for line in lines]
+        if not records or records[0].get("fingerprint") != self.fingerprint:
+            raise ValueError("Run fingerprint differs; use a different variant for changed inputs")
+        if any(row.get("fingerprint") != self.fingerprint for row in records):
+            raise ValueError("Raw result contains a mismatched fingerprint")
+        for row in records:
+            self._remember(row)
+        if self.status == "invalid":
+            raise InvalidRun("This run is invalid; it cannot resume or produce a summary")
+        # Remove torn bytes before appending, otherwise the next record would join them.
+        with self.path.open("r+b") as stream:
+            stream.truncate(sum(map(len, lines)))
+
+    def _remember(self, row: dict[str, Any]) -> None:
+        self.rows.append(row)
+        if row["kind"] == "question":
+            self.finished.add((row["question_id"], row["setup"]))
+        if row["kind"] == "status":
+            self.status = row["status"]
+
+    def append(self, row: Mapping[str, object]) -> None:
+        record = {**row, "fingerprint": self.fingerprint}
+        if row["kind"] in {"question", "speed"}:
+            record["provenance"] = self.identity
+        with self.path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record, sort_keys=True) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        self._remember(record)
+
+    def invalidate(self, reason: str) -> None:
+        self.append({"kind": "status", "status": "invalid", "reason": reason})
+
+
+def _aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    names = rows[0]["metrics"].keys()
+    distinct = [row["distinct_documents"] for row in rows]
+    return {
+        "question_count": len(rows),
+        "means": {name: fmean(row["metrics"][name] for row in rows) for name in names},
+        "distinct_documents": {"mean": fmean(distinct), "min": min(distinct), "max": max(distinct)},
+    }
+
+
+def summarize(
+    log: RunLog, index_stats: dict[str, Any], speed: dict[str, Any], skipped: int
+) -> dict[str, Any]:
+    if log.status == "invalid":
+        raise InvalidRun("Invalid runs cannot produce a summary")
+    if log.status not in {"complete", "partial"}:
+        raise ValueError("Only finished runs can produce a summary")
+    groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in log.rows:
+        if row["kind"] == "question":
+            groups[row["setup"]].append(row)
+    setups = {}
+    for setup, rows in sorted(groups.items()):
+        kinds = sorted({row["type"] for row in rows})
+        setups[setup] = {
+            **_aggregate(rows),
+            "by_type": {
+                kind: _aggregate([row for row in rows if row["type"] == kind]) for kind in kinds
+            },
+        }
+    return {
+        "status": log.status,
+        "provenance": log.identity,
+        "setups": setups,
+        "question_count": len(
+            {row["question_id"] for row in log.rows if row["kind"] == "question"}
+        ),
+        "skipped_count": skipped,
+        "speed": speed,
+        **index_stats,
+    }
+
+
+def write_summary(path: Path, summary: dict[str, Any]) -> Path:
+    if summary["status"] == "invalid":
+        raise InvalidRun("Invalid runs cannot be published")
+    if summary["status"] == "partial" and path.resolve().is_relative_to(RESULTS_DIR.resolve()):
+        raise ValueError("Partial runs cannot write a committed summary")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".json.part")
+    partial.write_text(json.dumps(summary, sort_keys=True, indent=2) + "\n")
+    partial.replace(path)
+    return path

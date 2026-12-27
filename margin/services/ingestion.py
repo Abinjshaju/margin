@@ -44,9 +44,7 @@ def _overlapping_paragraphs(previous: str, paragraph: str, size: int, overlap: i
     return [paragraph]
 
 
-def _chunk_page_text(
-    text: str, page: int, chunk_size: int = 4000, overlap: int = 300
-) -> list[Page]:
+def chunk_page_text(text: str, page: int, chunk_size: int = 4000, overlap: int = 300) -> list[Page]:
     """Keep paragraphs together and preserve the existing page-local overlap."""
     cleaned_text = text.strip()
     if not cleaned_text:
@@ -87,7 +85,7 @@ async def process_document(file: UploadFile) -> DocumentUploadResponse:
 
     all_chunks: list[Page] = []
     for page_item in pages:
-        page_chunks = _chunk_page_text(page_item["text"], page=page_item["page"])
+        page_chunks = chunk_page_text(page_item["text"], page=page_item["page"])
         all_chunks.extend(page_chunks)
 
     if not all_chunks:

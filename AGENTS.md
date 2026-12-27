@@ -23,7 +23,9 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `margin/services/retrieval.py`: `retrieve` returns search results for routes; four-parameter `retrieve_context` returns only items.
 - `margin/services/records.py`: typed page, indexed chunk and candidate contracts.
 - `frontend/`: independent React application; communicate through `frontend/src/api.ts`.
-- `evals/`: pinned public dataset preparation, deterministic artifacts and document metrics.
+- `evals/`: pinned dataset preparation, document metrics, resumable search runner and offline smoke.
+- `evals/results/`: complete evaluation summaries; raw logs, embeddings and indexes stay in ignored data folders.
+- `.github/workflows/checks.yml`: offline backend, smoke and frontend checks.
 - `tests/evals/`: offline Parquet fixture, sampling, verification and metric regressions.
 - `tests/test_security_boundaries.py`: fast local boundary tests.
 - `tests/test_core_behaviors.py`: deterministic ingestion, citation, packaging, and configuration regressions.

@@ -1,4 +1,4 @@
-"""Prepare evaluation data without loading application or model providers."""
+"""Prepare data or run reproducible retrieval evaluations."""
 
 import argparse
 from pathlib import Path
@@ -15,7 +15,19 @@ def main() -> None:
     command.add_argument(
         "--update", action="store_true", help="Replace differing recorded artifacts"
     )
+    evaluation = commands.add_parser("run", help="Run search comparisons or an offline smoke test")
+    evaluation.add_argument("--smoke", action="store_true")
+    evaluation.add_argument("--split", choices=("tuning", "heldout"))
+    evaluation.add_argument("--variant")
+    evaluation.add_argument("--setups", default="all")
+    evaluation.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    evaluation.add_argument("--max-cost", type=float, default=0.0)
+    evaluation.add_argument("--limit-documents", type=int)
+    evaluation.add_argument("--limit-questions", type=int)
     arguments = parser.parse_args()
+    if arguments.command == "run":
+        _run_command(parser, arguments)
+        return
     try:
         description = prepare(arguments.data_dir, update=arguments.update)
     except (ValueError, OSError) as error:
@@ -25,6 +37,40 @@ def main() -> None:
         f"{len(description.splits['tuning'])} tuning / "
         f"{len(description.splits['heldout'])} held-out questions"
     )
+
+
+def _run_command(parser: argparse.ArgumentParser, arguments: argparse.Namespace) -> None:
+    from evals.embed_cache import EmbeddingUnavailable
+    from evals.runner import run
+    from evals.scoring import InvalidRun
+    from evals.setups import select_setups
+    from evals.smoke import run_smoke
+
+    try:
+        if arguments.smoke:
+            summary = run_smoke()
+            print(
+                f"Smoke passed: {len(summary['setups'])} setups, "
+                f"{summary['question_count']} scored questions, {summary['skipped_count']} skipped"
+            )
+            return
+        if not arguments.split or not arguments.variant:
+            parser.error("real runs require --split and --variant")
+        path = run(
+            select_setups(arguments.setups),
+            arguments.split,
+            arguments.variant,
+            arguments.max_cost,
+            data_dir=arguments.data_dir,
+            limit_documents=arguments.limit_documents,
+            limit_questions=arguments.limit_questions,
+        )
+        label = "Partial run" if arguments.limit_documents or arguments.limit_questions else "Run"
+        print(f"{label} saved: {path.name}")
+    except (ValueError, OSError, EmbeddingUnavailable, InvalidRun) as error:
+        parser.exit(1, f"Evaluation stopped: {error}\n")
+    except KeyboardInterrupt:
+        parser.exit(130, "Interrupted; this run can be resumed with the same command\n")
 
 
 if __name__ == "__main__":
