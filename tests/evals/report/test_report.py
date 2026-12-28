@@ -80,7 +80,7 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
     assert payload["answers"]["final_p5"]["status"] == "complete"
     assert payload["answers"]["final"]["status"] == "complete"
     assert len(payload["tuning_answers"]) == 3
-    assert payload["grades"]["status"] == "not measured yet"
+    assert payload["grades"]["status"] == "complete"
     assert payload["agreement"]["status"] == "not measured yet"
 
     # Separate tuning vs held-out sections, plus held-out by-setup and by-type tables
@@ -101,7 +101,8 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
         "at least as many held-out answers right as the baseline",
         "private judge (Codex)",
         "held-out questions had been looked at once",
-        "public grades are pending",
+        "public grades are reported below",
+        "see answer-grade section below",
         "remain the app default",
         "tokens256-tuning",
         "tokens384-tuning",
@@ -152,6 +153,24 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
     assert "baseline-cached-tuning" not in tuning_section
     assert "**[kept]**" not in md
     assert "(clear improvement)" not in md.split("## Held-Out Results")[0]
+
+
+def test_report_pending_grade_wording_when_grades_file_missing(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    (results_dir / "baseline-vs-final-grades.json").unlink()
+
+    md_path, json_path = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+    )
+    md = md_path.read_text(encoding="utf-8")
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+
+    assert payload["grades"]["status"] == "not measured yet"
+    assert payload["agreement"]["status"] == "not measured yet"
+    assert "public answer grades are pending" in payload["summary"]["heldout_status"]
+    assert "public grades are pending" in payload["selection_rule"]
+    assert "public grades are pending" in md
 
 
 def test_report_refuses_file_from_wrong_build(tmp_path: Path) -> None:
@@ -541,6 +560,7 @@ def test_report_renders_answer_tokens_and_price_not_set(tmp_path: Path, monkeypa
     }
     (results_dir / "final-answers.json").unlink(missing_ok=True)
     (results_dir / "first-build" / "final-answers.json").unlink(missing_ok=True)
+    (results_dir / "baseline-vs-final-grades.json").unlink(missing_ok=True)
     (results_dir / "baseline-answers.json").write_text(json.dumps(answers_payload))
 
     for role in ("embedding", "answer", "judge"):

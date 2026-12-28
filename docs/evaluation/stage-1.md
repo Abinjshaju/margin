@@ -6,12 +6,12 @@
 
 - **Tested:** 4 tuning candidate changes and held-out runs.
 - **Kept in app (`RetrievalConfig.app_default()`):** `chars-4000 + whitespace`.
-- **Held-out outcome:** Across both index builds, clear held-out search gains held for: recall@5, recall@25 (recall@5 only narrowly excludes zero in the second build; mrr@10, ndcg@10 cleared only in the first build); public answer grades are pending.
+- **Held-out outcome:** Across both index builds, clear held-out search gains held for: recall@5, recall@25 (recall@5 only narrowly excludes zero in the second build; mrr@10, ndcg@10 cleared only in the first build); see answer-grade section below.
 - **Speed:** With identical settings (chars-4000, whitespace), reusing the in-memory BM25 keyword index reduced tuning P50 total latency from 5389.8 ms (first-build/baseline-tuning) to 1292.8 ms (first-build/baseline-cached-tuning).
 
 ## Selection Rule and All Tried Changes
 
-1) First index build: tuning and held-out searches ran, plus 100 held-out answers for baseline and `tokens-384 + normalized` (5 passages). The search rule was set first: choose tuning candidates by higher full-search (`hybrid-rerank`) nDCG@10 with Recall@5 not falling by more than 0.01. 2) A private early read of those first held-out answers showed the 5-passage short chunks did worse, so held-out questions had been looked at once. 3) Three setups were then answered on 100 tuning questions (`baseline`, `normalized`, and `tokens-384 + normalized` with 12 passages); a private judge (Codex) chose `tokens-384 + normalized` with 12 passages on tuning. 4) Before running it on held-out questions, an answer rule was added: keep a candidate only if it gets at least as many held-out answers right as the baseline with completeness not clearly lower. It did not pass in our internal check, so the baseline settings (`chars-4000`, `whitespace`) remain the app default; public grades are pending. 5) Second index build: every search run was repeated with the five-passage score (`passage_recall@5`).
+1) First index build: tuning and held-out searches ran, plus 100 held-out answers for baseline and `tokens-384 + normalized` (5 passages). The search rule was set first: choose tuning candidates by higher full-search (`hybrid-rerank`) nDCG@10 with Recall@5 not falling by more than 0.01. 2) A private early read of those first held-out answers showed the 5-passage short chunks did worse, so held-out questions had been looked at once. 3) Three setups were then answered on 100 tuning questions (`baseline`, `normalized`, and `tokens-384 + normalized` with 12 passages); a private judge (Codex) chose `tokens-384 + normalized` with 12 passages on tuning. 4) Before running it on held-out questions, an answer rule was added: keep a candidate only if it gets at least as many held-out answers right as the baseline with completeness not clearly lower. It did not pass in our internal check, so the baseline settings (`chars-4000`, `whitespace`) remain the app default; public grades are reported below. 5) Second index build: every search run was repeated with the five-passage score (`passage_recall@5`).
 
 All tuning variants tested (`hybrid-rerank`, 188 scorable tuning questions):
 - `baseline-tuning` (`chars-4000`, `whitespace`): reference baseline.
@@ -162,6 +162,19 @@ Each answer run's provenance commit is shown in the table below; `baseline-answe
 | Normalized tuning (5p) (`normalized-tuning-answers`) | chars-4000, normalized | 5 | 100 | 419754 / 4197.5 | 28.1 / 30.5 / 3050.9 | 90 / 172 / 0 / 0.674 | `c40d686e` | $0.1198 |
 | Tokens-384 + normalized tuning (12p) (`tokens384-normalized-p12-tuning-answers`) | tokens-384, normalized | 12 | 100 | 441235 / 4412.4 | 33.1 / 33.7 / 3374.6 | 92 / 305 / 0 / 0.656 | `c40d686e` | $0.1295 |
 
-- **Blinded judge grades (`baseline-vs-final-grades`):** not measured yet.
+### Blinded Judge Grades (judge: `openai/gpt-oss-120b`)
+
+| Variant | Graded | Correct | Completeness | Correct Refusals | Wrong Refusals | Failed Grades |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| baseline | 99/100 | 0.545 | 0.652 | 0.900 | 0.101 | 1 |
+| final | 100/100 | 0.500 | 0.624 | 1.000 | 0.100 | 0 |
+
+Paired grade differences (99 questions, 95% bootstrap CI):
+
+| Metric | Direction | Difference | 95% CI | Interpretation |
+| --- | --- | ---: | --- | --- |
+| correct | higher is better | -0.0404 | [-0.1212, +0.0404] | no clear change |
+| completeness | higher is better | -0.0248 | [-0.0772, +0.0259] | no clear change |
+| wrong_refusal | lower is better | +0.0000 | [-0.0562, +0.0562] | no clear improvement |
 
 - **Human agreement (`baseline-vs-final-agreement`):** not measured yet.

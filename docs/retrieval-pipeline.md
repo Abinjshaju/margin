@@ -46,7 +46,7 @@ Token-mode reranking limits the question to 512 − 3 − N tokens so a bounded
 chunk fits in its entirety. Dense and keyword search receive the full question;
 character-mode reranking keeps its existing behavior. Retrieval metrics for these
 options were measured and are reported in `docs/evaluation/stage-1.md`, but they
-did not improve answers in our internal tests (public grades are pending).
+did not improve answers in our tests.
 
 Trade-off: character counts are not model token counts, and larger chunks can reduce embedding specificity.
 
@@ -74,7 +74,7 @@ Trade-off: dense retrieval can miss rare identifiers, exact numbers, and vocabul
 
 BM25 uses `keyword_tokens` in `search/keywords.py` for both stored chunks and
 questions. The app defaults to the exact `text.lower().split()` `whitespace` mode via `RetrievalConfig.app_default()`,
-while `normalized` remains available as an option (neither token chunking nor normalized matching improved answers in our internal tests; results are reported in `docs/evaluation/stage-1.md`, and public grades are pending).
+while `normalized` remains available as an option (see `docs/evaluation/stage-1.md`).
 Normalized matching lowercases Unicode letters and digits, drops
 surrounding punctuation and removes thousands-grouping commas. Identifiers joined
 with `-`, `.`, `_` or `/` yield the joined form followed by their parts: `FERN-3`
@@ -84,8 +84,8 @@ hits, leaving dense candidates available to combined search. A wholly wordless
 corpus returns no keyword hits without constructing BM25.
 
 Retrieval metrics for this option were measured and are reported in
-`docs/evaluation/stage-1.md`, but it did not improve answers in our internal
-tests (public grades are pending).
+`docs/evaluation/stage-1.md`, but it did not clearly improve answers. On its
+own it was answered only on tuning questions and never graded publicly.
 
 Why: it complements embeddings for names, model numbers, financial terms, and exact phrases.
 

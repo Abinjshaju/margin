@@ -65,7 +65,7 @@ vector store rather than ingestion; fusion has no provider or storage imports.
 
 Search can run keyword-only or dense-only, or accept a precomputed query vector.
 Keyword-only search does not embed questions, and dense-only search does not
-construct BM25. The application uses `RetrievalConfig.app_default()` (`chars-4000` chunking and `whitespace` keyword tokenization); token chunking and normalized keyword options remain available but did not improve answers in our internal tests (results are reported in `docs/evaluation/stage-1.md`; public grades are pending). Internal
+construct BM25. The application uses `RetrievalConfig.app_default()` (`chars-4000` chunking and `whitespace` keyword tokenization); token chunking and normalized keyword options remain available but did not improve answers in our tests (see `docs/evaluation/stage-1.md`). Internal
 `reranked` is `True` on reranking success, `False` on reranking failure with the
 existing fused-order fallback, and `None` when reranking is off or unnecessary.
 Timings are internal milliseconds for embedding, dense search, keyword search,

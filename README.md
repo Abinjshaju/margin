@@ -51,7 +51,7 @@ The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample
 - **Search improved, with limits.** We built the index twice. With reranking, Recall@25 rose clearly both times. Recall@5 did too, but only narrowly the second time. The MRR and nDCG gains were clear only in the first build.
 - **The model did not clearly see better evidence.** Counting only the five passages it is sent, recall went from 0.743 to 0.766, which could be chance.
 - **Search got about four times faster.** Reusing the keyword index cut the median search from 5.4 s to 1.3 s with the same settings.
-- **Decision:** answers did not improve in our internal check, so the app keeps the original settings. Public answer grades are pending.
+- **Decision:** answers did not improve, so the app keeps the original settings. A separate AI judge (`openai/gpt-oss-120b`) marked 54.5% of the original answers correct and 50.0% of the answers from the best alternative, which sends 12 short passages. That gap could be chance (99 and 100 answers graded; one grade failed).
 
 The [Stage 1 report](docs/evaluation/stage-1.md) has every setup we tried, the confidence intervals and the method.
 

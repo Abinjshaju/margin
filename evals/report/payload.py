@@ -13,7 +13,7 @@ SAMPLE_CAVEAT = (
     "These results use 20,000 sampled documents from EnterpriseRAG-Bench, which is easier "
     "than the full 500,000-document corpus; scores are not comparable with the public leaderboard."
 )
-SELECTION_RULE = (
+_SELECTION_RULE_BASE = (
     "1) First index build: tuning and held-out searches ran, plus 100 held-out answers for "
     "baseline and `tokens-384 + normalized` (5 passages). The search rule was set first: "
     "choose tuning candidates by higher full-search (`hybrid-rerank`) nDCG@10 with Recall@5 "
@@ -26,10 +26,20 @@ SELECTION_RULE = (
     "4) Before running it on held-out questions, an answer rule was added: keep a candidate "
     "only if it gets at least as many held-out answers right as the baseline with completeness "
     "not clearly lower. It did not pass in our internal check, so the baseline settings "
-    "(`chars-4000`, `whitespace`) remain the app default; public grades are pending. "
+    "(`chars-4000`, `whitespace`) remain the app default; {grade_status}. "
     "5) Second index build: every search run was repeated with the five-passage score "
     "(`passage_recall@5`)."
 )
+SELECTION_RULE = _SELECTION_RULE_BASE.format(grade_status="public grades are pending")
+
+
+def _selection_rule(grades_payload: dict[str, Any]) -> str:
+    grade_status = (
+        "public grades are reported below"
+        if grades_payload.get("status") == "complete"
+        else "public grades are pending"
+    )
+    return _SELECTION_RULE_BASE.format(grade_status=grade_status)
 
 
 def build_report_payload(inputs: report_inputs.ReportInputs) -> dict[str, Any]:
@@ -47,7 +57,7 @@ def build_report_payload(inputs: report_inputs.ReportInputs) -> dict[str, Any]:
 
     return {
         "caveat": SAMPLE_CAVEAT,
-        "selection_rule": SELECTION_RULE,
+        "selection_rule": _selection_rule(grades_payload),
         "summary": report_heldout.build_summary_payload(
             tuning, heldout, speed_rows, grades=grades_payload
         ),

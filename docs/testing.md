@@ -44,7 +44,7 @@ event leaves citation and text callbacks unchanged.
 caps, exact Unicode slices, paragraph overlap, repeated table headers and the
 reranker's question budget. It requires no cached model or downloads. Run it with
 `.venv/bin/python -m pytest tests/test_chunking.py -q`. The golden fixture and app default both use
-`chars-4000` and `whitespace` (`RetrievalConfig.app_default() == RetrievalConfig.baseline()`); token and normalized options are available but did not improve answers in our internal tests (results are reported in `docs/evaluation/stage-1.md`; public grades are pending).
+`chars-4000` and `whitespace` (`RetrievalConfig.app_default() == RetrievalConfig.baseline()`); token and normalized options are available but did not improve answers in our tests (see `docs/evaluation/stage-1.md`).
 
 ## Pinned public dataset and document metrics
 
@@ -142,7 +142,7 @@ These tests use invented data without network or model calls. On tuning question
 `Recall@5` above baseline (though its 95% confidence interval includes zero), but
 the options did not improve answers in our tests, so the baseline remains
 `RetrievalConfig.app_default()`; results are reported in the
-[Stage 1 evaluation report](evaluation/stage-1.md) (public grades are pending).
+[Stage 1 evaluation report](evaluation/stage-1.md).
 
 Quality comparisons reuse candidate searches only within each question. Speed
 uses fresh query embeddings and an unwrapped hybrid-rerank index: one warm-up,

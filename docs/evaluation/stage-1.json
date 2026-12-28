@@ -108,7 +108,368 @@
   },
   "caveat": "These results use 20,000 sampled documents from EnterpriseRAG-Bench, which is easier than the full 500,000-document corpus; scores are not comparable with the public leaderboard.",
   "grades": {
-    "status": "not measured yet"
+    "judge_model": "openai/gpt-oss-120b",
+    "paired_count": 99,
+    "paired_differences": {
+      "completeness": {
+        "ci_high": 0.02590935789799423,
+        "ci_low": -0.07718719411901231,
+        "higher_is_better": true,
+        "interpretation": "no clear change",
+        "mean_diff": -0.024840969916727493
+      },
+      "correct": {
+        "ci_high": 0.04040404040404041,
+        "ci_low": -0.12121212121212122,
+        "higher_is_better": true,
+        "interpretation": "no clear change",
+        "mean_diff": -0.04040404040404041
+      },
+      "wrong_refusal": {
+        "ci_high": 0.056179775280898875,
+        "ci_low": -0.056179775280898875,
+        "higher_is_better": false,
+        "interpretation": "no clear improvement",
+        "mean_diff": 0.0
+      }
+    },
+    "status": "complete",
+    "variants": {
+      "baseline": {
+        "by_type": {
+          "basic": {
+            "correct_rate": 0.9090909090909091,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 11,
+            "mean_completeness": 0.9051948051948052,
+            "question_count": 11,
+            "wrong_refusal_rate": 0.0,
+            "wrong_refusals": 0
+          },
+          "completeness": {
+            "correct_rate": 0.5,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 1,
+            "failure_reasons": {
+              "malformed": 1,
+              "too_large": 0
+            },
+            "graded_count": 10,
+            "mean_completeness": 0.43787878787878787,
+            "question_count": 11,
+            "wrong_refusal_rate": 0.1,
+            "wrong_refusals": 1
+          },
+          "conflicting_info": {
+            "correct_rate": 0.5454545454545454,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 11,
+            "mean_completeness": 0.7178571428571429,
+            "question_count": 11,
+            "wrong_refusal_rate": 0.0,
+            "wrong_refusals": 0
+          },
+          "constrained": {
+            "correct_rate": 0.18181818181818182,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 11,
+            "mean_completeness": 0.7451132201132201,
+            "question_count": 11,
+            "wrong_refusal_rate": 0.18181818181818182,
+            "wrong_refusals": 2
+          },
+          "high_level": {
+            "correct_rate": 0.5,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 6,
+            "mean_completeness": 0.45,
+            "question_count": 6,
+            "wrong_refusal_rate": 0.16666666666666666,
+            "wrong_refusals": 1
+          },
+          "info_not_found": {
+            "correct_rate": 1.0,
+            "correct_refusal_rate": 0.9,
+            "correct_refusals": 9,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 10,
+            "mean_completeness": 1.0,
+            "question_count": 10,
+            "wrong_refusal_rate": null,
+            "wrong_refusals": 0
+          },
+          "intra_document_reasoning": {
+            "correct_rate": 0.6,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 10,
+            "mean_completeness": 0.75,
+            "question_count": 10,
+            "wrong_refusal_rate": 0.2,
+            "wrong_refusals": 2
+          },
+          "miscellaneous": {
+            "correct_rate": 0.9,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 10,
+            "mean_completeness": 0.8833333333333334,
+            "question_count": 10,
+            "wrong_refusal_rate": 0.0,
+            "wrong_refusals": 0
+          },
+          "project_related": {
+            "correct_rate": 0.1,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 10,
+            "mean_completeness": 0.3831030081030081,
+            "question_count": 10,
+            "wrong_refusal_rate": 0.0,
+            "wrong_refusals": 0
+          },
+          "semantic": {
+            "correct_rate": 0.2,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 10,
+            "mean_completeness": 0.13,
+            "question_count": 10,
+            "wrong_refusal_rate": 0.3,
+            "wrong_refusals": 3
+          }
+        },
+        "correct_rate": 0.5454545454545454,
+        "correct_refusal_rate": 0.9,
+        "correct_refusals": 9,
+        "failed_count": 1,
+        "failure_reasons": {
+          "malformed": 1,
+          "too_large": 0
+        },
+        "graded_count": 99,
+        "mean_completeness": 0.6524542236663449,
+        "question_count": 100,
+        "wrong_refusal_rate": 0.10112359550561797,
+        "wrong_refusals": 9
+      },
+      "final": {
+        "by_type": {
+          "basic": {
+            "correct_rate": 0.7272727272727273,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 11,
+            "mean_completeness": 0.827922077922078,
+            "question_count": 11,
+            "wrong_refusal_rate": 0.0,
+            "wrong_refusals": 0
+          },
+          "completeness": {
+            "correct_rate": 0.36363636363636365,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 11,
+            "mean_completeness": 0.4620099926424037,
+            "question_count": 11,
+            "wrong_refusal_rate": 0.18181818181818182,
+            "wrong_refusals": 2
+          },
+          "conflicting_info": {
+            "correct_rate": 0.6363636363636364,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 11,
+            "mean_completeness": 0.7706709956709957,
+            "question_count": 11,
+            "wrong_refusal_rate": 0.09090909090909091,
+            "wrong_refusals": 1
+          },
+          "constrained": {
+            "correct_rate": 0.18181818181818182,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 11,
+            "mean_completeness": 0.6912074037074037,
+            "question_count": 11,
+            "wrong_refusal_rate": 0.09090909090909091,
+            "wrong_refusals": 1
+          },
+          "high_level": {
+            "correct_rate": 0.3333333333333333,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 6,
+            "mean_completeness": 0.43333333333333335,
+            "question_count": 6,
+            "wrong_refusal_rate": 0.16666666666666666,
+            "wrong_refusals": 1
+          },
+          "info_not_found": {
+            "correct_rate": 1.0,
+            "correct_refusal_rate": 1.0,
+            "correct_refusals": 10,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 10,
+            "mean_completeness": 1.0,
+            "question_count": 10,
+            "wrong_refusal_rate": null,
+            "wrong_refusals": 0
+          },
+          "intra_document_reasoning": {
+            "correct_rate": 0.4,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 10,
+            "mean_completeness": 0.5666666666666667,
+            "question_count": 10,
+            "wrong_refusal_rate": 0.2,
+            "wrong_refusals": 2
+          },
+          "miscellaneous": {
+            "correct_rate": 0.9,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 10,
+            "mean_completeness": 0.8416666666666666,
+            "question_count": 10,
+            "wrong_refusal_rate": 0.0,
+            "wrong_refusals": 0
+          },
+          "project_related": {
+            "correct_rate": 0.3,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 10,
+            "mean_completeness": 0.3597854922854923,
+            "question_count": 10,
+            "wrong_refusal_rate": 0.0,
+            "wrong_refusals": 0
+          },
+          "semantic": {
+            "correct_rate": 0.1,
+            "correct_refusal_rate": null,
+            "correct_refusals": 0,
+            "failed_count": 0,
+            "failure_reasons": {
+              "malformed": 0,
+              "too_large": 0
+            },
+            "graded_count": 10,
+            "mean_completeness": 0.18,
+            "question_count": 10,
+            "wrong_refusal_rate": 0.2,
+            "wrong_refusals": 2
+          }
+        },
+        "correct_rate": 0.5,
+        "correct_refusal_rate": 1.0,
+        "correct_refusals": 10,
+        "failed_count": 0,
+        "failure_reasons": {
+          "malformed": 0,
+          "too_large": 0
+        },
+        "graded_count": 100,
+        "mean_completeness": 0.6235110342555995,
+        "question_count": 100,
+        "wrong_refusal_rate": 0.1,
+        "wrong_refusals": 9
+      }
+    }
   },
   "heldout": {
     "baseline": {
@@ -1140,7 +1501,7 @@
     "dsid_f292876dbb47462d85997383af306490",
     "dsid_feb1e9063ebb4947bb4f935393c01f0f"
   ],
-  "selection_rule": "1) First index build: tuning and held-out searches ran, plus 100 held-out answers for baseline and `tokens-384 + normalized` (5 passages). The search rule was set first: choose tuning candidates by higher full-search (`hybrid-rerank`) nDCG@10 with Recall@5 not falling by more than 0.01. 2) A private early read of those first held-out answers showed the 5-passage short chunks did worse, so held-out questions had been looked at once. 3) Three setups were then answered on 100 tuning questions (`baseline`, `normalized`, and `tokens-384 + normalized` with 12 passages); a private judge (Codex) chose `tokens-384 + normalized` with 12 passages on tuning. 4) Before running it on held-out questions, an answer rule was added: keep a candidate only if it gets at least as many held-out answers right as the baseline with completeness not clearly lower. It did not pass in our internal check, so the baseline settings (`chars-4000`, `whitespace`) remain the app default; public grades are pending. 5) Second index build: every search run was repeated with the five-passage score (`passage_recall@5`).",
+  "selection_rule": "1) First index build: tuning and held-out searches ran, plus 100 held-out answers for baseline and `tokens-384 + normalized` (5 passages). The search rule was set first: choose tuning candidates by higher full-search (`hybrid-rerank`) nDCG@10 with Recall@5 not falling by more than 0.01. 2) A private early read of those first held-out answers showed the 5-passage short chunks did worse, so held-out questions had been looked at once. 3) Three setups were then answered on 100 tuning questions (`baseline`, `normalized`, and `tokens-384 + normalized` with 12 passages); a private judge (Codex) chose `tokens-384 + normalized` with 12 passages on tuning. 4) Before running it on held-out questions, an answer rule was added: keep a candidate only if it gets at least as many held-out answers right as the baseline with completeness not clearly lower. It did not pass in our internal check, so the baseline settings (`chars-4000`, `whitespace`) remain the app default; public grades are reported below. 5) Second index build: every search run was repeated with the five-passage score (`passage_recall@5`).",
   "speed": [
     {
       "chunking": "chars-4000",
@@ -1468,7 +1829,7 @@
     }
   ],
   "summary": {
-    "heldout_status": "Across both index builds, clear held-out search gains held for: recall@5, recall@25 (recall@5 only narrowly excludes zero in the second build; mrr@10, ndcg@10 cleared only in the first build); public answer grades are pending.",
+    "heldout_status": "Across both index builds, clear held-out search gains held for: recall@5, recall@25 (recall@5 only narrowly excludes zero in the second build; mrr@10, ndcg@10 cleared only in the first build); see answer-grade section below.",
     "kept_config": "chars-4000 + whitespace",
     "speed_summary": "With identical settings (chars-4000, whitespace), reusing the in-memory BM25 keyword index reduced tuning P50 total latency from 5389.8 ms (first-build/baseline-tuning) to 1292.8 ms (first-build/baseline-cached-tuning).",
     "tested_tuning_count": 4
