@@ -114,7 +114,23 @@ class AnswerTokens(_InputModel):
     mean_completion_tokens: float
 
 
+class AnswerCitations(_InputModel):
+    answers_with_citations: int
+    expected_citations: int
+    expected_citation_rate: float
+    total_valid_citations: int
+    total_invalid_citations: int
+
+
+class AnswerTiming(_InputModel):
+    mean_seconds: float
+    p50_seconds: float
+    p95_seconds: float
+    total_seconds: float
+
+
 class AnswerProvenance(_InputModel):
+    commit: str | None = None
     dataset_revision: str
     sample_hash: str
     models: AnswerModels
@@ -124,8 +140,11 @@ class AnswerProvenance(_InputModel):
 class AnswerSummary(_InputModel):
     status: Literal["complete"]
     question_count: int
+    failed_count: int | None = None
     provenance: AnswerProvenance
     tokens: AnswerTokens
+    citations: AnswerCitations | None = None
+    timing: AnswerTiming | None = None
     mean_passage_chars: float | None = None
 
 

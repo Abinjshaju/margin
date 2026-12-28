@@ -1,9 +1,9 @@
 {
   "after": "normalized",
   "after_provenance": {
-    "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+    "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
     "dataset_revision": "69916e31c68aa5963c00248fd7f0bc12d04fd235",
-    "fingerprint": "222fdfb77f04dc62fe39e8e4740881dae5d98441e0d9394989c6ec7ec1642c65",
+    "fingerprint": "599d1aadc1983cbb88dbc36e97f763e67534bcb80702b65457fa58d90fdda3ee",
     "models": {
       "embedding": "nomic-embed-text",
       "reranker": "ms-marco-MiniLM-L-12-v2"
@@ -62,9 +62,9 @@
   },
   "before": "baseline",
   "before_provenance": {
-    "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+    "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
     "dataset_revision": "69916e31c68aa5963c00248fd7f0bc12d04fd235",
-    "fingerprint": "621bc96959f36ffb1f610d2c1780edf7143a229428f6594da613660b45a22614",
+    "fingerprint": "0e430075d68ecc36c8ac2ee1ca793a241d112713b57111c3cbad5d81f2ba6d98",
     "models": {
       "embedding": "nomic-embed-text",
       "reranker": "ms-marco-MiniLM-L-12-v2"
@@ -135,6 +135,11 @@
           "ci_low": 0.0,
           "mean_diff": 0.0
         },
+        "passage_recall@5": {
+          "ci_high": 0.0,
+          "ci_low": 0.0,
+          "mean_diff": 0.0
+        },
         "recall@25": {
           "ci_high": 0.0,
           "ci_low": 0.0,
@@ -151,19 +156,24 @@
     "hybrid": {
       "metrics": {
         "mrr@10": {
-          "ci_high": 0.0309652566700439,
-          "ci_low": -0.026452739783856805,
-          "mean_diff": 0.0022205336035123263
+          "ci_high": 0.03762168608578178,
+          "ci_low": -0.020961457277946637,
+          "mean_diff": 0.008109591354272205
         },
         "ndcg@10": {
-          "ci_high": 0.04556797432683901,
-          "ci_low": -0.005769921985127529,
-          "mean_diff": 0.019868773358516573
+          "ci_high": 0.04865961093062868,
+          "ci_low": -0.0035083645585164227,
+          "mean_diff": 0.022365626452077042
+        },
+        "passage_recall@5": {
+          "ci_high": 0.0851063829787234,
+          "ci_low": 0.004432624113475178,
+          "mean_diff": 0.04397163120567375
         },
         "recall@25": {
-          "ci_high": 0.05709304289091522,
-          "ci_low": -0.0011919537318473465,
-          "mean_diff": 0.027119216480918612
+          "ci_high": 0.05,
+          "ci_low": -0.0048465467747382624,
+          "mean_diff": 0.0218000675447484
         },
         "recall@5": {
           "ci_high": 0.0854018912529551,
@@ -176,24 +186,29 @@
     "hybrid-rerank": {
       "metrics": {
         "mrr@10": {
-          "ci_high": 0.015362736406619377,
-          "ci_low": -0.034483863137453566,
-          "mean_diff": -0.009983958122255995
+          "ci_high": 0.01607153411009794,
+          "ci_low": -0.03277498100303951,
+          "mean_diff": -0.008483198243836542
         },
         "ndcg@10": {
-          "ci_high": 0.01830323370558143,
-          "ci_low": -0.026162592844825708,
-          "mean_diff": -0.004403213538611706
+          "ci_high": 0.01730146638052618,
+          "ci_low": -0.026141148215931664,
+          "mean_diff": -0.00462887843210483
+        },
+        "passage_recall@5": {
+          "ci_high": 0.03593380614657211,
+          "ci_low": -0.0274822695035461,
+          "mean_diff": 0.004069571090847686
         },
         "recall@25": {
-          "ci_high": 0.05709304289091522,
-          "ci_low": -0.0011919537318473465,
-          "mean_diff": 0.027119216480918612
+          "ci_high": 0.05,
+          "ci_low": -0.0048465467747382624,
+          "mean_diff": 0.0218000675447484
         },
         "recall@5": {
-          "ci_high": 0.04468085106382979,
-          "ci_low": -0.012065180682201958,
-          "mean_diff": 0.015594393785883148
+          "ci_high": 0.040653495440729485,
+          "ci_low": -0.01945288753799392,
+          "mean_diff": 0.010275244849712935
         }
       },
       "question_count": 188
@@ -209,6 +224,11 @@
           "ci_high": 0.17608388518243126,
           "ci_low": 0.09135847212526378,
           "mean_diff": 0.13287723858904224
+        },
+        "passage_recall@5": {
+          "ci_high": 0.16843971631205673,
+          "ci_low": 0.0797872340425532,
+          "mean_diff": 0.12234042553191489
         },
         "recall@25": {
           "ci_high": 0.10526152482269502,

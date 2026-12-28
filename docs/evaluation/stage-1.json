@@ -4,12 +4,106 @@
   },
   "answers": {
     "baseline": {
+      "chunking": "chars-4000",
+      "citations": {
+        "answers_with_citations": 85,
+        "expected_citation_rate": 0.69375,
+        "expected_citations": 111,
+        "total_invalid_citations": 0,
+        "total_valid_citations": 160
+      },
+      "commit": "7a5c7412735d51e10b651efdb261117e8e513113",
+      "equivalent_paid_cost_display": "$0.1143",
+      "equivalent_paid_cost_usd": 0.11426834999999999,
+      "failed_count": 0,
+      "mean_passage_chars": null,
+      "model": "margin-gemma4",
       "name": "baseline-answers",
-      "status": "not measured yet"
+      "passages": 5,
+      "question_count": 100,
+      "split": "heldout",
+      "status": "complete",
+      "timing": {
+        "mean_seconds": 28.406903082520003,
+        "p50_seconds": 27.672274041979108,
+        "p95_seconds": 47.872615422902165,
+        "total_seconds": 2840.6903082520002
+      },
+      "tokenizer": "whitespace",
+      "tokens": {
+        "mean_completion_tokens": 879.29,
+        "mean_prompt_tokens": 4100.73,
+        "total_completion_tokens": 87929,
+        "total_prompt_tokens": 410073
+      }
     },
     "final": {
+      "chunking": "tokens-384",
+      "citations": {
+        "answers_with_citations": 87,
+        "expected_citation_rate": 0.6226415094339622,
+        "expected_citations": 165,
+        "total_invalid_citations": 0,
+        "total_valid_citations": 265
+      },
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "equivalent_paid_cost_display": "$0.1266",
+      "equivalent_paid_cost_usd": 0.12663149999999998,
+      "failed_count": 0,
+      "mean_passage_chars": 15717.19,
+      "model": "margin-gemma4",
       "name": "final-answers",
-      "status": "not measured yet"
+      "passages": 12,
+      "question_count": 100,
+      "split": "heldout",
+      "status": "complete",
+      "timing": {
+        "mean_seconds": 32.51410790668567,
+        "p50_seconds": 31.212649542023428,
+        "p95_seconds": 54.50507841244689,
+        "total_seconds": 3251.4107906685676
+      },
+      "tokenizer": "normalized",
+      "tokens": {
+        "mean_completion_tokens": 1009.35,
+        "mean_prompt_tokens": 4404.7,
+        "total_completion_tokens": 100935,
+        "total_prompt_tokens": 440470
+      }
+    },
+    "final_p5": {
+      "chunking": "tokens-384",
+      "citations": {
+        "answers_with_citations": 79,
+        "expected_citation_rate": 0.7544910179640718,
+        "expected_citations": 126,
+        "total_invalid_citations": 0,
+        "total_valid_citations": 167
+      },
+      "commit": "7a5c7412735d51e10b651efdb261117e8e513113",
+      "equivalent_paid_cost_display": "$0.0781",
+      "equivalent_paid_cost_usd": 0.0781278,
+      "failed_count": 0,
+      "mean_passage_chars": null,
+      "model": "margin-gemma4",
+      "name": "first-build/final-answers",
+      "passages": 5,
+      "question_count": 100,
+      "split": "heldout",
+      "status": "complete",
+      "timing": {
+        "mean_seconds": 23.20790249753394,
+        "p50_seconds": 21.83790720795514,
+        "p95_seconds": 36.821318356966366,
+        "total_seconds": 2320.790249753394
+      },
+      "tokenizer": "normalized",
+      "tokens": {
+        "mean_completion_tokens": 820.32,
+        "mean_prompt_tokens": 1927.24,
+        "total_completion_tokens": 82032,
+        "total_prompt_tokens": 192724
+      }
     }
   },
   "caveat": "These results use 20,000 sampled documents from EnterpriseRAG-Bench, which is easier than the full 500,000-document corpus; scores are not comparable with the public leaderboard.",
@@ -21,17 +115,19 @@
       "by_type": {
         "basic": {
           "means": {
-            "mrr@10": 0.818344671201814,
-            "ndcg@10": 0.8445007105578275,
-            "recall@25": 0.9238095238095239,
-            "recall@5": 0.8952380952380953
+            "mrr@10": 0.8358049886621316,
+            "ndcg@10": 0.8601558802044178,
+            "passage_recall@5": 0.9142857142857143,
+            "recall@25": 0.9333333333333333,
+            "recall@5": 0.9142857142857143
           },
           "question_count": 105
         },
         "completeness": {
           "means": {
-            "mrr@10": 0.8194444444444445,
-            "ndcg@10": 0.6368513928213921,
+            "mrr@10": 0.8287037037037037,
+            "ndcg@10": 0.6444424264233469,
+            "passage_recall@5": 0.5013888888888889,
             "recall@25": 0.7041666666666666,
             "recall@5": 0.5013888888888889
           },
@@ -41,6 +137,7 @@
           "means": {
             "mrr@10": 0.8125,
             "ndcg@10": 0.7616161717756865,
+            "passage_recall@5": 0.75,
             "recall@25": 0.9166666666666666,
             "recall@5": 0.75
           },
@@ -50,6 +147,7 @@
           "means": {
             "mrr@10": 0.8657407407407408,
             "ndcg@10": 0.8254716652469034,
+            "passage_recall@5": 0.8611111111111112,
             "recall@25": 0.9722222222222222,
             "recall@5": 0.8888888888888888
           },
@@ -59,6 +157,7 @@
           "means": {
             "mrr@10": 0.8833333333333333,
             "ndcg@10": 0.9020296797657273,
+            "passage_recall@5": 0.9583333333333334,
             "recall@25": 0.9583333333333334,
             "recall@5": 0.9583333333333334
           },
@@ -68,6 +167,7 @@
           "means": {
             "mrr@10": 1.0,
             "ndcg@10": 1.0,
+            "passage_recall@5": 1.0,
             "recall@25": 1.0,
             "recall@5": 1.0
           },
@@ -77,6 +177,7 @@
           "means": {
             "mrr@10": 0.9583333333333334,
             "ndcg@10": 0.7982881161114955,
+            "passage_recall@5": 0.6295138888888888,
             "recall@25": 0.9032407407407407,
             "recall@5": 0.7012731481481481
           },
@@ -84,8 +185,9 @@
         },
         "semantic": {
           "means": {
-            "mrr@10": 0.347031746031746,
-            "ndcg@10": 0.3850302547254567,
+            "mrr@10": 0.34905291005291006,
+            "ndcg@10": 0.38937805379979196,
+            "passage_recall@5": 0.44,
             "recall@25": 0.5733333333333334,
             "recall@5": 0.44
           },
@@ -93,14 +195,15 @@
         }
       },
       "chunking": "chars-4000",
-      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
       "comparison": null,
       "kept": false,
       "means": {
-        "mrr@10": 0.7209937521107734,
-        "ndcg@10": 0.7163034452611479,
-        "recall@25": 0.8284672970843183,
-        "recall@5": 0.744139085894405
+        "mrr@10": 0.7284264887988292,
+        "ndcg@10": 0.7236118500366464,
+        "passage_recall@5": 0.7433510638297872,
+        "recall@25": 0.8320133963750984,
+        "recall@5": 0.7512312844759653
       },
       "name": "baseline-heldout",
       "question_count": 282,
@@ -108,222 +211,797 @@
       "status": "complete",
       "tokenizer": "whitespace"
     },
+    "build1_only_clear": [
+      "mrr@10",
+      "ndcg@10"
+    ],
+    "build2_only_clear": [],
+    "consistent_clear_improvements": [
+      "recall@5",
+      "recall@25"
+    ],
     "final": {
+      "by_type": {
+        "basic": {
+          "means": {
+            "mrr@10": 0.8236243386243386,
+            "ndcg@10": 0.8521028333506379,
+            "passage_recall@5": 0.8952380952380953,
+            "recall@25": 0.9428571428571428,
+            "recall@5": 0.9047619047619048
+          },
+          "question_count": 105
+        },
+        "completeness": {
+          "means": {
+            "mrr@10": 0.7666666666666666,
+            "ndcg@10": 0.6449608952360988,
+            "passage_recall@5": 0.4777777777777778,
+            "recall@25": 0.8131944444444444,
+            "recall@5": 0.4916666666666667
+          },
+          "question_count": 12
+        },
+        "conflicting_info": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.8871679312232587,
+            "passage_recall@5": 0.875,
+            "recall@25": 1.0,
+            "recall@5": 0.875
+          },
+          "question_count": 12
+        },
+        "constrained": {
+          "means": {
+            "mrr@10": 0.8833333333333333,
+            "ndcg@10": 0.8341190356122143,
+            "passage_recall@5": 0.8611111111111112,
+            "recall@25": 0.9722222222222222,
+            "recall@5": 0.8888888888888888
+          },
+          "question_count": 18
+        },
+        "intra_document_reasoning": {
+          "means": {
+            "mrr@10": 0.8888888888888888,
+            "ndcg@10": 0.9067441461309548,
+            "passage_recall@5": 0.9583333333333334,
+            "recall@25": 0.9583333333333334,
+            "recall@5": 0.9583333333333334
+          },
+          "question_count": 24
+        },
+        "miscellaneous": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.9692441461309548,
+            "passage_recall@5": 1.0,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 12
+        },
+        "project_related": {
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.785850694521837,
+            "passage_recall@5": 0.5094907407407407,
+            "recall@25": 0.8997685185185186,
+            "recall@5": 0.6605324074074074
+          },
+          "question_count": 24
+        },
+        "semantic": {
+          "means": {
+            "mrr@10": 0.442031746031746,
+            "ndcg@10": 0.4934788370177791,
+            "passage_recall@5": 0.5733333333333334,
+            "recall@25": 0.72,
+            "recall@5": 0.5866666666666667
+          },
+          "question_count": 75
+        }
+      },
+      "chunking": "tokens-384",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "comparison": null,
+      "kept": false,
+      "means": {
+        "mrr@10": 0.7520080490825172,
+        "ndcg@10": 0.7522503715103582,
+        "passage_recall@5": 0.7658195429472026,
+        "recall@25": 0.8824566587864461,
+        "recall@5": 0.7881304176516942
+      },
       "name": "final-heldout",
-      "status": "not measured yet"
+      "question_count": 282,
+      "split": "heldout",
+      "status": "complete",
+      "tokenizer": "normalized"
     },
+    "first_build": {
+      "baseline": {
+        "by_type": {
+          "basic": {
+            "means": {
+              "mrr@10": 0.818344671201814,
+              "ndcg@10": 0.8445007105578275,
+              "recall@25": 0.9238095238095239,
+              "recall@5": 0.8952380952380953
+            },
+            "question_count": 105
+          },
+          "completeness": {
+            "means": {
+              "mrr@10": 0.8194444444444445,
+              "ndcg@10": 0.6368513928213921,
+              "recall@25": 0.7041666666666666,
+              "recall@5": 0.5013888888888889
+            },
+            "question_count": 12
+          },
+          "conflicting_info": {
+            "means": {
+              "mrr@10": 0.8125,
+              "ndcg@10": 0.7616161717756865,
+              "recall@25": 0.9166666666666666,
+              "recall@5": 0.75
+            },
+            "question_count": 12
+          },
+          "constrained": {
+            "means": {
+              "mrr@10": 0.8657407407407408,
+              "ndcg@10": 0.8254716652469034,
+              "recall@25": 0.9722222222222222,
+              "recall@5": 0.8888888888888888
+            },
+            "question_count": 18
+          },
+          "intra_document_reasoning": {
+            "means": {
+              "mrr@10": 0.8833333333333333,
+              "ndcg@10": 0.9020296797657273,
+              "recall@25": 0.9583333333333334,
+              "recall@5": 0.9583333333333334
+            },
+            "question_count": 24
+          },
+          "miscellaneous": {
+            "means": {
+              "mrr@10": 1.0,
+              "ndcg@10": 1.0,
+              "recall@25": 1.0,
+              "recall@5": 1.0
+            },
+            "question_count": 12
+          },
+          "project_related": {
+            "means": {
+              "mrr@10": 0.9583333333333334,
+              "ndcg@10": 0.7982881161114955,
+              "recall@25": 0.9032407407407407,
+              "recall@5": 0.7012731481481481
+            },
+            "question_count": 24
+          },
+          "semantic": {
+            "means": {
+              "mrr@10": 0.347031746031746,
+              "ndcg@10": 0.3850302547254567,
+              "recall@25": 0.5733333333333334,
+              "recall@5": 0.44
+            },
+            "question_count": 75
+          }
+        },
+        "chunking": "chars-4000",
+        "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+        "comparison": null,
+        "kept": false,
+        "means": {
+          "mrr@10": 0.7209937521107734,
+          "ndcg@10": 0.7163034452611479,
+          "recall@25": 0.8284672970843183,
+          "recall@5": 0.744139085894405
+        },
+        "name": "baseline-heldout",
+        "question_count": 282,
+        "split": "heldout",
+        "status": "complete",
+        "tokenizer": "whitespace"
+      },
+      "final": {
+        "by_type": {
+          "basic": {
+            "means": {
+              "mrr@10": 0.832063492063492,
+              "ndcg@10": 0.8587361694702604,
+              "recall@25": 0.9428571428571428,
+              "recall@5": 0.9142857142857143
+            },
+            "question_count": 105
+          },
+          "completeness": {
+            "means": {
+              "mrr@10": 0.7666666666666666,
+              "ndcg@10": 0.6436113017384578,
+              "recall@25": 0.8131944444444444,
+              "recall@5": 0.4777777777777778
+            },
+            "question_count": 12
+          },
+          "conflicting_info": {
+            "means": {
+              "mrr@10": 1.0,
+              "ndcg@10": 0.9069387961817696,
+              "recall@25": 1.0,
+              "recall@5": 0.875
+            },
+            "question_count": 12
+          },
+          "constrained": {
+            "means": {
+              "mrr@10": 0.8861111111111111,
+              "ndcg@10": 0.8454584632004001,
+              "recall@25": 0.9722222222222222,
+              "recall@5": 0.8888888888888888
+            },
+            "question_count": 18
+          },
+          "intra_document_reasoning": {
+            "means": {
+              "mrr@10": 0.9097222222222222,
+              "ndcg@10": 0.9221220730654774,
+              "recall@25": 0.9583333333333334,
+              "recall@5": 0.9583333333333334
+            },
+            "question_count": 24
+          },
+          "miscellaneous": {
+            "means": {
+              "mrr@10": 0.9583333333333334,
+              "ndcg@10": 0.9692441461309548,
+              "recall@25": 1.0,
+              "recall@5": 1.0
+            },
+            "question_count": 12
+          },
+          "project_related": {
+            "means": {
+              "mrr@10": 0.9583333333333334,
+              "ndcg@10": 0.793983860721145,
+              "recall@25": 0.9081018518518519,
+              "recall@5": 0.6480324074074074
+            },
+            "question_count": 24
+          },
+          "semantic": {
+            "means": {
+              "mrr@10": 0.45095238095238094,
+              "ndcg@10": 0.5003848950483019,
+              "recall@25": 0.72,
+              "recall@5": 0.5866666666666667
+            },
+            "question_count": 75
+          }
+        },
+        "chunking": "tokens-384",
+        "commit": "7a5c7412735d51e10b651efdb261117e8e513113",
+        "comparison": null,
+        "kept": false,
+        "means": {
+          "mrr@10": 0.7612462006079027,
+          "ndcg@10": 0.7600655695039019,
+          "recall@25": 0.883165878644602,
+          "recall@5": 0.790021670606777
+        },
+        "name": "final-heldout",
+        "question_count": 282,
+        "split": "heldout",
+        "status": "complete",
+        "tokenizer": "normalized"
+      },
+      "paired_comparison": {
+        "metrics": {
+          "mrr@10": {
+            "ci_high": 0.07508091297984913,
+            "ci_low": 0.007016175560058538,
+            "interpretation": "clear improvement",
+            "mean_diff": 0.04025244849712935
+          },
+          "ndcg@10": {
+            "ci_high": 0.07651301529086132,
+            "ci_low": 0.013141514553978648,
+            "interpretation": "clear improvement",
+            "mean_diff": 0.043762124242753976
+          },
+          "recall@25": {
+            "ci_high": 0.08738228920409771,
+            "ci_low": 0.0235901792750197,
+            "interpretation": "clear improvement",
+            "mean_diff": 0.05469858156028369
+          },
+          "recall@5": {
+            "ci_high": 0.08363007289204095,
+            "ci_low": 0.009702275413711582,
+            "interpretation": "clear improvement",
+            "mean_diff": 0.04588258471237194
+          }
+        },
+        "status": "complete"
+      }
+    },
+    "narrow_consistent_metrics": [
+      "recall@5"
+    ],
     "paired_comparison": {
-      "status": "not measured yet"
+      "metrics": {
+        "mrr@10": {
+          "ci_high": 0.05730936198356411,
+          "ci_low": -0.009125682483395249,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.023581560283687946
+        },
+        "ndcg@10": {
+          "ci_high": 0.059709936299037696,
+          "ci_low": -0.001444857407433145,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.02863852147371187
+        },
+        "passage_recall@5": {
+          "ci_high": 0.059348157998423946,
+          "ci_low": -0.014126280535855002,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.02246847911741529
+        },
+        "recall@25": {
+          "ci_high": 0.0824963061465721,
+          "ci_low": 0.020163022064617807,
+          "interpretation": "clear improvement",
+          "mean_diff": 0.050443262411347514
+        },
+        "recall@5": {
+          "ci_high": 0.07413366824271078,
+          "ci_low": 0.0002657111899133176,
+          "interpretation": "clear improvement",
+          "mean_diff": 0.03689913317572892
+        }
+      },
+      "status": "complete"
     }
   },
   "pricing": {
-    "date": null,
-    "name": "OpenAI API pricing",
+    "date": "2026-12-28",
     "rates_usd_per_1m": {
       "answer": {
-        "input_per_1m": null,
-        "output_per_1m": null
+        "input_per_1m": 0.15,
+        "model": "gpt-4o-mini",
+        "note": "deprecated",
+        "output_per_1m": 0.6,
+        "source": "https://developers.openai.com/api/docs/models/gpt-4o-mini"
       },
       "embedding": {
-        "input_per_1m": null,
-        "output_per_1m": null
+        "input_per_1m": 0.02,
+        "model": "text-embedding-3-small",
+        "note": null,
+        "output_per_1m": null,
+        "source": "https://developers.openai.com/api/docs/models/text-embedding-3-small"
       },
       "judge": {
-        "input_per_1m": null,
-        "output_per_1m": null
+        "input_per_1m": 0.33,
+        "model": "openai/gpt-oss-120b on Groq",
+        "note": null,
+        "output_per_1m": 0.71,
+        "source": "https://console.groq.com/docs/model/openai/gpt-oss-120b"
       }
-    },
-    "source": "https://openai.com/api/pricing/"
+    }
   },
   "rebuild_variance": {
     "abs_diffs": {
       "mrr@10": 0.0011588145896654911,
-      "ndcg@10": 0.002235882730015626,
+      "ndcg@10": 0.002188804502155417,
       "recall@25": 0.005319148936170248,
       "recall@5": 0.005319148936170248
     },
-    "comparison_present": true,
-    "rebuilt": {
-      "by_type": {
-        "basic": {
-          "means": {
-            "mrr@10": 0.8101360544217687,
-            "ndcg@10": 0.8318607367298874,
-            "recall@25": 0.9428571428571428,
-            "recall@5": 0.8857142857142857
-          },
-          "question_count": 70
-        },
-        "completeness": {
-          "means": {
-            "mrr@10": 0.75,
-            "ndcg@10": 0.487524333891328,
-            "recall@25": 0.5257936507936508,
-            "recall@5": 0.3345238095238095
-          },
-          "question_count": 8
-        },
-        "conflicting_info": {
-          "means": {
-            "mrr@10": 0.9,
-            "ndcg@10": 0.9187931131918443,
-            "recall@25": 1.0,
-            "recall@5": 0.9375
-          },
-          "question_count": 8
-        },
-        "constrained": {
-          "means": {
-            "mrr@10": 0.9583333333333334,
-            "ndcg@10": 0.9194056651594705,
-            "recall@25": 0.9583333333333334,
-            "recall@5": 0.9166666666666666
-          },
-          "question_count": 12
-        },
-        "intra_document_reasoning": {
-          "means": {
-            "mrr@10": 0.9583333333333334,
-            "ndcg@10": 0.96875,
-            "recall@25": 1.0,
-            "recall@5": 1.0
-          },
-          "question_count": 16
-        },
-        "miscellaneous": {
-          "means": {
-            "mrr@10": 0.9,
-            "ndcg@10": 0.9233566009043177,
-            "recall@25": 1.0,
-            "recall@5": 1.0
-          },
-          "question_count": 8
-        },
-        "project_related": {
-          "means": {
-            "mrr@10": 0.96875,
-            "ndcg@10": 0.8155535241165234,
-            "recall@25": 0.8819444444444444,
-            "recall@5": 0.6753472222222222
-          },
-          "question_count": 16
-        },
-        "semantic": {
-          "means": {
-            "mrr@10": 0.4421666666666667,
-            "ndcg@10": 0.47962515742733286,
-            "recall@25": 0.66,
-            "recall@5": 0.52
-          },
-          "question_count": 50
-        }
+    "heldout": {
+      "abs_diffs": {
+        "mrr@10": 0.007432736688055774,
+        "ndcg@10": 0.007308404775498545,
+        "recall@25": 0.0035460992907800915,
+        "recall@5": 0.007092198581560294
       },
-      "chunking": "chars-4000",
-      "commit": "7a5c7412735d51e10b651efdb261117e8e513113",
-      "comparison": null,
-      "kept": false,
-      "means": {
-        "mrr@10": 0.7529318642350556,
-        "ndcg@10": 0.746971415926259,
-        "recall@25": 0.8554120229652146,
-        "recall@5": 0.7658603512326917
+      "rebuilt": {
+        "by_type": {
+          "basic": {
+            "means": {
+              "mrr@10": 0.8358049886621316,
+              "ndcg@10": 0.8601558802044178,
+              "passage_recall@5": 0.9142857142857143,
+              "recall@25": 0.9333333333333333,
+              "recall@5": 0.9142857142857143
+            },
+            "question_count": 105
+          },
+          "completeness": {
+            "means": {
+              "mrr@10": 0.8287037037037037,
+              "ndcg@10": 0.6444424264233469,
+              "passage_recall@5": 0.5013888888888889,
+              "recall@25": 0.7041666666666666,
+              "recall@5": 0.5013888888888889
+            },
+            "question_count": 12
+          },
+          "conflicting_info": {
+            "means": {
+              "mrr@10": 0.8125,
+              "ndcg@10": 0.7616161717756865,
+              "passage_recall@5": 0.75,
+              "recall@25": 0.9166666666666666,
+              "recall@5": 0.75
+            },
+            "question_count": 12
+          },
+          "constrained": {
+            "means": {
+              "mrr@10": 0.8657407407407408,
+              "ndcg@10": 0.8254716652469034,
+              "passage_recall@5": 0.8611111111111112,
+              "recall@25": 0.9722222222222222,
+              "recall@5": 0.8888888888888888
+            },
+            "question_count": 18
+          },
+          "intra_document_reasoning": {
+            "means": {
+              "mrr@10": 0.8833333333333333,
+              "ndcg@10": 0.9020296797657273,
+              "passage_recall@5": 0.9583333333333334,
+              "recall@25": 0.9583333333333334,
+              "recall@5": 0.9583333333333334
+            },
+            "question_count": 24
+          },
+          "miscellaneous": {
+            "means": {
+              "mrr@10": 1.0,
+              "ndcg@10": 1.0,
+              "passage_recall@5": 1.0,
+              "recall@25": 1.0,
+              "recall@5": 1.0
+            },
+            "question_count": 12
+          },
+          "project_related": {
+            "means": {
+              "mrr@10": 0.9583333333333334,
+              "ndcg@10": 0.7982881161114955,
+              "passage_recall@5": 0.6295138888888888,
+              "recall@25": 0.9032407407407407,
+              "recall@5": 0.7012731481481481
+            },
+            "question_count": 24
+          },
+          "semantic": {
+            "means": {
+              "mrr@10": 0.34905291005291006,
+              "ndcg@10": 0.38937805379979196,
+              "passage_recall@5": 0.44,
+              "recall@25": 0.5733333333333334,
+              "recall@5": 0.44
+            },
+            "question_count": 75
+          }
+        },
+        "chunking": "chars-4000",
+        "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+        "comparison": null,
+        "kept": false,
+        "means": {
+          "mrr@10": 0.7284264887988292,
+          "ndcg@10": 0.7236118500366464,
+          "passage_recall@5": 0.7433510638297872,
+          "recall@25": 0.8320133963750984,
+          "recall@5": 0.7512312844759653
+        },
+        "name": "second-build/baseline-heldout",
+        "question_count": 282,
+        "split": "heldout",
+        "status": "complete",
+        "tokenizer": "whitespace"
       },
-      "name": "baseline-cached-tuning",
-      "question_count": 188,
-      "split": "tuning",
-      "status": "complete",
-      "tokenizer": "whitespace"
+      "reference": {
+        "by_type": {
+          "basic": {
+            "means": {
+              "mrr@10": 0.818344671201814,
+              "ndcg@10": 0.8445007105578275,
+              "recall@25": 0.9238095238095239,
+              "recall@5": 0.8952380952380953
+            },
+            "question_count": 105
+          },
+          "completeness": {
+            "means": {
+              "mrr@10": 0.8194444444444445,
+              "ndcg@10": 0.6368513928213921,
+              "recall@25": 0.7041666666666666,
+              "recall@5": 0.5013888888888889
+            },
+            "question_count": 12
+          },
+          "conflicting_info": {
+            "means": {
+              "mrr@10": 0.8125,
+              "ndcg@10": 0.7616161717756865,
+              "recall@25": 0.9166666666666666,
+              "recall@5": 0.75
+            },
+            "question_count": 12
+          },
+          "constrained": {
+            "means": {
+              "mrr@10": 0.8657407407407408,
+              "ndcg@10": 0.8254716652469034,
+              "recall@25": 0.9722222222222222,
+              "recall@5": 0.8888888888888888
+            },
+            "question_count": 18
+          },
+          "intra_document_reasoning": {
+            "means": {
+              "mrr@10": 0.8833333333333333,
+              "ndcg@10": 0.9020296797657273,
+              "recall@25": 0.9583333333333334,
+              "recall@5": 0.9583333333333334
+            },
+            "question_count": 24
+          },
+          "miscellaneous": {
+            "means": {
+              "mrr@10": 1.0,
+              "ndcg@10": 1.0,
+              "recall@25": 1.0,
+              "recall@5": 1.0
+            },
+            "question_count": 12
+          },
+          "project_related": {
+            "means": {
+              "mrr@10": 0.9583333333333334,
+              "ndcg@10": 0.7982881161114955,
+              "recall@25": 0.9032407407407407,
+              "recall@5": 0.7012731481481481
+            },
+            "question_count": 24
+          },
+          "semantic": {
+            "means": {
+              "mrr@10": 0.347031746031746,
+              "ndcg@10": 0.3850302547254567,
+              "recall@25": 0.5733333333333334,
+              "recall@5": 0.44
+            },
+            "question_count": 75
+          }
+        },
+        "chunking": "chars-4000",
+        "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+        "comparison": null,
+        "kept": false,
+        "means": {
+          "mrr@10": 0.7209937521107734,
+          "ndcg@10": 0.7163034452611479,
+          "recall@25": 0.8284672970843183,
+          "recall@5": 0.744139085894405
+        },
+        "name": "first-build/baseline-heldout",
+        "question_count": 282,
+        "split": "heldout",
+        "status": "complete",
+        "tokenizer": "whitespace"
+      }
     },
-    "reference": {
-      "by_type": {
-        "basic": {
-          "means": {
-            "mrr@10": 0.8070238095238095,
-            "ndcg@10": 0.8260790043901424,
-            "recall@25": 0.9285714285714286,
-            "recall@5": 0.8714285714285714
-          },
-          "question_count": 70
-        },
-        "completeness": {
-          "means": {
-            "mrr@10": 0.75,
-            "ndcg@10": 0.487524333891328,
-            "recall@25": 0.5257936507936508,
-            "recall@5": 0.3345238095238095
-          },
-          "question_count": 8
-        },
-        "conflicting_info": {
-          "means": {
-            "mrr@10": 0.9,
-            "ndcg@10": 0.9187931131918443,
-            "recall@25": 1.0,
-            "recall@5": 0.9375
-          },
-          "question_count": 8
-        },
-        "constrained": {
-          "means": {
-            "mrr@10": 0.9583333333333334,
-            "ndcg@10": 0.9186681062563286,
-            "recall@25": 0.9583333333333334,
-            "recall@5": 0.9166666666666666
-          },
-          "question_count": 12
-        },
-        "intra_document_reasoning": {
-          "means": {
-            "mrr@10": 0.9583333333333334,
-            "ndcg@10": 0.96875,
-            "recall@25": 1.0,
-            "recall@5": 1.0
-          },
-          "question_count": 16
-        },
-        "miscellaneous": {
-          "means": {
-            "mrr@10": 0.9,
-            "ndcg@10": 0.9233566009043177,
-            "recall@25": 1.0,
-            "recall@5": 1.0
-          },
-          "question_count": 8
-        },
-        "project_related": {
-          "means": {
-            "mrr@10": 0.96875,
-            "ndcg@10": 0.8151301502025795,
-            "recall@25": 0.8819444444444444,
-            "recall@5": 0.6753472222222222
-          },
-          "question_count": 16
-        },
-        "semantic": {
-          "means": {
-            "mrr@10": 0.4421666666666667,
-            "ndcg@10": 0.47962515742733286,
-            "recall@25": 0.66,
-            "recall@5": 0.52
-          },
-          "question_count": 50
-        }
+    "tuning": {
+      "abs_diffs": {
+        "mrr@10": 0.0011588145896654911,
+        "ndcg@10": 0.002188804502155417,
+        "recall@25": 0.005319148936170248,
+        "recall@5": 0.005319148936170248
       },
-      "chunking": "chars-4000",
-      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
-      "comparison": null,
-      "kept": false,
-      "means": {
-        "mrr@10": 0.7517730496453902,
-        "ndcg@10": 0.7447355331962434,
-        "recall@25": 0.8500928740290443,
-        "recall@5": 0.7605412022965214
+      "rebuilt": {
+        "by_type": {
+          "basic": {
+            "means": {
+              "mrr@10": 0.8101360544217687,
+              "ndcg@10": 0.8318607367298874,
+              "passage_recall@5": 0.8857142857142857,
+              "recall@25": 0.9428571428571428,
+              "recall@5": 0.8857142857142857
+            },
+            "question_count": 70
+          },
+          "completeness": {
+            "means": {
+              "mrr@10": 0.75,
+              "ndcg@10": 0.487524333891328,
+              "passage_recall@5": 0.3345238095238095,
+              "recall@25": 0.5257936507936508,
+              "recall@5": 0.3345238095238095
+            },
+            "question_count": 8
+          },
+          "conflicting_info": {
+            "means": {
+              "mrr@10": 0.9,
+              "ndcg@10": 0.9187931131918443,
+              "passage_recall@5": 0.9375,
+              "recall@25": 1.0,
+              "recall@5": 0.9375
+            },
+            "question_count": 8
+          },
+          "constrained": {
+            "means": {
+              "mrr@10": 0.9583333333333334,
+              "ndcg@10": 0.9186681062563286,
+              "passage_recall@5": 0.9166666666666666,
+              "recall@25": 0.9583333333333334,
+              "recall@5": 0.9166666666666666
+            },
+            "question_count": 12
+          },
+          "intra_document_reasoning": {
+            "means": {
+              "mrr@10": 0.9583333333333334,
+              "ndcg@10": 0.96875,
+              "passage_recall@5": 1.0,
+              "recall@25": 1.0,
+              "recall@5": 1.0
+            },
+            "question_count": 16
+          },
+          "miscellaneous": {
+            "means": {
+              "mrr@10": 0.9,
+              "ndcg@10": 0.9233566009043177,
+              "passage_recall@5": 1.0,
+              "recall@25": 1.0,
+              "recall@5": 1.0
+            },
+            "question_count": 8
+          },
+          "project_related": {
+            "means": {
+              "mrr@10": 0.96875,
+              "ndcg@10": 0.8155535241165234,
+              "passage_recall@5": 0.6180555555555556,
+              "recall@25": 0.8819444444444444,
+              "recall@5": 0.6753472222222222
+            },
+            "question_count": 16
+          },
+          "semantic": {
+            "means": {
+              "mrr@10": 0.4421666666666667,
+              "ndcg@10": 0.47962515742733286,
+              "passage_recall@5": 0.52,
+              "recall@25": 0.66,
+              "recall@5": 0.52
+            },
+            "question_count": 50
+          }
+        },
+        "chunking": "chars-4000",
+        "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+        "comparison": null,
+        "kept": false,
+        "means": {
+          "mrr@10": 0.7529318642350556,
+          "ndcg@10": 0.7469243376983988,
+          "passage_recall@5": 0.760984464707869,
+          "recall@25": 0.8554120229652146,
+          "recall@5": 0.7658603512326917
+        },
+        "name": "second-build/baseline-tuning",
+        "question_count": 188,
+        "split": "tuning",
+        "status": "complete",
+        "tokenizer": "whitespace"
       },
-      "name": "baseline-tuning",
-      "question_count": 188,
-      "split": "tuning",
-      "status": "complete",
-      "tokenizer": "whitespace"
+      "reference": {
+        "by_type": {
+          "basic": {
+            "means": {
+              "mrr@10": 0.8070238095238095,
+              "ndcg@10": 0.8260790043901424,
+              "recall@25": 0.9285714285714286,
+              "recall@5": 0.8714285714285714
+            },
+            "question_count": 70
+          },
+          "completeness": {
+            "means": {
+              "mrr@10": 0.75,
+              "ndcg@10": 0.487524333891328,
+              "recall@25": 0.5257936507936508,
+              "recall@5": 0.3345238095238095
+            },
+            "question_count": 8
+          },
+          "conflicting_info": {
+            "means": {
+              "mrr@10": 0.9,
+              "ndcg@10": 0.9187931131918443,
+              "recall@25": 1.0,
+              "recall@5": 0.9375
+            },
+            "question_count": 8
+          },
+          "constrained": {
+            "means": {
+              "mrr@10": 0.9583333333333334,
+              "ndcg@10": 0.9186681062563286,
+              "recall@25": 0.9583333333333334,
+              "recall@5": 0.9166666666666666
+            },
+            "question_count": 12
+          },
+          "intra_document_reasoning": {
+            "means": {
+              "mrr@10": 0.9583333333333334,
+              "ndcg@10": 0.96875,
+              "recall@25": 1.0,
+              "recall@5": 1.0
+            },
+            "question_count": 16
+          },
+          "miscellaneous": {
+            "means": {
+              "mrr@10": 0.9,
+              "ndcg@10": 0.9233566009043177,
+              "recall@25": 1.0,
+              "recall@5": 1.0
+            },
+            "question_count": 8
+          },
+          "project_related": {
+            "means": {
+              "mrr@10": 0.96875,
+              "ndcg@10": 0.8151301502025795,
+              "recall@25": 0.8819444444444444,
+              "recall@5": 0.6753472222222222
+            },
+            "question_count": 16
+          },
+          "semantic": {
+            "means": {
+              "mrr@10": 0.4421666666666667,
+              "ndcg@10": 0.47962515742733286,
+              "recall@25": 0.66,
+              "recall@5": 0.52
+            },
+            "question_count": 50
+          }
+        },
+        "chunking": "chars-4000",
+        "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+        "comparison": null,
+        "kept": false,
+        "means": {
+          "mrr@10": 0.7517730496453902,
+          "ndcg@10": 0.7447355331962434,
+          "recall@25": 0.8500928740290443,
+          "recall@5": 0.7605412022965214
+        },
+        "name": "first-build/baseline-tuning",
+        "question_count": 188,
+        "split": "tuning",
+        "status": "complete",
+        "tokenizer": "whitespace"
+      }
     }
   },
   "repeated_ids": [
@@ -332,14 +1010,266 @@
     "dsid_f292876dbb47462d85997383af306490",
     "dsid_feb1e9063ebb4947bb4f935393c01f0f"
   ],
-  "selection_rule": "The search rule was set first: choose tuning candidates by higher full-search (`hybrid-rerank`) nDCG@10 with Recall@5 not falling by more than 0.01. After a first look at held-out answers, an answer rule was added before the next held-out run: keep a candidate only if it produced at least as many correct answers as the baseline with completeness not clearly lower. In our internal check no tested option met that rule, so the baseline settings remain the app default; public grades are pending.",
+  "selection_rule": "1) First index build: tuning and held-out searches ran, plus 100 held-out answers for baseline and `tokens-384 + normalized` (5 passages). The search rule was set first: choose tuning candidates by higher full-search (`hybrid-rerank`) nDCG@10 with Recall@5 not falling by more than 0.01. 2) A private early read of those first held-out answers showed the 5-passage short chunks did worse, so held-out questions had been looked at once. 3) Three setups were then answered on 100 tuning questions (`baseline`, `normalized`, and `tokens-384 + normalized` with 12 passages); a private judge (Codex) chose `tokens-384 + normalized` with 12 passages on tuning. 4) Before running it on held-out questions, an answer rule was added: keep a candidate only if it gets at least as many held-out answers right as the baseline with completeness not clearly lower. It did not pass in our internal check, so the baseline settings (`chars-4000`, `whitespace`) remain the app default; public grades are pending. 5) Second index build: every search run was repeated with the five-passage score (`passage_recall@5`).",
   "speed": [
+    {
+      "chunking": "chars-4000",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "keyword_index_reused": true,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "baseline-tuning",
+      "split": "tuning",
+      "stages_ms": {
+        "dense": {
+          "p50": 10.941250016912818,
+          "p95": 13.979093730449677
+        },
+        "embedding": {
+          "p50": 38.39297947706655,
+          "p95": 45.68192530423403
+        },
+        "fusion": {
+          "p50": 0.04156300565227866,
+          "p95": 0.05424197297543287
+        },
+        "keyword": {
+          "p50": 275.8195625501685,
+          "p95": 356.85992733342573
+        },
+        "rerank": {
+          "p50": 962.8325624507852,
+          "p95": 1006.2823565560393
+        },
+        "total": {
+          "p50": 1297.6250619976781,
+          "p95": 1378.850641864119
+        }
+      },
+      "status": "complete",
+      "tokenizer": "whitespace"
+    },
+    {
+      "chunking": "chars-4000",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "keyword_index_reused": true,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "normalized-tuning",
+      "split": "tuning",
+      "stages_ms": {
+        "dense": {
+          "p50": 3.0542704625986516,
+          "p95": 3.4697334514930844
+        },
+        "embedding": {
+          "p50": 37.590312014799565,
+          "p95": 44.17252050479874
+        },
+        "fusion": {
+          "p50": 0.03654148895293474,
+          "p95": 0.04361260216683149
+        },
+        "keyword": {
+          "p50": 301.42516701016575,
+          "p95": 372.65897028846666
+        },
+        "rerank": {
+          "p50": 959.7528330632485,
+          "p95": 968.8546774617862
+        },
+        "total": {
+          "p50": 1307.039437466301,
+          "p95": 1380.2467124944087
+        }
+      },
+      "status": "complete",
+      "tokenizer": "normalized"
+    },
+    {
+      "chunking": "tokens-384",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "keyword_index_reused": true,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "tokens384-tuning",
+      "split": "tuning",
+      "stages_ms": {
+        "dense": {
+          "p50": 3.4108959953300655,
+          "p95": 4.077374906046316
+        },
+        "embedding": {
+          "p50": 35.257041978184134,
+          "p95": 40.875739394687116
+        },
+        "fusion": {
+          "p50": 0.03989553079009056,
+          "p95": 0.04758715513162315
+        },
+        "keyword": {
+          "p50": 639.0186454518698,
+          "p95": 826.3716415443923
+        },
+        "rerank": {
+          "p50": 718.7778330408037,
+          "p95": 740.5975205940194
+        },
+        "total": {
+          "p50": 1407.70295902621,
+          "p95": 1608.7003374821506
+        }
+      },
+      "status": "complete",
+      "tokenizer": "whitespace"
+    },
+    {
+      "chunking": "tokens-256",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "keyword_index_reused": true,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "tokens256-tuning",
+      "split": "tuning",
+      "stages_ms": {
+        "dense": {
+          "p50": 3.7713749916292727,
+          "p95": 4.156748054083437
+        },
+        "embedding": {
+          "p50": 37.3666255036369,
+          "p95": 44.27707486320287
+        },
+        "fusion": {
+          "p50": 0.04137447103857994,
+          "p95": 0.05069844191893935
+        },
+        "keyword": {
+          "p50": 845.1933959149756,
+          "p95": 1098.9617187529802
+        },
+        "rerank": {
+          "p50": 443.0228539276868,
+          "p95": 461.0126646934077
+        },
+        "total": {
+          "p50": 1336.8628334719688,
+          "p95": 1606.2509660609066
+        }
+      },
+      "status": "complete",
+      "tokenizer": "whitespace"
+    },
+    {
+      "chunking": "tokens-384",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "keyword_index_reused": true,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "tokens384-normalized-tuning",
+      "split": "tuning",
+      "stages_ms": {
+        "dense": {
+          "p50": 3.42856248607859,
+          "p95": 3.9283105987124145
+        },
+        "embedding": {
+          "p50": 37.29193744948134,
+          "p95": 42.94846874545328
+        },
+        "fusion": {
+          "p50": 0.0386664760299027,
+          "p95": 0.04494549357332289
+        },
+        "keyword": {
+          "p50": 690.1458954671398,
+          "p95": 859.8687142366543
+        },
+        "rerank": {
+          "p50": 720.6311874906532,
+          "p95": 747.4937419698108
+        },
+        "total": {
+          "p50": 1455.8705004747026,
+          "p95": 1644.4567621685565
+        }
+      },
+      "status": "complete",
+      "tokenizer": "normalized"
+    },
+    {
+      "chunking": "chars-4000",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "keyword_index_reused": true,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "baseline-heldout",
+      "split": "heldout",
+      "stages_ms": {
+        "dense": {
+          "p50": 3.1039370223879814,
+          "p95": 3.3775335701648146
+        },
+        "embedding": {
+          "p50": 34.291187999770045,
+          "p95": 43.29554971191101
+        },
+        "fusion": {
+          "p50": 0.04160398384556174,
+          "p95": 0.04751233500428498
+        },
+        "keyword": {
+          "p50": 266.69268793193623,
+          "p95": 362.09482527920045
+        },
+        "rerank": {
+          "p50": 960.2602084632963,
+          "p95": 966.7199998511933
+        },
+        "total": {
+          "p50": 1271.5307294856757,
+          "p95": 1361.343421350466
+        }
+      },
+      "status": "complete",
+      "tokenizer": "whitespace"
+    },
+    {
+      "chunking": "tokens-384",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "keyword_index_reused": true,
+      "machine": "Apple M2 Pro (16 GB)",
+      "name": "final-heldout",
+      "split": "heldout",
+      "stages_ms": {
+        "dense": {
+          "p50": 3.481979016214609,
+          "p95": 3.9715768885798752
+        },
+        "embedding": {
+          "p50": 35.14112549601123,
+          "p95": 40.915560588473454
+        },
+        "fusion": {
+          "p50": 0.041000545024871826,
+          "p95": 0.04797672154381871
+        },
+        "keyword": {
+          "p50": 721.7229370144196,
+          "p95": 948.4046002558898
+        },
+        "rerank": {
+          "p50": 725.684083008673,
+          "p95": 754.6129874885082
+        },
+        "total": {
+          "p50": 1493.2192920241505,
+          "p95": 1745.2240312239155
+        }
+      },
+      "status": "complete",
+      "tokenizer": "normalized"
+    },
     {
       "chunking": "chars-4000",
       "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
       "keyword_index_reused": false,
       "machine": "Apple M2 Pro (16 GB)",
-      "name": "baseline-tuning",
+      "name": "first-build/baseline-tuning",
       "split": "tuning",
       "stages_ms": {
         "dense": {
@@ -372,118 +1302,10 @@
     },
     {
       "chunking": "chars-4000",
-      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
-      "keyword_index_reused": false,
-      "machine": "Apple M2 Pro (16 GB)",
-      "name": "normalized-tuning",
-      "split": "tuning",
-      "stages_ms": {
-        "dense": {
-          "p50": 6.71056256396696,
-          "p95": 8.464616257697344
-        },
-        "embedding": {
-          "p50": 42.98620851477608,
-          "p95": 50.97270003752783
-        },
-        "fusion": {
-          "p50": 0.045000051613897085,
-          "p95": 0.06091446848586202
-        },
-        "keyword": {
-          "p50": 10014.873167034239,
-          "p95": 10128.351887490135
-        },
-        "rerank": {
-          "p50": 961.4123339997604,
-          "p95": 976.5803687449079
-        },
-        "total": {
-          "p50": 11032.263271452393,
-          "p95": 11141.060489718802
-        }
-      },
-      "status": "complete",
-      "tokenizer": "normalized"
-    },
-    {
-      "chunking": "tokens-384",
-      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
-      "keyword_index_reused": false,
-      "machine": "Apple M2 Pro (16 GB)",
-      "name": "tokens384-tuning",
-      "split": "tuning",
-      "stages_ms": {
-        "dense": {
-          "p50": 9.937396040186286,
-          "p95": 12.77642308268696
-        },
-        "embedding": {
-          "p50": 45.08864606032148,
-          "p95": 53.76208755769767
-        },
-        "fusion": {
-          "p50": 0.04499999340623617,
-          "p95": 0.05711453268304467
-        },
-        "keyword": {
-          "p50": 5967.361853457987,
-          "p95": 6251.56049595098
-        },
-        "rerank": {
-          "p50": 726.2846875237301,
-          "p95": 750.7895123504568
-        },
-        "total": {
-          "p50": 6752.2584375110455,
-          "p95": 7062.093553860905
-        }
-      },
-      "status": "complete",
-      "tokenizer": "whitespace"
-    },
-    {
-      "chunking": "tokens-256",
-      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
-      "keyword_index_reused": false,
-      "machine": "Apple M2 Pro (16 GB)",
-      "name": "tokens256-tuning",
-      "split": "tuning",
-      "stages_ms": {
-        "dense": {
-          "p50": 10.796521499287337,
-          "p95": 13.266090076649562
-        },
-        "embedding": {
-          "p50": 45.37462495500222,
-          "p95": 51.95504986913875
-        },
-        "fusion": {
-          "p50": 0.044271000660955906,
-          "p95": 0.05801249644719064
-        },
-        "keyword": {
-          "p50": 7013.348104490433,
-          "p95": 7393.108273140388
-        },
-        "rerank": {
-          "p50": 448.8696875050664,
-          "p95": 468.3363125368487
-        },
-        "total": {
-          "p50": 7528.009020432364,
-          "p95": 7918.703331291908
-        }
-      },
-      "status": "complete",
-      "tokenizer": "whitespace"
-    },
-    {
-      "chunking": "chars-4000",
       "commit": "7a5c7412735d51e10b651efdb261117e8e513113",
       "keyword_index_reused": true,
       "machine": "Apple M2 Pro (16 GB)",
-      "name": "baseline-cached-tuning",
+      "name": "first-build/baseline-cached-tuning",
       "split": "tuning",
       "stages_ms": {
         "dense": {
@@ -513,95 +1335,12 @@
       },
       "status": "complete",
       "tokenizer": "whitespace"
-    },
-    {
-      "chunking": "tokens-384",
-      "commit": "7a5c7412735d51e10b651efdb261117e8e513113",
-      "keyword_index_reused": true,
-      "machine": "Apple M2 Pro (16 GB)",
-      "name": "tokens384-normalized-tuning",
-      "split": "tuning",
-      "stages_ms": {
-        "dense": {
-          "p50": 9.60020802449435,
-          "p95": 14.614541130140424
-        },
-        "embedding": {
-          "p50": 40.86922900751233,
-          "p95": 47.656683454988524
-        },
-        "fusion": {
-          "p50": 0.03816647222265601,
-          "p95": 0.047966925194486976
-        },
-        "keyword": {
-          "p50": 730.7910414529033,
-          "p95": 900.4181748896372
-        },
-        "rerank": {
-          "p50": 721.2573540164158,
-          "p95": 742.8516748070251
-        },
-        "total": {
-          "p50": 1515.9862705040723,
-          "p95": 1696.7099338478874
-        }
-      },
-      "status": "complete",
-      "tokenizer": "normalized"
-    },
-    {
-      "chunking": "chars-4000",
-      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
-      "keyword_index_reused": false,
-      "machine": "Apple M2 Pro (16 GB)",
-      "name": "baseline-heldout",
-      "split": "heldout",
-      "stages_ms": {
-        "dense": {
-          "p50": 4.842312482651323,
-          "p95": 5.545422266004607
-        },
-        "embedding": {
-          "p50": 43.62514551030472,
-          "p95": 48.82268151268363
-        },
-        "fusion": {
-          "p50": 0.046833010856062174,
-          "p95": 0.059187773149460554
-        },
-        "keyword": {
-          "p50": 4138.6860415223055,
-          "p95": 4314.433757861843
-        },
-        "rerank": {
-          "p50": 960.8568125404418,
-          "p95": 970.7286500371993
-        },
-        "total": {
-          "p50": 5155.70545848459,
-          "p95": 5330.837210395839
-        }
-      },
-      "status": "complete",
-      "tokenizer": "whitespace"
-    },
-    {
-      "chunking": "tokens-384",
-      "commit": null,
-      "keyword_index_reused": null,
-      "machine": "not measured yet",
-      "name": "final-heldout",
-      "split": "heldout",
-      "stages_ms": {},
-      "status": "not measured yet",
-      "tokenizer": "normalized"
     }
   ],
   "summary": {
-    "heldout_status": "Held-out final results are not measured yet.",
+    "heldout_status": "Across both index builds, clear held-out search gains held for: recall@5, recall@25 (recall@5 only narrowly excludes zero in the second build; mrr@10, ndcg@10 cleared only in the first build); public answer grades are pending.",
     "kept_config": "chars-4000 + whitespace",
-    "speed_summary": "With identical settings (chars-4000, whitespace), reusing the in-memory BM25 keyword index reduced tuning P50 total latency from 5389.8 ms (baseline-tuning) to 1292.8 ms (baseline-cached-tuning).",
+    "speed_summary": "With identical settings (chars-4000, whitespace), reusing the in-memory BM25 keyword index reduced tuning P50 total latency from 5389.8 ms (first-build/baseline-tuning) to 1292.8 ms (first-build/baseline-cached-tuning).",
     "tested_tuning_count": 4
   },
   "tuning": [
@@ -609,10 +1348,11 @@
       "by_type": {
         "basic": {
           "means": {
-            "mrr@10": 0.8070238095238095,
-            "ndcg@10": 0.8260790043901424,
-            "recall@25": 0.9285714285714286,
-            "recall@5": 0.8714285714285714
+            "mrr@10": 0.8101360544217687,
+            "ndcg@10": 0.8318607367298874,
+            "passage_recall@5": 0.8857142857142857,
+            "recall@25": 0.9428571428571428,
+            "recall@5": 0.8857142857142857
           },
           "question_count": 70
         },
@@ -620,6 +1360,7 @@
           "means": {
             "mrr@10": 0.75,
             "ndcg@10": 0.487524333891328,
+            "passage_recall@5": 0.3345238095238095,
             "recall@25": 0.5257936507936508,
             "recall@5": 0.3345238095238095
           },
@@ -629,6 +1370,7 @@
           "means": {
             "mrr@10": 0.9,
             "ndcg@10": 0.9187931131918443,
+            "passage_recall@5": 0.9375,
             "recall@25": 1.0,
             "recall@5": 0.9375
           },
@@ -638,6 +1380,7 @@
           "means": {
             "mrr@10": 0.9583333333333334,
             "ndcg@10": 0.9186681062563286,
+            "passage_recall@5": 0.9166666666666666,
             "recall@25": 0.9583333333333334,
             "recall@5": 0.9166666666666666
           },
@@ -647,6 +1390,7 @@
           "means": {
             "mrr@10": 0.9583333333333334,
             "ndcg@10": 0.96875,
+            "passage_recall@5": 1.0,
             "recall@25": 1.0,
             "recall@5": 1.0
           },
@@ -656,6 +1400,7 @@
           "means": {
             "mrr@10": 0.9,
             "ndcg@10": 0.9233566009043177,
+            "passage_recall@5": 1.0,
             "recall@25": 1.0,
             "recall@5": 1.0
           },
@@ -664,7 +1409,8 @@
         "project_related": {
           "means": {
             "mrr@10": 0.96875,
-            "ndcg@10": 0.8151301502025795,
+            "ndcg@10": 0.8155535241165234,
+            "passage_recall@5": 0.6180555555555556,
             "recall@25": 0.8819444444444444,
             "recall@5": 0.6753472222222222
           },
@@ -674,6 +1420,7 @@
           "means": {
             "mrr@10": 0.4421666666666667,
             "ndcg@10": 0.47962515742733286,
+            "passage_recall@5": 0.52,
             "recall@25": 0.66,
             "recall@5": 0.52
           },
@@ -681,14 +1428,15 @@
         }
       },
       "chunking": "chars-4000",
-      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
       "comparison": null,
       "kept": false,
       "means": {
-        "mrr@10": 0.7517730496453902,
-        "ndcg@10": 0.7447355331962434,
-        "recall@25": 0.8500928740290443,
-        "recall@5": 0.7605412022965214
+        "mrr@10": 0.7529318642350556,
+        "ndcg@10": 0.7469243376983988,
+        "passage_recall@5": 0.760984464707869,
+        "recall@25": 0.8554120229652146,
+        "recall@5": 0.7658603512326917
       },
       "name": "baseline-tuning",
       "question_count": 188,
@@ -700,8 +1448,9 @@
       "by_type": {
         "basic": {
           "means": {
-            "mrr@10": 0.7896598639455783,
-            "ndcg@10": 0.8199535206610796,
+            "mrr@10": 0.7968027210884354,
+            "ndcg@10": 0.8252259527529159,
+            "passage_recall@5": 0.8857142857142857,
             "recall@25": 0.9571428571428572,
             "recall@5": 0.9
           },
@@ -711,6 +1460,7 @@
           "means": {
             "mrr@10": 0.875,
             "ndcg@10": 0.5417678507318503,
+            "passage_recall@5": 0.4023809523809524,
             "recall@25": 0.5936507936507937,
             "recall@5": 0.4023809523809524
           },
@@ -720,6 +1470,7 @@
           "means": {
             "mrr@10": 0.8928571428571429,
             "ndcg@10": 0.9073546249638229,
+            "passage_recall@5": 0.875,
             "recall@25": 1.0,
             "recall@5": 0.875
           },
@@ -729,6 +1480,7 @@
           "means": {
             "mrr@10": 0.9166666666666666,
             "ndcg@10": 0.8725309443223194,
+            "passage_recall@5": 0.9166666666666666,
             "recall@25": 1.0,
             "recall@5": 0.9166666666666666
           },
@@ -738,6 +1490,7 @@
           "means": {
             "mrr@10": 0.9583333333333334,
             "ndcg@10": 0.96875,
+            "passage_recall@5": 1.0,
             "recall@25": 1.0,
             "recall@5": 1.0
           },
@@ -747,6 +1500,7 @@
           "means": {
             "mrr@10": 0.9,
             "ndcg@10": 0.9233566009043177,
+            "passage_recall@5": 1.0,
             "recall@25": 1.0,
             "recall@5": 1.0
           },
@@ -756,6 +1510,7 @@
           "means": {
             "mrr@10": 0.96875,
             "ndcg@10": 0.8115278154782739,
+            "passage_recall@5": 0.6006944444444444,
             "recall@25": 0.9479166666666666,
             "recall@5": 0.6684027777777778
           },
@@ -765,6 +1520,7 @@
           "means": {
             "mrr@10": 0.42007936507936505,
             "ndcg@10": 0.4770216131407807,
+            "passage_recall@5": 0.54,
             "recall@25": 0.68,
             "recall@5": 0.54
           },
@@ -772,37 +1528,44 @@
         }
       },
       "chunking": "chars-4000",
-      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
       "comparison": {
         "mrr@10": {
-          "ci_high": 0.015362736406619377,
-          "ci_low": -0.034483863137453566,
+          "ci_high": 0.01607153411009794,
+          "ci_low": -0.03277498100303951,
           "interpretation": "no clear change",
-          "mean_diff": -0.009983958122255995
+          "mean_diff": -0.008483198243836542
         },
         "ndcg@10": {
-          "ci_high": 0.01830323370558143,
-          "ci_low": -0.026162592844825708,
+          "ci_high": 0.01730146638052618,
+          "ci_low": -0.026141148215931664,
           "interpretation": "no clear change",
-          "mean_diff": -0.004403213538611706
+          "mean_diff": -0.00462887843210483
+        },
+        "passage_recall@5": {
+          "ci_high": 0.03593380614657211,
+          "ci_low": -0.0274822695035461,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.004069571090847686
         },
         "recall@25": {
-          "ci_high": 0.05709304289091522,
-          "ci_low": -0.0011919537318473465,
+          "ci_high": 0.05,
+          "ci_low": -0.0048465467747382624,
           "interpretation": "no clear improvement",
-          "mean_diff": 0.027119216480918612
+          "mean_diff": 0.0218000675447484
         },
         "recall@5": {
-          "ci_high": 0.04468085106382979,
-          "ci_low": -0.012065180682201958,
+          "ci_high": 0.040653495440729485,
+          "ci_low": -0.01945288753799392,
           "interpretation": "no clear improvement",
-          "mean_diff": 0.015594393785883148
+          "mean_diff": 0.010275244849712935
         }
       },
       "kept": false,
       "means": {
-        "mrr@10": 0.7417890915231341,
-        "ndcg@10": 0.7403323196576316,
+        "mrr@10": 0.7444486659912193,
+        "ndcg@10": 0.7422954592662941,
+        "passage_recall@5": 0.7650540357987167,
         "recall@25": 0.8772120905099628,
         "recall@5": 0.7761355960824047
       },
@@ -816,9 +1579,10 @@
       "by_type": {
         "basic": {
           "means": {
-            "mrr@10": 0.8285714285714286,
-            "ndcg@10": 0.8529222307046248,
-            "recall@25": 0.9714285714285714,
+            "mrr@10": 0.8294444444444444,
+            "ndcg@10": 0.8537192152786954,
+            "passage_recall@5": 0.9,
+            "recall@25": 0.9571428571428572,
             "recall@5": 0.9
           },
           "question_count": 70
@@ -827,6 +1591,7 @@
           "means": {
             "mrr@10": 0.6666666666666666,
             "ndcg@10": 0.49351482296554383,
+            "passage_recall@5": 0.35238095238095235,
             "recall@25": 0.5436507936507936,
             "recall@5": 0.35238095238095235
           },
@@ -836,6 +1601,7 @@
           "means": {
             "mrr@10": 0.9,
             "ndcg@10": 0.904649714096162,
+            "passage_recall@5": 0.9375,
             "recall@25": 1.0,
             "recall@5": 0.9375
           },
@@ -845,6 +1611,7 @@
           "means": {
             "mrr@10": 0.9583333333333334,
             "ndcg@10": 0.9195111514379611,
+            "passage_recall@5": 0.875,
             "recall@25": 0.9583333333333334,
             "recall@5": 0.9583333333333334
           },
@@ -852,8 +1619,9 @@
         },
         "intra_document_reasoning": {
           "means": {
-            "mrr@10": 0.90625,
-            "ndcg@10": 0.9285129491942514,
+            "mrr@10": 0.859375,
+            "ndcg@10": 0.8929302340738384,
+            "passage_recall@5": 0.9375,
             "recall@25": 1.0,
             "recall@5": 0.9375
           },
@@ -863,6 +1631,7 @@
           "means": {
             "mrr@10": 0.9166666666666666,
             "ndcg@10": 0.9375,
+            "passage_recall@5": 1.0,
             "recall@25": 1.0,
             "recall@5": 1.0
           },
@@ -872,6 +1641,7 @@
           "means": {
             "mrr@10": 1.0,
             "ndcg@10": 0.8118153531274116,
+            "passage_recall@5": 0.59375,
             "recall@25": 0.8246527777777778,
             "recall@5": 0.6753472222222222
           },
@@ -879,48 +1649,56 @@
         },
         "semantic": {
           "means": {
-            "mrr@10": 0.4292222222222222,
-            "ndcg@10": 0.4695033390482897,
-            "recall@25": 0.64,
-            "recall@5": 0.52
+            "mrr@10": 0.4075555555555555,
+            "ndcg@10": 0.44827121281539273,
+            "passage_recall@5": 0.5,
+            "recall@25": 0.62,
+            "recall@5": 0.5
           },
           "question_count": 50
         }
       },
       "chunking": "tokens-384",
-      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
       "comparison": {
         "mrr@10": {
-          "ci_high": 0.0474889184397163,
-          "ci_low": -0.04799202127659574,
-          "interpretation": "within rebuild variation",
-          "mean_diff": -2.955082742316789e-05
+          "ci_high": 0.03835064167510976,
+          "ci_low": -0.05955183004052685,
+          "interpretation": "no clear change",
+          "mean_diff": -0.010615079365079366
         },
         "ndcg@10": {
-          "ci_high": 0.04718170406983109,
-          "ci_low": -0.03947176747565728,
-          "interpretation": "no clear improvement",
-          "mean_diff": 0.003905030913512025
+          "ci_high": 0.03826775479858923,
+          "ci_low": -0.05151508320991908,
+          "interpretation": "no clear change",
+          "mean_diff": -0.00666218227686969
+        },
+        "passage_recall@5": {
+          "ci_high": 0.042004390408645724,
+          "ci_low": -0.0598193177980412,
+          "interpretation": "no clear change",
+          "mean_diff": -0.009287402904424182
         },
         "recall@25": {
-          "ci_high": 0.04378007852076997,
-          "ci_low": -0.03159880530226274,
-          "interpretation": "no clear improvement",
-          "mean_diff": 0.006522289766970619
+          "ci_high": 0.03102836879432624,
+          "ci_low": -0.051713947990543734,
+          "interpretation": "no clear change",
+          "mean_diff": -0.00943515704154002
         },
         "recall@5": {
-          "ci_high": 0.05749746707193516,
-          "ci_low": -0.04002026342451874,
-          "interpretation": "no clear improvement",
-          "mean_diff": 0.008738601823708206
+          "ci_high": 0.048758865248226944,
+          "ci_low": -0.05331813576494428,
+          "interpretation": "within rebuild variation",
+          "mean_diff": -0.001899696048632219
         }
       },
       "kept": false,
       "means": {
-        "mrr@10": 0.751743498817967,
-        "ndcg@10": 0.7486405641097553,
-        "recall@25": 0.8566151637960148,
-        "recall@5": 0.7692798041202297
+        "mrr@10": 0.7423167848699763,
+        "ndcg@10": 0.7402621554215292,
+        "passage_recall@5": 0.7516970618034448,
+        "recall@25": 0.8459768659236744,
+        "recall@5": 0.7639606551840594
       },
       "name": "tokens384-tuning",
       "question_count": 188,
@@ -932,9 +1710,10 @@
       "by_type": {
         "basic": {
           "means": {
-            "mrr@10": 0.78,
-            "ndcg@10": 0.7984895494464043,
-            "recall@25": 0.8714285714285714,
+            "mrr@10": 0.7776190476190475,
+            "ndcg@10": 0.7966191243953835,
+            "passage_recall@5": 0.8142857142857143,
+            "recall@25": 0.8857142857142857,
             "recall@5": 0.8142857142857143
           },
           "question_count": 70
@@ -943,6 +1722,7 @@
           "means": {
             "mrr@10": 0.6875,
             "ndcg@10": 0.48859085744314756,
+            "passage_recall@5": 0.4023809523809524,
             "recall@25": 0.5218253968253969,
             "recall@5": 0.4023809523809524
           },
@@ -952,6 +1732,7 @@
           "means": {
             "mrr@10": 0.875,
             "ndcg@10": 0.8549301972870469,
+            "passage_recall@5": 0.875,
             "recall@25": 1.0,
             "recall@5": 0.875
           },
@@ -960,7 +1741,8 @@
         "constrained": {
           "means": {
             "mrr@10": 0.9583333333333334,
-            "ndcg@10": 0.9120584851957568,
+            "ndcg@10": 0.9108897319266168,
+            "passage_recall@5": 0.875,
             "recall@25": 0.9583333333333334,
             "recall@5": 0.875
           },
@@ -970,6 +1752,7 @@
           "means": {
             "mrr@10": 0.9479166666666666,
             "ndcg@10": 0.9597629491942514,
+            "passage_recall@5": 0.9375,
             "recall@25": 1.0,
             "recall@5": 0.9375
           },
@@ -977,10 +1760,11 @@
         },
         "miscellaneous": {
           "means": {
-            "mrr@10": 0.875,
-            "ndcg@10": 0.875,
-            "recall@25": 0.875,
-            "recall@5": 0.875
+            "mrr@10": 1.0,
+            "ndcg@10": 1.0,
+            "passage_recall@5": 1.0,
+            "recall@25": 1.0,
+            "recall@5": 1.0
           },
           "question_count": 8
         },
@@ -988,6 +1772,7 @@
           "means": {
             "mrr@10": 1.0,
             "ndcg@10": 0.8233603605791239,
+            "passage_recall@5": 0.579861111111111,
             "recall@25": 0.8350694444444444,
             "recall@5": 0.7135416666666666
           },
@@ -995,47 +1780,55 @@
         },
         "semantic": {
           "means": {
-            "mrr@10": 0.38255555555555554,
-            "ndcg@10": 0.44068101367955537,
+            "mrr@10": 0.37116666666666664,
+            "ndcg@10": 0.426964647392029,
+            "passage_recall@5": 0.52,
             "recall@25": 0.64,
-            "recall@5": 0.58
+            "recall@5": 0.56
           },
           "question_count": 50
         }
       },
       "chunking": "tokens-256",
-      "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
       "comparison": {
         "mrr@10": {
-          "ci_high": 0.013608525413711579,
-          "ci_low": -0.07291740543735226,
+          "ci_high": 0.014121232269503545,
+          "ci_low": -0.07282848910840932,
           "interpretation": "no clear change",
-          "mean_diff": -0.028930260047281324
+          "mean_diff": -0.028685410334346507
         },
         "ndcg@10": {
-          "ci_high": 0.01255376052051699,
-          "ci_low": -0.06488087957323445,
+          "ci_high": 0.011864344348579373,
+          "ci_low": -0.06655797074390464,
           "interpretation": "no clear change",
-          "mean_diff": -0.02584637169735659
+          "mean_diff": -0.027135033152583726
+        },
+        "passage_recall@5": {
+          "ci_high": 0.010511651469098278,
+          "ci_low": -0.08504770347855455,
+          "interpretation": "no clear change",
+          "mean_diff": -0.03759709557581898
         },
         "recall@25": {
-          "ci_high": 0.0023672323539344355,
-          "ci_low": -0.07594562647754137,
+          "ci_high": 0.006799328774062779,
+          "ci_low": -0.06900170972644376,
           "interpretation": "no clear change",
-          "mean_diff": -0.03607311719013847
+          "mean_diff": -0.030753968253968252
         },
         "recall@5": {
-          "ci_high": 0.03249767814927389,
-          "ci_low": -0.06170212765957447,
+          "ci_high": 0.028126899696048587,
+          "ci_low": -0.06879601485984464,
           "interpretation": "no clear change",
-          "mean_diff": -0.015138466734211415
+          "mean_diff": -0.020457615670381627
         }
       },
       "kept": false,
       "means": {
-        "mrr@10": 0.7228427895981088,
-        "ndcg@10": 0.7188891614988867,
-        "recall@25": 0.8140197568389057,
+        "mrr@10": 0.7242464539007092,
+        "ndcg@10": 0.7197893045458151,
+        "passage_recall@5": 0.7233873691320499,
+        "recall@25": 0.8246580547112462,
         "recall@5": 0.74540273556231
       },
       "name": "tokens256-tuning",
@@ -1048,9 +1841,10 @@
       "by_type": {
         "basic": {
           "means": {
-            "mrr@10": 0.8401587301587301,
-            "ndcg@10": 0.8688850197307647,
-            "recall@25": 0.9714285714285714,
+            "mrr@10": 0.833015873015873,
+            "ndcg@10": 0.8636125876389285,
+            "passage_recall@5": 0.9285714285714286,
+            "recall@25": 0.9571428571428572,
             "recall@5": 0.9285714285714286
           },
           "question_count": 70
@@ -1059,6 +1853,7 @@
           "means": {
             "mrr@10": 0.66875,
             "ndcg@10": 0.5126335402064268,
+            "passage_recall@5": 0.35654761904761906,
             "recall@25": 0.6142857142857143,
             "recall@5": 0.3773809523809524
           },
@@ -1068,6 +1863,7 @@
           "means": {
             "mrr@10": 0.8958333333333334,
             "ndcg@10": 0.9023009296022705,
+            "passage_recall@5": 0.875,
             "recall@25": 1.0,
             "recall@5": 0.875
           },
@@ -1077,6 +1873,7 @@
           "means": {
             "mrr@10": 0.9583333333333334,
             "ndcg@10": 0.9136243415250177,
+            "passage_recall@5": 0.875,
             "recall@25": 1.0,
             "recall@5": 0.9166666666666666
           },
@@ -1084,8 +1881,9 @@
         },
         "intra_document_reasoning": {
           "means": {
-            "mrr@10": 0.9583333333333334,
-            "ndcg@10": 0.96875,
+            "mrr@10": 0.9114583333333334,
+            "ndcg@10": 0.9331672848795871,
+            "passage_recall@5": 1.0,
             "recall@25": 1.0,
             "recall@5": 1.0
           },
@@ -1095,6 +1893,7 @@
           "means": {
             "mrr@10": 0.9166666666666666,
             "ndcg@10": 0.9375,
+            "passage_recall@5": 1.0,
             "recall@25": 1.0,
             "recall@5": 1.0
           },
@@ -1104,6 +1903,7 @@
           "means": {
             "mrr@10": 1.0,
             "ndcg@10": 0.8408602594638356,
+            "passage_recall@5": 0.6458333333333334,
             "recall@25": 0.9010416666666666,
             "recall@5": 0.7135416666666666
           },
@@ -1111,54 +1911,166 @@
         },
         "semantic": {
           "means": {
-            "mrr@10": 0.415468253968254,
-            "ndcg@10": 0.4627401825615805,
+            "mrr@10": 0.417047619047619,
+            "ndcg@10": 0.4642878593399329,
+            "passage_recall@5": 0.48,
             "recall@25": 0.68,
-            "recall@5": 0.48
+            "recall@5": 0.5
           },
           "question_count": 50
         }
       },
       "chunking": "tokens-384",
-      "commit": "7a5c7412735d51e10b651efdb261117e8e513113",
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
       "comparison": {
         "mrr@10": {
-          "ci_high": 0.05289387031408308,
-          "ci_low": -0.042999250675447485,
-          "interpretation": "no clear improvement",
-          "mean_diff": 0.004970871327254307
+          "ci_high": 0.04557423590003377,
+          "ci_low": -0.050207963947990535,
+          "interpretation": "no clear change",
+          "mean_diff": -0.0024168355285376555
         },
         "ndcg@10": {
-          "ci_high": 0.05894122058836218,
-          "ci_low": -0.030500707256989983,
+          "ci_high": 0.05191992087659478,
+          "ci_low": -0.036974326168731454,
           "interpretation": "no clear improvement",
-          "mean_diff": 0.014284107853882821
+          "mean_diff": 0.007515463727059523
+        },
+        "passage_recall@5": {
+          "ci_high": 0.054906914893617,
+          "ci_low": -0.047948328267477205,
+          "interpretation": "no clear improvement",
+          "mean_diff": 0.0033012495778453224
         },
         "recall@25": {
-          "ci_high": 0.07213462512664638,
-          "ci_low": -0.013406682708544407,
+          "ci_high": 0.06172787909490036,
+          "ci_low": -0.02449921901384667,
           "interpretation": "no clear improvement",
-          "mean_diff": 0.02932708544410672
+          "mean_diff": 0.018688787571766296
         },
         "recall@5": {
-          "ci_high": 0.06599143026004729,
-          "ci_low": -0.03966586457277947,
+          "ci_high": 0.06566257176629516,
+          "ci_low": -0.03966565349544073,
           "interpretation": "no clear improvement",
           "mean_diff": 0.013053022627490713
         }
       },
       "kept": false,
       "means": {
-        "mrr@10": 0.7567439209726443,
-        "ndcg@10": 0.7590196410501261,
-        "recall@25": 0.8794199594731509,
-        "recall@5": 0.7735942249240122
+        "mrr@10": 0.7505150287065181,
+        "ndcg@10": 0.7544398014254584,
+        "passage_recall@5": 0.7642857142857142,
+        "recall@25": 0.8741008105369806,
+        "recall@5": 0.7789133738601823
       },
       "name": "tokens384-normalized-tuning",
       "question_count": 188,
       "split": "tuning",
       "status": "complete",
       "tokenizer": "normalized"
+    }
+  ],
+  "tuning_answers": [
+    {
+      "chunking": "chars-4000",
+      "citations": {
+        "answers_with_citations": 87,
+        "expected_citation_rate": 0.6726190476190477,
+        "expected_citations": 113,
+        "total_invalid_citations": 0,
+        "total_valid_citations": 168
+      },
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "equivalent_paid_cost_display": "$0.1202",
+      "equivalent_paid_cost_usd": 0.1202337,
+      "failed_count": 0,
+      "mean_passage_chars": 15770.75,
+      "model": "margin-gemma4",
+      "name": "baseline-tuning-answers",
+      "passages": 5,
+      "question_count": 100,
+      "split": "tuning",
+      "status": "complete",
+      "timing": {
+        "mean_seconds": 30.746931066224352,
+        "p50_seconds": 27.3899741875357,
+        "p95_seconds": 49.97938748776214,
+        "total_seconds": 3074.693106622435
+      },
+      "tokenizer": "whitespace",
+      "tokens": {
+        "mean_completion_tokens": 955.68,
+        "mean_prompt_tokens": 4192.86,
+        "total_completion_tokens": 95568,
+        "total_prompt_tokens": 419286
+      }
+    },
+    {
+      "chunking": "chars-4000",
+      "citations": {
+        "answers_with_citations": 90,
+        "expected_citation_rate": 0.6744186046511628,
+        "expected_citations": 116,
+        "total_invalid_citations": 0,
+        "total_valid_citations": 172
+      },
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "equivalent_paid_cost_display": "$0.1198",
+      "equivalent_paid_cost_usd": 0.11977109999999999,
+      "failed_count": 0,
+      "mean_passage_chars": 15856.8,
+      "model": "margin-gemma4",
+      "name": "normalized-tuning-answers",
+      "passages": 5,
+      "question_count": 100,
+      "split": "tuning",
+      "status": "complete",
+      "timing": {
+        "mean_seconds": 30.509177897087067,
+        "p50_seconds": 28.06850391649641,
+        "p95_seconds": 53.73043459826149,
+        "total_seconds": 3050.9177897087066
+      },
+      "tokenizer": "normalized",
+      "tokens": {
+        "mean_completion_tokens": 946.8,
+        "mean_prompt_tokens": 4197.54,
+        "total_completion_tokens": 94680,
+        "total_prompt_tokens": 419754
+      }
+    },
+    {
+      "chunking": "tokens-384",
+      "citations": {
+        "answers_with_citations": 92,
+        "expected_citation_rate": 0.6557377049180327,
+        "expected_citations": 200,
+        "total_invalid_citations": 0,
+        "total_valid_citations": 305
+      },
+      "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+      "equivalent_paid_cost_display": "$0.1295",
+      "equivalent_paid_cost_usd": 0.12952605,
+      "failed_count": 0,
+      "mean_passage_chars": 15934.04,
+      "model": "margin-gemma4",
+      "name": "tokens384-normalized-p12-tuning-answers",
+      "passages": 12,
+      "question_count": 100,
+      "split": "tuning",
+      "status": "complete",
+      "timing": {
+        "mean_seconds": 33.746382597117915,
+        "p50_seconds": 33.10564710397739,
+        "p95_seconds": 50.471256822842406,
+        "total_seconds": 3374.6382597117918
+      },
+      "tokenizer": "normalized",
+      "tokens": {
+        "mean_completion_tokens": 1055.68,
+        "mean_prompt_tokens": 4412.35,
+        "total_completion_tokens": 105568,
+        "total_prompt_tokens": 441235
+      }
     }
   ]
 }

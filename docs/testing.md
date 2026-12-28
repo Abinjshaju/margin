@@ -90,7 +90,7 @@ export MARGIN_EMBEDDING_MODEL=nomic-embed-text
 export MARGIN_CHAT_BASE_URL=http://localhost:11434/v1
 export MARGIN_CHAT_MODEL=margin-gemma4
 .venv/bin/python -m evals answers --variant baseline
-.venv/bin/python -m evals answers --variant final --chunking tokens-384 --tokenizer normalized --passages 5 --split heldout
+.venv/bin/python -m evals answers --variant final --chunking tokens-384 --tokenizer normalized --passages 12 --split heldout
 .venv/bin/python -m evals judge --before baseline --after final
 .venv/bin/python -m evals label --before baseline --after final
 .venv/bin/python -m evals agreement --before baseline --after final
@@ -98,7 +98,14 @@ export MARGIN_CHAT_MODEL=margin-gemma4
 .venv/bin/python -m evals report
 ```
 
-`evals answers` selects 100 type-balanced questions (default `--split heldout`, or `--split tuning` for tuning checks; tuning outputs write `<variant>-tuning-answers.json`), runs `hybrid-rerank` (`--passages N`, default `5`, allowed `1`–`25`, after collecting 25 candidates and reranking) for all questions before loading `MARGIN_CHAT_*`, checks the 16,384-token context limit and `finish_reason`, logs raw answers/citations under `data/`, and writes `evals/results/<variant>-answers.json` (with `mean_passage_chars`) without document text. `evals judge`, `evals label`, and `evals report` accept held-out answers only. `evals judge` grades both variants in blinded seeded order under free-tier limits (`10 RPM`, `100 RPD`, `8,000 TPM`, `200,000 TPD`), pausing cleanly at daily caps and writing `evals/results/<before>-vs-<after>-grades.json`. `evals label` exports 50 stratified rows to `labels.csv` (formula-escaped, without variant or judge grade); `evals agreement` scores human-judge agreement and Cohen's kappa. `evals compare` computes paired 95% bootstrap intervals from two finished search logs into `evals/results/<before>-vs-<after>-<split>.json`, and `evals report` generates `docs/evaluation/stage-1.md` and `docs/evaluation/stage-1.json` from committed summaries.
+The earlier five-passage `final` run is already saved as `evals/results/first-build/final-answers.json`. Don't rerun it in this checkout: complete runs always write to `evals/results/`, whatever `--data-dir` says, so it would replace the published twelve-passage summary.
+
+- `evals answers`: selects 100 type-balanced questions (default `--split heldout`, or `--split tuning` for tuning checks; tuning outputs write `<variant>-tuning-answers.json`), runs `hybrid-rerank` (`--passages N`, default `5`, allowed `1`–`25`, after collecting 25 candidates and reranking) for all questions before loading `MARGIN_CHAT_*`, checks the 16,384-token context limit and `finish_reason`, logs raw answers/citations under `data/`, and writes `evals/results/<variant>-answers.json` (with `mean_passage_chars`) without document text. `normalized`-only (`chars-4000`, `normalized`) was answered on tuning questions only and never answered on held-out questions.
+- `evals judge`: accepts held-out answers only, grades both variants in blinded seeded order under free-tier limits (`10 RPM`, `100 RPD`, `8,000 TPM`, `200,000 TPD`), pauses cleanly at daily caps, and writes `evals/results/<before>-vs-<after>-grades.json`.
+- `evals label`: accepts held-out answers only and exports 50 stratified rows to `labels.csv` (formula-escaped, without variant or judge grade).
+- `evals agreement`: scores human-judge agreement and Cohen's kappa.
+- `evals compare`: computes paired 95% bootstrap intervals from two finished search logs into `evals/results/<before>-vs-<after>-<split>.json`.
+- `evals report`: reads `evals/results/` (the second index build, `baseline-answers.json`, and the tuning answer summaries `baseline-tuning-answers.json`, `normalized-tuning-answers.json`, and `tokens384-normalized-p12-tuning-answers.json`) alongside `evals/results/first-build/` (the first index build, including the 5-passage `final-answers.json` and `baseline-cached-tuning.json`), and generates `docs/evaluation/stage-1.md` and `docs/evaluation/stage-1.json` from committed summaries.
 
 Real runs require clean tracked files, prepared data and machine chip/memory
 information. The default `--max-cost 0` refuses paid hosts. `--data-dir` selects

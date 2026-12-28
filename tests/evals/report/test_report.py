@@ -21,6 +21,12 @@ def _copy_committed_results(dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     for src in RESULTS_DIR.glob("*.json"):
         shutil.copy2(src, dest / src.name)
+    first_build_src = RESULTS_DIR / "first-build"
+    if first_build_src.is_dir():
+        first_build_dest = dest / "first-build"
+        first_build_dest.mkdir(parents=True, exist_ok=True)
+        for src in first_build_src.glob("*.json"):
+            shutil.copy2(src, first_build_dest / src.name)
 
 
 @pytest.mark.parametrize(
@@ -62,13 +68,18 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
     assert "## Summary" in md
     app_default = RetrievalConfig.app_default()
     assert f"{app_default.chunking} + {app_default.tokenizer}" in md
-    assert "Held-out final results are not measured yet." in md
+    assert (
+        "Across both index builds, clear held-out search gains held for: recall@5, recall@25" in md
+    )
 
     # Missing pending measurements say "not measured yet"
     assert "not measured yet" in md.lower()
-    assert payload["heldout"]["final"]["status"] == "not measured yet"
-    assert payload["answers"]["baseline"]["status"] == "not measured yet"
-    assert payload["answers"]["final"]["status"] == "not measured yet"
+    assert payload["heldout"]["final"]["status"] == "complete"
+    assert payload["heldout"]["first_build"]["final"]["status"] == "complete"
+    assert payload["answers"]["baseline"]["status"] == "complete"
+    assert payload["answers"]["final_p5"]["status"] == "complete"
+    assert payload["answers"]["final"]["status"] == "complete"
+    assert len(payload["tuning_answers"]) == 3
     assert payload["grades"]["status"] == "not measured yet"
     assert payload["agreement"]["status"] == "not measured yet"
 
@@ -76,20 +87,31 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
     assert "## Tuning Results" in md
     assert "### Tuning Paired Differences vs Baseline" in md
     assert "## Held-Out Results" in md
-    assert "### Held-Out Scores by Question Type — Baseline (`baseline-heldout`)" in md
+    assert "### Held-Out Scores by Question Type — Baseline (`baseline-heldout`, Build 2)" in md
     assert "noisy" in md.lower()
 
-    # Required content: selection rule, tried changes, Chroma variance, repeated IDs, speed, pricing
+    # Required content: honest 5-step rule, both builds, rebuild variance, answers, speed, pricing
     for term in (
         "Recall@5 not falling by more than 0.01",
-        "at least as many correct answers as the baseline",
+        "at least as many held-out answers right as the baseline",
+        "private judge (Codex)",
+        "held-out questions had been looked at once",
         "public grades are pending",
         "remain the app default",
         "tokens256-tuning",
         "tokens384-tuning",
         "normalized-tuning",
         "tokens384-normalized-tuning",
-        "baseline-cached-tuning",
+        "first-build/baseline-tuning",
+        "second-build/baseline-tuning",
+        "first-build/baseline-heldout",
+        "second-build/baseline-heldout",
+        "Build 1: baseline-heldout",
+        "Build 2: baseline-heldout",
+        "Clear in Both Builds?",
+        "Gains that stay clear in both builds: `recall@5`, `recall@25`",
+        "`recall@5` only narrowly excludes zero in Build 2",
+        "matches the 5-passage answer runs only",
         "cover the choice of questions, not rebuild variation",
         "within rebuild variation",
         "Apple M2 Pro",
@@ -97,8 +119,22 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
         "Embedding (ms)",
         "only comparable between runs with the same keyword-index reuse setting",
         "With identical settings",
-        "price not set",
+        "2026-12-28",
+        "text-embedding-3-small",
+        "gpt-4o-mini",
+        "deprecated",
+        "openai/gpt-oss-120b on Groq",
+        "These runs cost $0",
+        "another model's tokenizer",
+        "only if a summary file records embedding tokens",
         "4 repeated document IDs",
+        "Baseline (5p)",
+        "Final 5p",
+        "Final 12p",
+        "Baseline tuning (5p)",
+        "Normalized tuning (5p)",
+        "Tokens-384 + normalized tuning (12p)",
+        "was never answered on held-out questions",
     ):
         assert term in md
 
@@ -111,6 +147,115 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
     assert "baseline-cached-tuning" not in tuning_section
     assert "**[kept]**" not in md
     assert "(clear improvement)" not in md.split("## Held-Out Results")[0]
+
+
+def test_report_refuses_file_from_wrong_build(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    # Putting a first-build search file (no passage_recall@5) into second-build must fail.
+    shutil.copy2(
+        results_dir / "first-build" / "final-heldout.json",
+        results_dir / "final-heldout.json",
+    )
+    with pytest.raises(ValueError, match="passage_recall@5"):
+        generate_report(
+            results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+        )
+
+    # Putting a second-build search file (has passage_recall@5) into first-build must also fail.
+    results_dir2 = tmp_path / "results2"
+    _copy_committed_results(results_dir2)
+    shutil.copy2(
+        results_dir2 / "final-heldout.json",
+        results_dir2 / "first-build" / "final-heldout.json",
+    )
+    with pytest.raises(ValueError, match="passage_recall@5"):
+        generate_report(
+            results_dir=results_dir2, out_dir=tmp_path / "out2", manifest_path=MANIFEST_PATH
+        )
+
+
+def test_report_refuses_wrong_passages_setting(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    # Putting the 5-passage first-build final-answers.json into second-build (expects 12) must fail.
+    shutil.copy2(
+        results_dir / "first-build" / "final-answers.json",
+        results_dir / "final-answers.json",
+    )
+    with pytest.raises(ValueError, match="passages"):
+        generate_report(
+            results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+        )
+
+    # Putting the 12-passage second-build final-answers.json into first-build (expects 5) must fail.
+    results_dir2 = tmp_path / "results2"
+    _copy_committed_results(results_dir2)
+    shutil.copy2(
+        results_dir2 / "final-answers.json",
+        results_dir2 / "first-build" / "final-answers.json",
+    )
+    with pytest.raises(ValueError, match="passages"):
+        generate_report(
+            results_dir=results_dir2, out_dir=tmp_path / "out2", manifest_path=MANIFEST_PATH
+        )
+
+
+def test_report_refuses_wrong_build_comparison_even_without_side_summaries(
+    tmp_path: Path,
+) -> None:
+    # Direction 1: first-build comparison placed into second-build with side summaries missing.
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    (results_dir / "baseline-heldout.json").unlink()
+    (results_dir / "final-heldout.json").unlink()
+    shutil.copy2(
+        results_dir / "first-build" / "baseline-vs-final-heldout.json",
+        results_dir / "baseline-vs-final-heldout.json",
+    )
+    with pytest.raises(ValueError, match="passage_recall@5"):
+        generate_report(
+            results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+        )
+
+    # Direction 2: second-build comparison placed into first-build with side summaries missing.
+    results_dir2 = tmp_path / "results2"
+    _copy_committed_results(results_dir2)
+    (results_dir2 / "first-build" / "baseline-heldout.json").unlink()
+    (results_dir2 / "first-build" / "final-heldout.json").unlink()
+    shutil.copy2(
+        results_dir2 / "baseline-vs-final-heldout.json",
+        results_dir2 / "first-build" / "baseline-vs-final-heldout.json",
+    )
+    with pytest.raises(ValueError, match="passage_recall@5"):
+        generate_report(
+            results_dir=results_dir2, out_dir=tmp_path / "out2", manifest_path=MANIFEST_PATH
+        )
+
+
+def test_changed_heldout_interval_updates_summary_wording(tmp_path: Path) -> None:
+    results_dir = tmp_path / "results"
+    _copy_committed_results(results_dir)
+    comp_path = results_dir / "baseline-vs-final-heldout.json"
+    comp = json.loads(comp_path.read_text(encoding="utf-8"))
+    metrics = comp["setups"]["hybrid-rerank"]["metrics"]
+    metrics["ndcg@10"] = {"mean_diff": 0.050, "ci_low": 0.015, "ci_high": 0.085}
+    metrics["recall@5"] = {"mean_diff": 0.020, "ci_low": -0.010, "ci_high": 0.050}
+    comp_path.write_text(json.dumps(comp), encoding="utf-8")
+
+    md_path, json_path = generate_report(
+        results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
+    )
+    md = md_path.read_text(encoding="utf-8")
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    status = payload["summary"]["heldout_status"]
+
+    assert payload["heldout"]["consistent_clear_improvements"] == ["recall@25", "ndcg@10"]
+    assert "recall@25, ndcg@10" in status
+    assert "ndcg@10" not in status.split("(", 1)[1].lower()
+    assert "recall@5" in status.split("(", 1)[1].lower()
+    assert "recall@5" not in status.split("(")[0]
+    assert "recall@25, ndcg@10" in md.split("## Selection Rule")[0]
 
 
 def test_changed_comparison_numbers_change_report_wording(tmp_path: Path) -> None:
@@ -174,6 +319,7 @@ def test_report_renders_realistic_grades_and_agreement_tables(tmp_path: Path) ->
                     "recall@25": {"mean_diff": -0.01, "ci_low": -0.03, "ci_high": 0.01},
                     "mrr@10": {"mean_diff": -0.05, "ci_low": -0.08, "ci_high": -0.02},
                     "ndcg@10": {"mean_diff": 0.04, "ci_low": 0.01, "ci_high": 0.07},
+                    "passage_recall@5": {"mean_diff": 0.0, "ci_low": -0.02, "ci_high": 0.02},
                 },
             }
         },
@@ -388,18 +534,31 @@ def test_report_renders_answer_tokens_and_price_not_set(tmp_path: Path, monkeypa
             "mean_completion_tokens": 150.0,
         },
     }
+    (results_dir / "final-answers.json").unlink(missing_ok=True)
+    (results_dir / "first-build" / "final-answers.json").unlink(missing_ok=True)
     (results_dir / "baseline-answers.json").write_text(json.dumps(answers_payload))
+
+    for role in ("embedding", "answer", "judge"):
+        monkeypatch.setitem(
+            pricing.EQUIVALENT_PRICES_USD_PER_1M,
+            role,
+            {
+                **pricing.EQUIVALENT_PRICES_USD_PER_1M[role],
+                "input_per_1m": None,
+                "output_per_1m": None,
+            },
+        )
 
     md_path, json_path = generate_report(
         results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
     )
     md = md_path.read_text(encoding="utf-8")
     payload = json.loads(json_path.read_text(encoding="utf-8"))
-    assert "gemma4" in md
-    assert "5 passages" in md
-    assert "120000 prompt tokens" in md
-    assert "15000 completion tokens" in md
-    assert "rates per 1M tokens:" in md
+    assert payload["answers"]["baseline"]["model"] == "gemma4"
+    assert payload["answers"]["baseline"]["passages"] == 5
+    assert "120000 / 1200.0" in md
+    assert payload["answers"]["baseline"]["tokens"]["total_completion_tokens"] == 15000
+    assert "Equivalent paid-API rates" in md
     assert "price not set" in md
     assert payload["answers"]["baseline"]["equivalent_paid_cost_display"] == "price not set"
 
@@ -409,7 +568,11 @@ def test_report_renders_answer_tokens_and_price_not_set(tmp_path: Path, monkeypa
         ("answer", {"input_per_1m": 0.15, "output_per_1m": None}),
         ("judge", {"input_per_1m": 0.15, "output_per_1m": None}),
     ):
-        monkeypatch.setitem(pricing.EQUIVALENT_PRICES_USD_PER_1M, role, rates)
+        monkeypatch.setitem(
+            pricing.EQUIVALENT_PRICES_USD_PER_1M,
+            role,
+            {**pricing.EQUIVALENT_PRICES_USD_PER_1M[role], **rates},
+        )
 
     zero_out = json.loads(json.dumps(answers_payload))
     zero_out["tokens"]["total_completion_tokens"] = 0
@@ -468,14 +631,14 @@ def test_report_renders_answer_tokens_and_price_not_set(tmp_path: Path, monkeypa
     )
     assert "status: configured" in md_all_set.read_text(encoding="utf-8")
 
-    # Explicit passages=10 renders 10 passages; split="tuning" is refused
+    # Wrong passages=10 for baseline-answers (expects 5) is refused; split="tuning" is refused
     p10_ans = json.loads(json.dumps(answers_payload))
     p10_ans["provenance"]["settings"]["passages"] = 10
     (results_dir / "baseline-answers.json").write_text(json.dumps(p10_ans))
-    md_p10, _ = generate_report(
-        results_dir=results_dir, out_dir=tmp_path / "out_p10", manifest_path=MANIFEST_PATH
-    )
-    assert "10 passages" in md_p10.read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="passages"):
+        generate_report(
+            results_dir=results_dir, out_dir=tmp_path / "out_p10", manifest_path=MANIFEST_PATH
+        )
 
     tune_ans = json.loads(json.dumps(answers_payload))
     tune_ans["provenance"]["settings"]["split"] = "tuning"
@@ -526,6 +689,7 @@ def test_within_rebuild_variation_and_unknown_commit_reported(tmp_path: Path) ->
                     "recall@25": {"mean_diff": -0.01, "ci_low": -0.03, "ci_high": 0.01},
                     "mrr@10": {"mean_diff": -0.05, "ci_low": -0.08, "ci_high": -0.02},
                     "ndcg@10": {"mean_diff": 0.0010, "ci_low": 0.0001, "ci_high": 0.0019},
+                    "passage_recall@5": {"mean_diff": 0.0, "ci_low": -0.02, "ci_high": 0.02},
                 },
             }
         },
@@ -581,7 +745,6 @@ def test_report_handles_deleting_each_expected_file_one_at_a_time(
         "baseline-vs-tokens256-tuning",
         "baseline-vs-tokens384-tuning",
         "baseline-vs-tokens384-normalized-tuning",
-        "baseline-vs-baseline-cached-tuning",
     ],
 )
 def test_report_handles_deleting_each_tuning_comparison_file(

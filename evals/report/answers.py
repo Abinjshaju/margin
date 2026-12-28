@@ -31,19 +31,24 @@ def _all_rates_configured(
     return True
 
 
-def _format_rate_table(rates_by_role: dict[str, Any]) -> str:
-    parts: list[str] = []
+def _format_role_price_lines(rates_by_role: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
     for role in ("embedding", "answer", "judge"):
         rates = rates_by_role.get(role) or {}
+        model = rates.get("model", "unknown")
+        source = rates.get("source", "unknown")
+        note = rates.get("note")
+        note_str = f" ({note})" if note else ""
         in_rate = rates.get("input_per_1m")
         out_rate = rates.get("output_per_1m")
         in_str = f"${in_rate:.4f}" if in_rate is not None else "price not set"
         if role == "embedding":
-            parts.append(f"{role} input={in_str}/1M")
+            rate_str = f"input={in_str}/1M"
         else:
             out_str = f"${out_rate:.4f}" if out_rate is not None else "price not set"
-            parts.append(f"{role} input={in_str}/1M, output={out_str}/1M")
-    return "; ".join(parts)
+            rate_str = f"input={in_str}/1M, output={out_str}/1M"
+        lines.append(f"- **{role}:** `{model}`{note_str}, {rate_str} ({source})")
+    return lines
 
 
 def _render_grades_section(grades: dict[str, Any]) -> list[str]:
@@ -111,6 +116,53 @@ def _render_agreement_section(agreement: dict[str, Any]) -> list[str]:
     ]
 
 
+def _fmt_answer_timing(ans: dict[str, Any]) -> str:
+    timing = ans.get("timing")
+    if not isinstance(timing, dict):
+        return "-"
+    return (
+        f"{timing['p50_seconds']:.1f} / {timing['mean_seconds']:.1f} / "
+        f"{timing['total_seconds']:.1f}"
+    )
+
+
+def _fmt_answer_citations(ans: dict[str, Any]) -> str:
+    cit = ans.get("citations")
+    if not isinstance(cit, dict):
+        return "-"
+    return (
+        f"{cit['answers_with_citations']} / {cit['total_valid_citations']} / "
+        f"{cit['total_invalid_citations']} / {cit['expected_citation_rate']:.3f}"
+    )
+
+
+def _render_answers_table(entries: list[tuple[str, dict[str, Any]]]) -> list[str]:
+    lines = [
+        "| Run | Config | Passages | Questions | Prompt Tokens (Total / Mean) "
+        "| Time P50 / Mean / Total (s) | Citations (With / Valid / Invalid / Expected Rate) "
+        "| Commit | Equivalent Cost |",
+        "| --- | --- | ---: | ---: | ---: | ---: | --- | --- | ---: |",
+    ]
+    for label, ans in entries:
+        if ans.get("status") != "complete":
+            lines.append(
+                f"| {label} (`{ans['name']}`) | - | - | not measured yet | not measured yet "
+                "| not measured yet | not measured yet | - | - |"
+            )
+            continue
+        tok = ans["tokens"]
+        commit = (ans.get("commit") or "unknown")[:8]
+        cfg = f"{ans.get('chunking', '-')}, {ans.get('tokenizer', '-')}"
+        lines.append(
+            f"| {label} (`{ans['name']}`) | {cfg} | {ans.get('passages', 5)} "
+            f"| {ans['question_count']} "
+            f"| {tok['total_prompt_tokens']} / {tok['mean_prompt_tokens']:.1f} "
+            f"| {_fmt_answer_timing(ans)} | {_fmt_answer_citations(ans)} "
+            f"| `{commit}` | {ans['equivalent_paid_cost_display']} |"
+        )
+    return lines
+
+
 def render_answer_sections(payload: dict[str, Any]) -> list[str]:
     """Render answer token/cost, judge grade, and human agreement sections."""
     price = payload["pricing"]
@@ -120,28 +172,44 @@ def render_answer_sections(payload: dict[str, Any]) -> list[str]:
     lines = [
         "## Held-Out Answers, Judge Grades, and Human Agreement",
         "",
-        f"Price table: {price['name']} ({price['source']}, "
-        f"date: {price['date'] or 'not set'}, status: {rate_status}; "
-        f"rates per 1M tokens: {_format_rate_table(rates)}).",
+        f"Equivalent paid-API rates (USD per 1M tokens, read on {price['date'] or 'not set'}, "
+        f"status: {rate_status}):",
+        "",
+        *_format_role_price_lines(rates),
+        "",
+        "These runs cost $0. Equivalent paid costs are an estimate from our token counts, "
+        "which come from another model's tokenizer. An embedding cost is shown only if a "
+        "summary file records embedding tokens.",
+        "",
+        "Each answer run's provenance commit is shown in the table below; "
+        "`baseline-answers.json` and the tuning answers come from the commits recorded in "
+        "their own provenance rather than sharing a commit with every search run. "
+        "The `normalized`-only setup (`chars-4000`, `normalized`) was never answered on "
+        "held-out questions. Answer summary files do not record declined counts.",
+        "",
+        "### Held-Out Answers",
         "",
     ]
-    for label, key, fname in (
-        ("Baseline answers", "baseline", "baseline-answers"),
-        ("Final answers", "final", "final-answers"),
-    ):
-        ans = payload["answers"][key]
-        if ans["status"] != "complete":
-            lines.append(f"- **{label} (`{fname}`):** not measured yet.")
-        else:
-            tok = ans["tokens"]
-            lines.append(
-                f"- **{label} (`{fname}`, `{ans.get('model', 'unknown')}`, "
-                f"{ans.get('passages', 5)} passages):** "
-                f"{ans['question_count']} questions, "
-                f"{tok['total_prompt_tokens']} prompt tokens, "
-                f"{tok['total_completion_tokens']} completion tokens, "
-                f"equivalent paid cost: {ans['equivalent_paid_cost_display']}."
-            )
+    heldout_entries: list[tuple[str, dict[str, Any]]] = [
+        ("Baseline (5p)", payload["answers"]["baseline"]),
+    ]
+    if "final_p5" in payload["answers"]:
+        heldout_entries.append(("Final 5p", payload["answers"]["final_p5"]))
+    heldout_entries.append(("Final 12p", payload["answers"]["final"]))
+    lines.extend(_render_answers_table(heldout_entries))
+
+    tuning_answers = payload.get("tuning_answers") or []
+    if any(entry.get("status") == "complete" for entry in tuning_answers):
+        tuning_labels = {
+            "baseline-tuning-answers": "Baseline tuning (5p)",
+            "normalized-tuning-answers": "Normalized tuning (5p)",
+            "tokens384-normalized-p12-tuning-answers": "Tokens-384 + normalized tuning (12p)",
+        }
+        tuning_entries = [
+            (tuning_labels.get(entry["name"], entry["name"]), entry) for entry in tuning_answers
+        ]
+        lines.extend(["", "### Tuning Answers", "", *_render_answers_table(tuning_entries)])
+
     lines.extend(["", *_render_grades_section(payload["grades"]), ""])
     lines.extend(_render_agreement_section(payload["agreement"]))
     return lines

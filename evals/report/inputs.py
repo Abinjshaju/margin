@@ -11,6 +11,9 @@ from evals.identity import fingerprint
 from evals.report.expected_files import (
     EXPECTED_COMPARISONS,
     EXPECTED_SUMMARIES,
+    FIRST_BUILD_COMPARISONS,
+    FIRST_BUILD_SUMMARIES,
+    FIRST_BUILD_TUNING_VARIANTS,
     SPECS_BY_NAME,
     TUNING_VARIANTS,
     ExpectedCompareSpec,
@@ -31,10 +34,17 @@ SummaryModel = SearchSummary | AnswerSummary | GradesSummary | AgreementSummary
 
 
 @dataclass(frozen=True)
+class BuildInputs:
+    summaries: dict[str, SummaryModel | None]
+    comparisons: dict[str, CompareSummary | None]
+
+
+@dataclass(frozen=True)
 class ReportInputs:
     summaries: dict[str, SummaryModel | None]
     comparisons: dict[str, CompareSummary | None]
     manifest: dict[str, Any]
+    first_build: BuildInputs | None = None
 
 
 def _parse_json_model(path: Path, model_cls: type[TModel]) -> TModel | None:
@@ -58,8 +68,6 @@ def _check_expected_settings(
     ctx: str,
     settings: Any,
     spec: ExpectedSummarySpec,
-    *,
-    check_chunking_tokenizer: bool = True,
 ) -> None:
     if settings.partial is True:
         raise ValueError(f"Refusing partial summary: {ctx}")
@@ -67,25 +75,22 @@ def _check_expected_settings(
         raise ValueError(f"{ctx} has split {settings.split!r}, expected {spec.split!r}")
     if spec.variant is not None and settings.variant != spec.variant:
         raise ValueError(f"{ctx} has variant {settings.variant!r}, expected {spec.variant!r}")
-    if check_chunking_tokenizer:
-        if spec.chunking is not None and settings.chunking != spec.chunking:
+    if spec.chunking is not None and settings.chunking != spec.chunking:
+        raise ValueError(f"{ctx} has chunking {settings.chunking!r}, expected {spec.chunking!r}")
+    if spec.tokenizer is not None and settings.tokenizer != spec.tokenizer:
+        raise ValueError(f"{ctx} has tokenizer {settings.tokenizer!r}, expected {spec.tokenizer!r}")
+    if spec.expected_passages is not None:
+        actual_passages = settings.passages if settings.passages is not None else 5
+        if actual_passages != spec.expected_passages:
             raise ValueError(
-                f"{ctx} has chunking {settings.chunking!r}, expected {spec.chunking!r}"
-            )
-        if spec.tokenizer is not None and settings.tokenizer != spec.tokenizer:
-            raise ValueError(
-                f"{ctx} has tokenizer {settings.tokenizer!r}, expected {spec.tokenizer!r}"
+                f"{ctx} has passages {actual_passages!r}, expected {spec.expected_passages!r}"
             )
 
 
 def _validate_summary(spec: ExpectedSummarySpec, model: SummaryModel) -> None:
     ctx = f"{spec.name}.json"
-    if isinstance(model, SearchSummary):
+    if isinstance(model, (SearchSummary, AnswerSummary)):
         _check_expected_settings(ctx, model.provenance.settings, spec)
-    elif isinstance(model, AnswerSummary):
-        _check_expected_settings(
-            ctx, model.provenance.settings, spec, check_chunking_tokenizer=False
-        )
     elif isinstance(model, GradesSummary):
         for name in (spec.before, spec.after):
             if name is None or name not in model.variants:
@@ -192,8 +197,48 @@ def _validate_split_group(
         _check_matching_provenance(ref_name, ref_data.provenance, name, data.provenance)
 
 
-def load_report_inputs(results_dir: Path, manifest_path: Path) -> ReportInputs:
-    """Load and validate expected summaries, comparisons, and manifest."""
+def _validate_search_build_uniformity(
+    summaries: dict[str, SummaryModel | None],
+    comparisons: dict[str, CompareSummary | None],
+    *,
+    build_label: str,
+    expected_passage_recall: bool | None = None,
+) -> None:
+    items: list[tuple[str, bool]] = [
+        (name, s.setups.hybrid_rerank.means.passage_recall_5 is not None)
+        for name, s in summaries.items()
+        if isinstance(s, SearchSummary)
+    ]
+    items.extend(
+        (name, "passage_recall@5" in c.setups.hybrid_rerank.metrics)
+        for name, c in comparisons.items()
+        if isinstance(c, CompareSummary)
+    )
+    if not items:
+        return
+    ref_name, ref_has_pr5 = items[0]
+    for name, has_pr5 in items:
+        if expected_passage_recall is not None and has_pr5 != expected_passage_recall:
+            raise ValueError(
+                f"{build_label}/{name}.json passage_recall@5 presence ({has_pr5}) "
+                f"does not match expected build ({expected_passage_recall})"
+            )
+        if has_pr5 != ref_has_pr5:
+            raise ValueError(
+                f"{build_label}/{ref_name}.json and {build_label}/{name}.json "
+                "differ in passage_recall@5 availability (mixed builds)"
+            )
+
+
+def _load_build(
+    build_dir: Path,
+    summary_specs: tuple[ExpectedSummarySpec, ...],
+    compare_specs: tuple[ExpectedCompareSpec, ...],
+    tuning_names: tuple[str, ...],
+    *,
+    build_label: str,
+    expected_passage_recall: bool | None = None,
+) -> BuildInputs:
     kind_models: dict[str, type[SummaryModel]] = {
         "search": SearchSummary,
         "answers": AnswerSummary,
@@ -201,24 +246,33 @@ def load_report_inputs(results_dir: Path, manifest_path: Path) -> ReportInputs:
         "agreement": AgreementSummary,
     }
     summaries: dict[str, SummaryModel | None] = {}
-    for spec in EXPECTED_SUMMARIES:
-        model = _parse_json_model(results_dir / f"{spec.name}.json", kind_models[spec.kind])
+    for spec in summary_specs:
+        model = _parse_json_model(build_dir / f"{spec.name}.json", kind_models[spec.kind])
         if model is not None:
             _validate_summary(spec, model)
         summaries[spec.name] = model
 
     comparisons: dict[str, CompareSummary | None] = {}
-    for comp_spec in EXPECTED_COMPARISONS:
-        comp = _parse_json_model(results_dir / f"{comp_spec.name}.json", CompareSummary)
-        if comp is not None:
-            _validate_comparison(comp_spec, comp, summaries)
+    for comp_spec in compare_specs:
+        comp = _parse_json_model(build_dir / f"{comp_spec.name}.json", CompareSummary)
         comparisons[comp_spec.name] = comp
 
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    _validate_split_group(summaries, TUNING_VARIANTS)
+    _validate_search_build_uniformity(
+        summaries,
+        comparisons,
+        build_label=build_label,
+        expected_passage_recall=expected_passage_recall,
+    )
+
+    for comp_spec in compare_specs:
+        comp = comparisons[comp_spec.name]
+        if comp is not None:
+            _validate_comparison(comp_spec, comp, summaries)
+
+    _validate_split_group(summaries, tuning_names)
     _validate_split_group(summaries, ("baseline-heldout", "final-heldout"))
 
-    b_ans, f_ans = summaries["baseline-answers"], summaries["final-answers"]
+    b_ans, f_ans = summaries.get("baseline-answers"), summaries.get("final-answers")
     if isinstance(b_ans, AnswerSummary) and isinstance(f_ans, AnswerSummary):
         _check_matching_provenance(
             "baseline-answers",
@@ -230,4 +284,36 @@ def load_report_inputs(results_dir: Path, manifest_path: Path) -> ReportInputs:
         if b_ans.provenance.models != f_ans.provenance.models:
             raise ValueError("baseline-answers and final-answers differ in models")
 
-    return ReportInputs(summaries=summaries, comparisons=comparisons, manifest=manifest)
+    return BuildInputs(summaries=summaries, comparisons=comparisons)
+
+
+def load_report_inputs(results_dir: Path, manifest_path: Path) -> ReportInputs:
+    """Load and validate expected summaries, comparisons, and manifest."""
+    first_build_dir = results_dir / "first-build"
+    has_first_build = first_build_dir.is_dir()
+    main_build = _load_build(
+        results_dir,
+        EXPECTED_SUMMARIES,
+        EXPECTED_COMPARISONS,
+        TUNING_VARIANTS,
+        build_label="second-build" if has_first_build else "results",
+        expected_passage_recall=True if has_first_build else None,
+    )
+    first_build: BuildInputs | None = None
+    if has_first_build:
+        first_build = _load_build(
+            first_build_dir,
+            FIRST_BUILD_SUMMARIES,
+            FIRST_BUILD_COMPARISONS,
+            FIRST_BUILD_TUNING_VARIANTS,
+            build_label="first-build",
+            expected_passage_recall=False,
+        )
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    return ReportInputs(
+        summaries=main_build.summaries,
+        comparisons=main_build.comparisons,
+        manifest=manifest,
+        first_build=first_build,
+    )

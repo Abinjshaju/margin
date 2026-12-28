@@ -4,19 +4,37 @@ from typing import TypedDict
 
 
 class RolePrice(TypedDict):
+    model: str
+    source: str
     input_per_1m: float | None
     output_per_1m: float | None
+    note: str | None
 
 
-# Controller fills in prices, source date, and rates before final publication.
-PRICE_TABLE_NAME = "OpenAI API pricing"
-PRICE_TABLE_SOURCE = "https://openai.com/api/pricing/"
-PRICE_TABLE_DATE: str | None = None
+PRICE_TABLE_DATE = "2026-12-28"
 
 EQUIVALENT_PRICES_USD_PER_1M: dict[str, RolePrice] = {
-    "embedding": {"input_per_1m": None, "output_per_1m": None},
-    "answer": {"input_per_1m": None, "output_per_1m": None},
-    "judge": {"input_per_1m": None, "output_per_1m": None},
+    "embedding": {
+        "model": "text-embedding-3-small",
+        "source": "https://developers.openai.com/api/docs/models/text-embedding-3-small",
+        "input_per_1m": 0.02,
+        "output_per_1m": None,
+        "note": None,
+    },
+    "answer": {
+        "model": "gpt-4o-mini",
+        "source": "https://developers.openai.com/api/docs/models/gpt-4o-mini",
+        "input_per_1m": 0.15,
+        "output_per_1m": 0.60,
+        "note": "deprecated",
+    },
+    "judge": {
+        "model": "openai/gpt-oss-120b on Groq",
+        "source": "https://console.groq.com/docs/model/openai/gpt-oss-120b",
+        "input_per_1m": 0.33,
+        "output_per_1m": 0.71,
+        "note": None,
+    },
 }
 
 

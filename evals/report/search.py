@@ -118,11 +118,44 @@ def _render_tuning_intervals(tuning: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
+def _fmt_rebuild_line(label: str, entry: dict[str, Any]) -> str:
+    ref, reb = entry["reference"], entry["rebuilt"]
+    rm, bm = ref["means"], reb["means"]
+    diffs = entry["abs_diffs"]
+    return (
+        f"- **{label}:** `{ref['name']}` (`recall@5={rm['recall@5']:.4f}`, "
+        f"`mrr@10={rm['mrr@10']:.4f}`, `ndcg@10={rm['ndcg@10']:.4f}`) vs `{reb['name']}` "
+        f"(`recall@5={bm['recall@5']:.4f}`, `mrr@10={bm['mrr@10']:.4f}`, "
+        f"`ndcg@10={bm['ndcg@10']:.4f}`, absolute rebuild difference "
+        f"`recall@5={diffs['recall@5']:.4f}`, `recall@25={diffs['recall@25']:.4f}`, "
+        f"`mrr@10={diffs['mrr@10']:.4f}`, `ndcg@10={diffs['ndcg@10']:.4f}`)."
+    )
+
+
 def _render_rebuild_variance(variance: dict[str, Any] | None) -> list[str]:
     lines = ["## Chroma Approximate Index Variance", ""]
     if variance is None:
         lines.append("- `baseline-cached-tuning`: not measured yet.")
         return lines
+    if "tuning" in variance or "heldout" in variance:
+        lines.append(
+            "Rebuilding Chroma's approximate HNSW index changes scores slightly even with "
+            "identical settings (`chars-4000`, `whitespace`), measured across the two index builds:"
+        )
+        lines.append("")
+        if isinstance(variance.get("tuning"), dict):
+            lines.append(_fmt_rebuild_line("Tuning", variance["tuning"]))
+        if isinstance(variance.get("heldout"), dict):
+            lines.append(_fmt_rebuild_line("Held-out", variance["heldout"]))
+        lines.append("")
+        lines.append(
+            "The 95% confidence intervals cover the choice of questions, not rebuild variation, "
+            "so a difference no larger than the measured rebuild difference for that metric should "
+            "not be trusted even when its interval excludes zero "
+            "(labelled `within rebuild variation`)."
+        )
+        return lines
+
     ref, reb = variance["reference"], variance["rebuilt"]
     rm, bm = ref["means"], reb["means"]
     diffs = variance["abs_diffs"]
@@ -145,19 +178,88 @@ def _render_rebuild_variance(variance: dict[str, Any] | None) -> list[str]:
     return lines
 
 
+def _render_heldout_side_by_side(heldout: dict[str, Any]) -> list[str]:
+    first = heldout["first_build"]
+    rows: list[dict[str, Any]] = []
+    for build_label, build_data in (("Build 1", first), ("Build 2", heldout)):
+        for key in ("baseline", "final"):
+            row = build_data[key]
+            if row.get("status") != "not measured yet":
+                rows.append({**row, "name": f"{build_label}: {row['name']}"})
+            else:
+                rows.append({**row, "name": f"{build_label}: {row['name']}"})
+    lines = _render_means_table(rows)
+
+    p1 = first.get("paired_comparison", {})
+    p2 = heldout.get("paired_comparison", {})
+    if p1.get("status") == "complete" and p2.get("status") == "complete":
+        m1, m2 = p1["metrics"], p2["metrics"]
+        consistent = set(heldout.get("consistent_clear_improvements") or [])
+        lines.extend(
+            [
+                "",
+                "Paired `baseline` vs `final` held-out (`hybrid-rerank`, 95% bootstrap CI, "
+                "both index builds):",
+                "",
+                "| Metric | Build 1 | Build 2 | Clear in Both Builds? |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for metric in RETRIEVAL_METRICS:
+            clear_both = "yes" if metric in consistent else "no"
+            lines.append(
+                f"| `{metric}` | {_fmt_interval(m1[metric])} | {_fmt_interval(m2[metric])} "
+                f"| {clear_both} |"
+            )
+        p_r5_2 = (
+            _fmt_interval(m2["passage_recall@5"])
+            if "passage_recall@5" in m2
+            else "not measured yet"
+        )
+        lines.append(
+            f"| `passage_recall@5` | not measured yet | {p_r5_2} | no (measured in Build 2 only) |"
+        )
+        consistent_list = ", ".join(f"`{m}`" for m in RETRIEVAL_METRICS if m in consistent)
+        narrow = heldout.get("narrow_consistent_metrics") or []
+        narrow_note = (
+            f" ({', '.join(f'`{m}`' for m in narrow)} only narrowly excludes zero in Build 2: "
+            "its lower 95% CI bound is smaller than the measured rebuild difference)"
+            if narrow
+            else ""
+        )
+        lines.extend(
+            [
+                "",
+                f"Gains that stay clear in both builds: {consistent_list or 'none'}{narrow_note}.",
+            ]
+        )
+    return lines
+
+
+def _render_heldout_by_types(heldout: dict[str, Any], suffix: str = "") -> list[str]:
+    lines: list[str] = []
+    for label, key in (
+        (f"Baseline (`baseline-heldout`{suffix})", "baseline"),
+        (f"Final (`final-heldout`{suffix})", "final"),
+    ):
+        if heldout[key].get("status") != "not measured yet" and heldout[key].get("by_type"):
+            lines.extend(["", *_render_by_type_table(label, heldout[key])])
+    return lines
+
+
 def _render_heldout_section(heldout: dict[str, Any]) -> list[str]:
     lines = ["## Held-Out Results", ""]
+    if "first_build" in heldout:
+        lines.extend(_render_heldout_side_by_side(heldout))
+        lines.extend(_render_heldout_by_types(heldout, ", Build 2"))
+        return lines
+
     heldout_rows = [
         heldout[k] for k in ("baseline", "final") if heldout[k].get("status") != "not measured yet"
     ]
     if heldout_rows:
         lines.extend(_render_means_table(heldout_rows))
-        for label, key in (
-            ("Baseline (`baseline-heldout`)", "baseline"),
-            ("Final (`final-heldout`)", "final"),
-        ):
-            if heldout[key].get("status") != "not measured yet" and heldout[key].get("by_type"):
-                lines.extend(["", *_render_by_type_table(label, heldout[key])])
+        lines.extend(_render_heldout_by_types(heldout))
     for key, fname in (("baseline", "baseline-heldout"), ("final", "final-heldout")):
         if heldout[key].get("status") == "not measured yet":
             lines.extend(["", f"- `{fname}`: not measured yet."])
@@ -167,18 +269,16 @@ def _render_heldout_section(heldout: dict[str, Any]) -> list[str]:
             "- Held-out paired bootstrap comparison (`baseline-vs-final-heldout`): "
             "not measured yet."
         )
-    else:
-        lines.extend(
-            ["", "Paired `baseline` vs `final` held-out (`hybrid-rerank`, 95% bootstrap CI):"]
+        return lines
+    lines.extend(["", "Paired `baseline` vs `final` held-out (`hybrid-rerank`, 95% bootstrap CI):"])
+    for metric in RETRIEVAL_METRICS:
+        lines.append(f"- `{metric}`: {_fmt_interval(paired['metrics'][metric])}")
+    if "passage_recall@5" in paired["metrics"]:
+        lines.append(
+            f"- `passage_recall@5`: {_fmt_interval(paired['metrics']['passage_recall@5'])}"
         )
-        for metric in RETRIEVAL_METRICS:
-            lines.append(f"- `{metric}`: {_fmt_interval(paired['metrics'][metric])}")
-        if "passage_recall@5" in paired["metrics"]:
-            lines.append(
-                f"- `passage_recall@5`: {_fmt_interval(paired['metrics']['passage_recall@5'])}"
-            )
-        else:
-            lines.append("- `passage_recall@5`: not measured yet.")
+    else:
+        lines.append("- `passage_recall@5`: not measured yet.")
     return lines
 
 
@@ -280,8 +380,10 @@ def render_search_sections(payload: dict[str, Any]) -> list[str]:
         "",
         "## Tuning Results",
         "",
-        "Passage Recall@5 is the share of expected documents found in the first 5 returned "
-        "passages (with repeats counted), matching the 5 passages sent to the answer model.",
+        "Passage Recall@5 is the share of expected documents found in the first 5 raw "
+        "retrieved passages (with repeats counted). It matches the 5-passage answer runs only; "
+        "12-passage runs receive additional context, and this metric is not their full-context "
+        "coverage or an answer-quality score.",
         "",
         *_render_means_table(tuning),
         "",

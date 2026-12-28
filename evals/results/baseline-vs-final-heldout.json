@@ -1,0 +1,249 @@
+{
+  "after": "final",
+  "after_provenance": {
+    "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+    "dataset_revision": "69916e31c68aa5963c00248fd7f0bc12d04fd235",
+    "fingerprint": "c65016afb13eb8da8d8314a1c53427514543224887ec05cd14fdd1a325c133ae",
+    "models": {
+      "embedding": "nomic-embed-text",
+      "reranker": "ms-marco-MiniLM-L-12-v2"
+    },
+    "sample_hash": "1793f7a087b107ce17f7a47956ad77d10deb6df7613d8cd5df5cd191da1759fd",
+    "settings": {
+      "chunking": "tokens-384",
+      "limit_documents": null,
+      "limit_questions": null,
+      "max_cost": 0.0,
+      "partial": false,
+      "setup_names": [
+        "keyword",
+        "dense",
+        "hybrid",
+        "hybrid-rerank"
+      ],
+      "setups": {
+        "dense": {
+          "candidate_k": 25,
+          "chunking": "tokens-384",
+          "dense": true,
+          "keyword": false,
+          "rerank": false,
+          "tokenizer": "normalized"
+        },
+        "hybrid": {
+          "candidate_k": 25,
+          "chunking": "tokens-384",
+          "dense": true,
+          "keyword": true,
+          "rerank": false,
+          "tokenizer": "normalized"
+        },
+        "hybrid-rerank": {
+          "candidate_k": 25,
+          "chunking": "tokens-384",
+          "dense": true,
+          "keyword": true,
+          "rerank": true,
+          "tokenizer": "normalized"
+        },
+        "keyword": {
+          "candidate_k": 25,
+          "chunking": "tokens-384",
+          "dense": false,
+          "keyword": true,
+          "rerank": false,
+          "tokenizer": "normalized"
+        }
+      },
+      "split": "heldout",
+      "tokenizer": "normalized",
+      "variant": "final"
+    }
+  },
+  "before": "baseline",
+  "before_provenance": {
+    "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+    "dataset_revision": "69916e31c68aa5963c00248fd7f0bc12d04fd235",
+    "fingerprint": "4af21bc11262fd82c39757e980899f924f92f46a66e48380277e375ad09ebd26",
+    "models": {
+      "embedding": "nomic-embed-text",
+      "reranker": "ms-marco-MiniLM-L-12-v2"
+    },
+    "sample_hash": "1793f7a087b107ce17f7a47956ad77d10deb6df7613d8cd5df5cd191da1759fd",
+    "settings": {
+      "chunking": "chars-4000",
+      "limit_documents": null,
+      "limit_questions": null,
+      "max_cost": 0.0,
+      "partial": false,
+      "setup_names": [
+        "keyword",
+        "dense",
+        "hybrid",
+        "hybrid-rerank"
+      ],
+      "setups": {
+        "dense": {
+          "candidate_k": 25,
+          "chunking": "chars-4000",
+          "dense": true,
+          "keyword": false,
+          "rerank": false,
+          "tokenizer": "whitespace"
+        },
+        "hybrid": {
+          "candidate_k": 25,
+          "chunking": "chars-4000",
+          "dense": true,
+          "keyword": true,
+          "rerank": false,
+          "tokenizer": "whitespace"
+        },
+        "hybrid-rerank": {
+          "candidate_k": 25,
+          "chunking": "chars-4000",
+          "dense": true,
+          "keyword": true,
+          "rerank": true,
+          "tokenizer": "whitespace"
+        },
+        "keyword": {
+          "candidate_k": 25,
+          "chunking": "chars-4000",
+          "dense": false,
+          "keyword": true,
+          "rerank": false,
+          "tokenizer": "whitespace"
+        }
+      },
+      "split": "heldout",
+      "tokenizer": "whitespace",
+      "variant": "baseline"
+    }
+  },
+  "question_count": 282,
+  "setups": {
+    "dense": {
+      "metrics": {
+        "mrr@10": {
+          "ci_high": 0.0053718830912979736,
+          "ci_low": -0.06935065574693236,
+          "mean_diff": -0.03149273893954745
+        },
+        "ndcg@10": {
+          "ci_high": 0.006596447222664532,
+          "ci_low": -0.06161156726770121,
+          "mean_diff": -0.027420519227715618
+        },
+        "passage_recall@5": {
+          "ci_high": 0.0038416075650118194,
+          "ci_low": -0.08421985815602837,
+          "mean_diff": -0.04039598108747045
+        },
+        "recall@25": {
+          "ci_high": 0.015012312844759648,
+          "ci_low": -0.06445109338061465,
+          "mean_diff": -0.02488179669030733
+        },
+        "recall@5": {
+          "ci_high": 0.02096187943262411,
+          "ci_low": -0.06406619385342789,
+          "mean_diff": -0.02161150512214342
+        }
+      },
+      "question_count": 282
+    },
+    "hybrid": {
+      "metrics": {
+        "mrr@10": {
+          "ci_high": 0.08030381064955533,
+          "ci_low": 0.006576712540808285,
+          "mean_diff": 0.042715017449060005
+        },
+        "ndcg@10": {
+          "ci_high": 0.07742273215845594,
+          "ci_low": 0.012212443713716213,
+          "mean_diff": 0.04425320892866329
+        },
+        "passage_recall@5": {
+          "ci_high": 0.04971508077226161,
+          "ci_low": -0.036161101260835306,
+          "mean_diff": 0.006077620173364854
+        },
+        "recall@25": {
+          "ci_high": 0.0824963061465721,
+          "ci_low": 0.020163022064617807,
+          "mean_diff": 0.050443262411347514
+        },
+        "recall@5": {
+          "ci_high": 0.07272458628841608,
+          "ci_low": -0.011249507486209613,
+          "mean_diff": 0.030210795902285262
+        }
+      },
+      "question_count": 282
+    },
+    "hybrid-rerank": {
+      "metrics": {
+        "mrr@10": {
+          "ci_high": 0.05730936198356411,
+          "ci_low": -0.009125682483395249,
+          "mean_diff": 0.023581560283687946
+        },
+        "ndcg@10": {
+          "ci_high": 0.059709936299037696,
+          "ci_low": -0.001444857407433145,
+          "mean_diff": 0.02863852147371187
+        },
+        "passage_recall@5": {
+          "ci_high": 0.059348157998423946,
+          "ci_low": -0.014126280535855002,
+          "mean_diff": 0.02246847911741529
+        },
+        "recall@25": {
+          "ci_high": 0.0824963061465721,
+          "ci_low": 0.020163022064617807,
+          "mean_diff": 0.050443262411347514
+        },
+        "recall@5": {
+          "ci_high": 0.07413366824271078,
+          "ci_low": 0.0002657111899133176,
+          "mean_diff": 0.03689913317572892
+        }
+      },
+      "question_count": 282
+    },
+    "keyword": {
+      "metrics": {
+        "mrr@10": {
+          "ci_high": 0.14954069571090847,
+          "ci_low": 0.05528523584374648,
+          "mean_diff": 0.10198553416638524
+        },
+        "ndcg@10": {
+          "ci_high": 0.15248479977296814,
+          "ci_low": 0.0684065222650343,
+          "mean_diff": 0.11006623389233605
+        },
+        "passage_recall@5": {
+          "ci_high": 0.1283510638297872,
+          "ci_low": 0.032742070527974794,
+          "mean_diff": 0.08006304176516943
+        },
+        "recall@25": {
+          "ci_high": 0.14518395390070923,
+          "ci_low": 0.06962101063829787,
+          "mean_diff": 0.10670803782505911
+        },
+        "recall@5": {
+          "ci_high": 0.12933412135539796,
+          "ci_low": 0.03472172970843183,
+          "mean_diff": 0.0814420803782506
+        }
+      },
+      "question_count": 282
+    }
+  },
+  "split": "heldout",
+  "status": "complete"
+}

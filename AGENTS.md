@@ -34,7 +34,7 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `evals/answers/generation.py`, `evals/grading/judge.py`, `evals/grading/labels.py`, `evals/Modelfile`: two-phase held-out answer generation, blinded rate-limited judging, human-agreement labels, and 16K-context Ollama model definition.
 - `evals/search/compare.py`, `evals/report/{pricing,expected_files,inputs,schemas,build}.py`: paired run comparison, named price table, Pydantic summary validation, and deterministic `docs/evaluation/stage-1.{md,json}` report generation.
 - `evals/options.py`: frozen `RunOptions` shared by CLI, runner, index building and execution; keyword mode changes run identity without rebuilding stored text or embeddings.
-- `evals/results/`: complete evaluation summaries; raw logs, embeddings and indexes stay in ignored data folders.
+- `evals/results/`: second-build summaries, `baseline-answers.json`, and tuning answers; `evals/results/first-build/`: first-build summaries including the 5-passage `final-answers.json` and `baseline-cached-tuning.json`. Raw logs, embeddings and indexes stay in ignored data folders.
 - `.github/workflows/checks.yml`: offline backend, smoke and frontend checks.
 - `tests/evals/`: offline Parquet fixture, sampling, verification and metric regressions.
 - `tests/test_security_boundaries.py`: fast local boundary tests.
