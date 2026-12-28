@@ -15,13 +15,15 @@ def _identity(
     commit: str = "abc1234",
     dataset_revision: str = "rev1",
     sample_hash: str = "shash1",
+    sample_text_hash: str | None = "thash1",
+    provider_fingerprint: str | None = "pfp1",
     embedding: str = "nomic-embed-text",
     reranker: str = "ms-marco-MiniLM-L-12-v2",
     split: str = "tuning",
     variant: str = "baseline",
     partial: bool = False,
 ) -> dict[str, Any]:
-    return {
+    prov: dict[str, Any] = {
         "commit": commit,
         "dataset_revision": dataset_revision,
         "sample_hash": sample_hash,
@@ -34,6 +36,11 @@ def _identity(
             "tokenizer": "whitespace",
         },
     }
+    if sample_text_hash is not None:
+        prov["sample_text_hash"] = sample_text_hash
+    if provider_fingerprint is not None:
+        prov["provider_fingerprint"] = provider_fingerprint
+    return prov
 
 
 def _write_log(
@@ -100,8 +107,12 @@ def test_compare_runs_writes_paired_intervals_across_commits(tmp_path: Path) -> 
     assert data["status"] == "complete"
     assert data["before_provenance"]["fingerprint"] == fp_b
     assert data["before_provenance"]["commit"] == "commit-a"
+    assert data["before_provenance"]["sample_text_hash"] == "thash1"
+    assert data["before_provenance"]["provider_fingerprint"] == "pfp1"
     assert data["after_provenance"]["fingerprint"] == fp_a
     assert data["after_provenance"]["commit"] == "commit-b"
+    assert data["after_provenance"]["sample_text_hash"] == "thash1"
+    assert data["after_provenance"]["provider_fingerprint"] == "pfp1"
     hr = data["setups"]["hybrid-rerank"]
     assert hr["question_count"] == 6
     assert set(hr["metrics"]) == {"recall@5", "recall@25", "mrr@10", "ndcg@10"}
@@ -138,12 +149,16 @@ def test_compare_runs_refuses_invalid_partial_or_unfinished(
     [
         {"dataset_revision": "rev2"},
         {"sample_hash": "shash2"},
+        {"sample_text_hash": "thash2"},
+        {"sample_text_hash": None},
+        {"provider_fingerprint": "pfp2"},
+        {"provider_fingerprint": None},
         {"embedding": "text-embedding-3-small"},
         {"reranker": "other-reranker"},
     ],
 )
 def test_compare_runs_refuses_mismatched_dataset_sample_or_models(
-    tmp_path: Path, override: dict[str, str]
+    tmp_path: Path, override: dict[str, str | None]
 ) -> None:
     _write_log(
         tmp_path / "runs" / "baseline-tuning.jsonl",

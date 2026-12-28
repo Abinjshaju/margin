@@ -104,6 +104,7 @@ def _check_matching_provenance(
     prov_b: Any,
     *,
     check_reranker: bool = True,
+    check_search_identities: bool = False,
 ) -> None:
     if prov_a.dataset_revision != prov_b.dataset_revision:
         raise ValueError(
@@ -115,6 +116,11 @@ def _check_matching_provenance(
             f"{name_a} and {name_b} differ in sample_hash: "
             f"{prov_a.sample_hash} != {prov_b.sample_hash}"
         )
+    if check_search_identities:
+        for field in ("sample_text_hash", "provider_fingerprint"):
+            val_a, val_b = getattr(prov_a, field, None), getattr(prov_b, field, None)
+            if val_a != val_b:
+                raise ValueError(f"{name_a} and {name_b} differ in {field}: {val_a} != {val_b}")
     if prov_a.models.embedding != prov_b.models.embedding:
         raise ValueError(
             f"{name_a} and {name_b} differ in embedding model: "
@@ -166,7 +172,11 @@ def _validate_comparison(
             f"expected {spec.before!r} vs {spec.after!r}"
         )
     _check_matching_provenance(
-        f"{spec.name}:before", comp.before_provenance, f"{spec.name}:after", comp.after_provenance
+        f"{spec.name}:before",
+        comp.before_provenance,
+        f"{spec.name}:after",
+        comp.after_provenance,
+        check_search_identities=True,
     )
     _check_expected_settings(
         f"{ctx}:before", comp.before_provenance.settings, SPECS_BY_NAME[spec.before_summary]
@@ -194,7 +204,13 @@ def _validate_split_group(
         return
     ref_name, ref_data = present[0]
     for name, data in present[1:]:
-        _check_matching_provenance(ref_name, ref_data.provenance, name, data.provenance)
+        _check_matching_provenance(
+            ref_name,
+            ref_data.provenance,
+            name,
+            data.provenance,
+            check_search_identities=True,
+        )
 
 
 def _validate_search_build_uniformity(

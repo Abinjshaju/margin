@@ -31,18 +31,18 @@ def _csv_safe(text: str) -> str:
 
 def _load_finished_grades(
     data_dir: Path, before: str, after: str
-) -> tuple[str, str, list[dict[str, Any]]]:
+) -> tuple[str, str, dict[str, Any], list[dict[str, Any]]]:
     path = data_dir / "runs" / f"{before}-vs-{after}-grades.jsonl"
     fingerprint, prov, grades = results.load_finished_log(
         path, "grade", lambda row: (str(row["variant"]), str(row["question_id"]))
     )
     judge_model = str(prov["judge_model"])
-    return fingerprint, judge_model, grades
+    return fingerprint, judge_model, prov, grades
 
 
-def _load_answer_texts(data_dir: Path, variant: str) -> dict[str, str]:
+def _load_answer_texts(data_dir: Path, variant: str) -> tuple[str, dict[str, str]]:
     path = data_dir / "runs" / f"{variant}-answers.jsonl"
-    _, prov, item_rows = results.load_finished_log(
+    fp, prov, item_rows = results.load_finished_log(
         path, "answer", lambda row: str(row["question_id"])
     )
     split = (prov.get("settings") or {}).get("split", "heldout")
@@ -51,7 +51,7 @@ def _load_answer_texts(data_dir: Path, variant: str) -> dict[str, str]:
             f"Answer log for {variant} is from split {split!r}; "
             "labels accepts held-out answers only"
         )
-    return {str(row["question_id"]): str(row["answer"]) for row in item_rows}
+    return fp, {str(row["question_id"]): str(row["answer"]) for row in item_rows}
 
 
 def _select_stratified(rows: list[dict[str, Any]], count: int, seed: int) -> list[dict[str, Any]]:
@@ -98,13 +98,28 @@ def export_labels(
 ) -> Path:
     labels_path = data_dir / "labels.csv"
     _ensure_no_human_edits(labels_path)
-    fingerprint, _, all_grades = _load_finished_grades(data_dir, before, after)
+    fingerprint, _, grade_prov, all_grades = _load_finished_grades(data_dir, before, after)
     grade_rows = [r for r in all_grades if not r["failed"]]
     questions = {q.id: q for q in load_questions(data_dir, "heldout")}
-    answer_texts = {
-        before: _load_answer_texts(data_dir, before),
-        after: _load_answer_texts(data_dir, after),
-    }
+    before_fp, before_texts = _load_answer_texts(data_dir, before)
+    after_fp, after_texts = _load_answer_texts(data_dir, after)
+    for variant, fp, expected_key, variant_key in (
+        (before, before_fp, "before_fingerprint", "before_variant"),
+        (after, after_fp, "after_fingerprint", "after_variant"),
+    ):
+        expected_variant = grade_prov.get(variant_key)
+        if expected_variant is not None and expected_variant != variant:
+            raise ValueError(
+                f"Answer variant {variant!r} does not match grades provenance "
+                f"({expected_variant!r})"
+            )
+        expected_fp = grade_prov.get(expected_key)
+        if expected_fp != fp:
+            raise ValueError(
+                f"Answer log for {variant!r} does not match grades provenance "
+                f"(expected {expected_fp!r}, got {fp!r})"
+            )
+    answer_texts = {before: before_texts, after: after_texts}
     picked = _select_stratified(grade_rows, count, seed)
     meta_path = data_dir / "labels.meta.json"
     meta_path.write_text(
@@ -183,7 +198,7 @@ def compute_agreement(
     labels_path = data_dir / "labels.csv"
     if not labels_path.exists():
         raise ValueError(f"labels.csv not found in {data_dir}")
-    fingerprint, judge_model, all_grades = _load_finished_grades(data_dir, before, after)
+    fingerprint, judge_model, _, all_grades = _load_finished_grades(data_dir, before, after)
     expected_ids = _read_expected_ids(data_dir / "labels.meta.json", fingerprint)
     grades_by_id = {
         row["answer_id"]: row

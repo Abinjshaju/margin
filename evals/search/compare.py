@@ -51,7 +51,7 @@ def _load_finished_run(log_path: Path, expected_split: str) -> LoadedRun:
 
 def _validate_compatible(before_run: LoadedRun, after_run: LoadedRun) -> None:
     b_prov, a_prov = before_run.provenance, after_run.provenance
-    for field in ("dataset_revision", "sample_hash"):
+    for field in ("dataset_revision", "sample_hash", "sample_text_hash", "provider_fingerprint"):
         if b_prov.get(field) != a_prov.get(field):
             raise ValueError(f"Runs differ in {field}: {b_prov.get(field)} != {a_prov.get(field)}")
     b_models = b_prov.get("models") or {}
@@ -75,7 +75,7 @@ def _validate_compatible(before_run: LoadedRun, after_run: LoadedRun) -> None:
 
 def _provenance_summary(run: LoadedRun) -> dict[str, Any]:
     prov = run.provenance
-    return {
+    summary: dict[str, Any] = {
         "fingerprint": run.fingerprint,
         "commit": prov.get("commit"),
         "dataset_revision": prov.get("dataset_revision"),
@@ -83,6 +83,10 @@ def _provenance_summary(run: LoadedRun) -> dict[str, Any]:
         "models": prov.get("models"),
         "settings": prov.get("settings"),
     }
+    for field in ("sample_text_hash", "provider_fingerprint"):
+        if field in prov:
+            summary[field] = prov[field]
+    return summary
 
 
 def compare_runs(

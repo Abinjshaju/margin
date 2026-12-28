@@ -171,3 +171,22 @@ def test_labels_refuse_tuning_answer_log(tmp_path, monkeypatch) -> None:
 
     with pytest.raises(ValueError, match="held-out"):
         labels.export_labels("before", "after", data_dir=directory, count=2)
+
+
+def test_labels_refuse_replaced_answer_run_before_writing_files(tmp_path, monkeypatch) -> None:
+    from evals.identity import fingerprint
+
+    directory = _run_complete_judge(tmp_path, monkeypatch)
+    after_path = directory / "runs/after-answers.jsonl"
+    rows = [json.loads(line) for line in after_path.read_text().splitlines()]
+    rows[0]["provenance"]["commit"] = "replaced-commit"
+    fp = fingerprint(rows[0]["provenance"])
+    for r in rows:
+        r["fingerprint"] = fp
+    after_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+
+    with pytest.raises(ValueError, match="after"):
+        labels.export_labels("before", "after", data_dir=directory, count=2)
+
+    assert not (directory / "labels.csv").exists()
+    assert not (directory / "labels.meta.json").exists()

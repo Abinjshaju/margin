@@ -34,6 +34,8 @@ class SearchProvenance(_InputModel):
     commit: str
     dataset_revision: str
     sample_hash: str
+    sample_text_hash: str | None = None
+    provider_fingerprint: str | None = None
     models: SearchModels
     settings: SearchSettings
     machine: MachineInfo | None = None
