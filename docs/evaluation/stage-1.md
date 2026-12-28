@@ -177,4 +177,11 @@ Paired grade differences (99 questions, 95% bootstrap CI):
 | completeness | higher is better | -0.0248 | [-0.0772, +0.0259] | no clear change |
 | wrong_refusal | lower is better | +0.0000 | [-0.0562, +0.0562] | no clear improvement |
 
-- **Human agreement (`baseline-vs-final-agreement`):** not measured yet.
+### Human Agreement
+
+Sampled labels: 50 (judge: `openai/gpt-oss-120b`).
+
+| Dimension | Agreement Rate | Cohen's Kappa |
+| --- | ---: | ---: |
+| Correct | 0.960 | 0.919 |
+| Declined | 1.000 | 1.000 |

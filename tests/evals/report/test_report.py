@@ -81,7 +81,7 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
     assert payload["answers"]["final"]["status"] == "complete"
     assert len(payload["tuning_answers"]) == 3
     assert payload["grades"]["status"] == "complete"
-    assert payload["agreement"]["status"] == "not measured yet"
+    assert payload["agreement"]["status"] == "complete"
 
     # Separate tuning vs held-out sections, plus held-out by-setup and by-type tables
     assert "## Tuning Results" in md
@@ -159,6 +159,7 @@ def test_report_pending_grade_wording_when_grades_file_missing(tmp_path: Path) -
     results_dir = tmp_path / "results"
     _copy_committed_results(results_dir)
     (results_dir / "baseline-vs-final-grades.json").unlink()
+    (results_dir / "baseline-vs-final-agreement.json").unlink()
 
     md_path, json_path = generate_report(
         results_dir=results_dir, out_dir=tmp_path / "out", manifest_path=MANIFEST_PATH
