@@ -4,20 +4,20 @@ This roadmap separates improvements that preserve the local showcase from change
 
 ## Near-term showcase quality
 
-- Add deterministic unit tests for chunking, RRF, citation construction, and SSE parsing.
+- Deterministic tests for chunking, RRF, citation construction, and SSE parsing are in place (`tests/test_chunking.py`, `tests/test_retrieval_steps.py`, `tests/test_core_behaviors.py`, `frontend/src/api.test.ts`).
 - Add Playwright end-to-end coverage for upload, streamed answer, citation navigation, and highlighting.
 - Lazy-load PDF/Markdown dependencies to reduce the initial frontend bundle.
-- Replace character chunk sizes with tokenizer-aware limits.
+- Tokenizer-aware chunking (`tokens-256`, `tokens-384`) is implemented and tested as an option (Stage 1); `chars-4000` remains the app default because the token options did not improve answers in our internal check (public grades pending).
 - Add structured logging for extraction and reranker fallbacks.
 - Cache or bake the FlashRank model so container recreation does not require a first-query download.
 - Add a second legally redistributable evaluation document to reduce fixture overfitting.
-- Add measured retrieval latency, generation latency, and cost reporting.
-- Choose and add a repository license.
+- Measured retrieval latency, generation timing/token counts, and equivalent paid-API cost reporting are implemented in `docs/evaluation/stage-1.md` (Stage 1); public answer grades and human agreement remain pending.
+- Repository license (`Apache-2.0` in `LICENSE` / `NOTICE`) is added.
 
 ## Retrieval quality experiments
 
 - On-disk or external lexical index instead of in-memory BM25 caching.
-- Better tokenization and normalization for tables, identifiers, and numbers.
+- Normalized keyword tokenization (`normalized`) is implemented and tested as an option (Stage 1), while `whitespace` remains the app default (public grades pending); further table/number normalization remains open.
 - Adjacent-chunk expansion or parent-child retrieval for split evidence.
 - Query rewriting only when benchmark evidence justifies its cost.
 - Citation entailment verification after generation.

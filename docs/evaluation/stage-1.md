@@ -75,6 +75,19 @@ Paired `baseline` vs `final` held-out (`hybrid-rerank`, 95% bootstrap CI, both i
 
 Gains that stay clear in both builds: `recall@5`, `recall@25` (`recall@5` only narrowly excludes zero in Build 2: its lower 95% CI bound is smaller than the measured rebuild difference).
 
+### Held-Out Scores by Retrieval Setup (Build 2)
+
+| Run | Chunking | Tokenizer | Questions | Recall@5 | Passage Recall@5 | Recall@25 | MRR@10 | nDCG@10 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| baseline-heldout (keyword) | chars-4000 | whitespace | 282 | 0.6436 | 0.6354 | 0.7308 | 0.6028 | 0.5975 |
+| baseline-heldout (dense) | chars-4000 | whitespace | 282 | 0.6557 | 0.6472 | 0.7462 | 0.6327 | 0.6268 |
+| baseline-heldout (hybrid) | chars-4000 | whitespace | 282 | 0.7345 | 0.7281 | 0.8320 | 0.6573 | 0.6700 |
+| baseline-heldout (hybrid-rerank) | chars-4000 | whitespace | 282 | 0.7512 | 0.7434 | 0.8320 | 0.7284 | 0.7236 |
+| final-heldout (keyword) | tokens-384 | normalized | 282 | 0.7250 | 0.7155 | 0.8375 | 0.7048 | 0.7075 |
+| final-heldout (dense) | tokens-384 | normalized | 282 | 0.6341 | 0.6068 | 0.7213 | 0.6012 | 0.5994 |
+| final-heldout (hybrid) | tokens-384 | normalized | 282 | 0.7647 | 0.7342 | 0.8825 | 0.7000 | 0.7143 |
+| final-heldout (hybrid-rerank) | tokens-384 | normalized | 282 | 0.7881 | 0.7658 | 0.8825 | 0.7520 | 0.7523 |
+
 ### Held-Out Scores by Question Type — Baseline (`baseline-heldout`, Build 2)
 
 Small question-type groups have wider uncertainty and are noisy.

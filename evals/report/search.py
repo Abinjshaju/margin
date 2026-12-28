@@ -251,6 +251,15 @@ def _render_heldout_section(heldout: dict[str, Any]) -> list[str]:
     lines = ["## Held-Out Results", ""]
     if "first_build" in heldout:
         lines.extend(_render_heldout_side_by_side(heldout))
+        if heldout.get("setup_rows"):
+            lines.extend(
+                [
+                    "",
+                    "### Held-Out Scores by Retrieval Setup (Build 2)",
+                    "",
+                    *_render_means_table(heldout["setup_rows"]),
+                ]
+            )
         lines.extend(_render_heldout_by_types(heldout, ", Build 2"))
         return lines
 

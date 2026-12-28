@@ -83,10 +83,15 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
     assert payload["grades"]["status"] == "not measured yet"
     assert payload["agreement"]["status"] == "not measured yet"
 
-    # Separate tuning vs held-out sections, plus held-out by-type table
+    # Separate tuning vs held-out sections, plus held-out by-setup and by-type tables
     assert "## Tuning Results" in md
     assert "### Tuning Paired Differences vs Baseline" in md
     assert "## Held-Out Results" in md
+    assert "### Held-Out Scores by Retrieval Setup (Build 2)" in md
+    assert len(payload["heldout"]["setup_rows"]) == 8
+    for setup_name in ("keyword", "dense", "hybrid", "hybrid-rerank"):
+        assert f"baseline-heldout ({setup_name})" in md
+        assert f"final-heldout ({setup_name})" in md
     assert "### Held-Out Scores by Question Type — Baseline (`baseline-heldout`, Build 2)" in md
     assert "noisy" in md.lower()
 

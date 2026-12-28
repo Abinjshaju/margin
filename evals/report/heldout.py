@@ -73,11 +73,40 @@ def _build_single_heldout(
     return heldout
 
 
+def _setup_rows(summaries: dict[str, Any]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for fname in ("baseline-heldout", "final-heldout"):
+        data = summaries.get(fname)
+        if not isinstance(data, SearchSummary):
+            continue
+        settings = data.provenance.settings
+        for setup_name in ("keyword", "dense", "hybrid", "hybrid-rerank"):
+            setup = getattr(data.setups, setup_name.replace("-", "_"))
+            if setup is None:
+                continue
+            rows.append(
+                {
+                    "status": "complete",
+                    "name": f"{fname} ({setup_name})",
+                    "run": fname,
+                    "setup": setup_name,
+                    "chunking": settings.chunking,
+                    "tokenizer": settings.tokenizer,
+                    "question_count": setup.question_count,
+                    "means": setup.means.as_dict(),
+                }
+            )
+    return rows
+
+
 def build_heldout_payload(
     inputs: report_inputs.ReportInputs, rebuild_diffs: dict[str, float]
 ) -> dict[str, Any]:
     """Build held-out baseline, final, and paired-comparison payloads for both builds."""
     heldout = _build_single_heldout(inputs.summaries, inputs.comparisons, rebuild_diffs)
+    setup_rows = _setup_rows(inputs.summaries)
+    if setup_rows:
+        heldout["setup_rows"] = setup_rows
     if inputs.first_build is not None:
         first_heldout = _build_single_heldout(
             inputs.first_build.summaries, inputs.first_build.comparisons, rebuild_diffs

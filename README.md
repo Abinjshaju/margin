@@ -1,6 +1,6 @@
 # Margin
 
-Margin is a citation-first PDF question-answering showcase. It combines layout-aware document ingestion, hybrid retrieval, local cross-encoder reranking, grounded OpenAI generation, and a React PDF workspace that takes every citation back to highlighted source text.
+Margin is a citation-first PDF question-answering showcase. It combines layout-aware document ingestion, hybrid retrieval, local cross-encoder reranking, grounded LLM generation (OpenAI by default, with local/OpenAI-compatible providers supported via `MARGIN_*` settings), and a React PDF workspace that takes every citation back to highlighted source text.
 
 This repository is designed to be **cloned and run locally with Docker Compose**. It is not hosted as a public service and is not presented as a production-ready multi-user platform.
 
@@ -20,7 +20,7 @@ All organizations, products, and figures shown in the demo are fictional test da
 
 - Layout-aware PDF extraction with PyMuPDF4LLM, including Markdown tables.
 - Page-preserving chunks and metadata for auditable citations.
-- Dense OpenAI embeddings plus BM25 lexical retrieval.
+- Dense embeddings (OpenAI by default, or local/OpenAI-compatible models) plus BM25 lexical retrieval.
 - Reciprocal Rank Fusion (RRF) across incompatible retrieval score spaces.
 - Local FlashRank cross-encoder reranking.
 - Strictly grounded answers with page and snippet references.
@@ -29,9 +29,35 @@ All organizations, products, and figures shown in the demo are fictional test da
 - Multi-stage Docker builds, an Nginx reverse proxy, health checks, and persistent Chroma storage.
 - A repository-owned synthetic benchmark covering direct facts, financial tables, multi-hop synthesis, and technical summarization.
 
+## Evaluation results
+
+**Shorter passages and better keyword matching found more of the right documents, but the answers did not improve, so the original settings stayed.**
+
+The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample. Everything ran on a Mac mini (M2 Pro, 16 GB) with local models, for $0. "Original" is 4,000-character passages with whitespace keyword matching; "Tried change" is 384-token passages with normalized keyword matching. These are search scores on 282 held-out questions:
+
+| Setup | Settings | Recall@5 | Recall@25 | MRR@10 | nDCG@10 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Keyword | Original | 0.644 | 0.731 | 0.603 | 0.597 |
+| Keyword | Tried change | 0.725 | 0.838 | 0.705 | 0.708 |
+| Dense | Original | 0.656 | 0.746 | 0.633 | 0.627 |
+| Dense | Tried change | 0.634 | 0.721 | 0.601 | 0.599 |
+| Hybrid | Original | 0.734 | 0.832 | 0.657 | 0.670 |
+| Hybrid | Tried change | 0.765 | 0.882 | 0.700 | 0.714 |
+| **Hybrid + reranking (the app)** | Original | 0.751 | 0.832 | 0.728 | 0.724 |
+| **Hybrid + reranking (the app)** | Tried change | 0.788 | 0.882 | 0.752 | 0.752 |
+
+> **Sample caveat:** the 20,000-document sample is easier than the full 500,000-document corpus, so these scores are not comparable with the public leaderboard.
+
+- **Search improved, with limits.** We built the index twice. With reranking, Recall@25 rose clearly both times. Recall@5 did too, but only narrowly the second time. The MRR and nDCG gains were clear only in the first build.
+- **The model did not clearly see better evidence.** Counting only the five passages it is sent, recall went from 0.743 to 0.766, which could be chance.
+- **Search got about four times faster.** Reusing the keyword index cut the median search from 5.4 s to 1.3 s with the same settings.
+- **Decision:** answers did not improve in our internal check, so the app keeps the original settings. Public answer grades are pending.
+
+The [Stage 1 report](docs/evaluation/stage-1.md) has every setup we tried, the confidence intervals and the method.
+
 ## Quick start with Docker
 
-Requirements: Docker Engine with Docker Compose and an OpenAI API key.
+Requirements: Docker Engine with Docker Compose and an OpenAI API key (or a local/OpenAI-compatible endpoint configured via `MARGIN_*` settings).
 
 ```bash
 git clone <your-fork-or-clone-url>
@@ -65,7 +91,7 @@ docker compose down
 docker compose down -v
 ```
 
-The first retrieval can take longer because FlashRank downloads its reranking model. Uploading and asking questions call OpenAI and may incur API charges.
+The first retrieval can take longer because FlashRank downloads its reranking model. With the default OpenAI configuration, uploading and asking questions call OpenAI and may incur API charges; configuring local `MARGIN_*` endpoints keeps model calls local.
 
 ## How a question moves through Margin
 
@@ -73,14 +99,14 @@ The first retrieval can take longer because FlashRank downloads its reranking mo
 PDF upload
   → layout-aware page extraction
   → structure-preserving chunks
-  → OpenAI embeddings
+  → embeddings (OpenAI by default)
   → Chroma persistence
 
 Question
   → dense vector candidates + BM25 candidates
   → Reciprocal Rank Fusion
   → FlashRank cross-encoder reranking
-  → grounded OpenAI generation
+  → grounded generation (OpenAI by default)
   → SSE tokens + source metadata
   → clickable citation + PDF text highlight
 ```
@@ -148,7 +174,7 @@ LICENSE / NOTICE         Apache-2.0 terms and project attribution
 
 - Margin is single-user and has no authentication or tenant isolation.
 - Uploaded text and vector data persist in a local Docker volume until it is deleted.
-- Document content is sent to OpenAI for embeddings and selected context is sent for answer generation.
+- With the default OpenAI provider, document content is sent to OpenAI for embeddings and selected context is sent for answer generation; configuring local `MARGIN_*` endpoints keeps model calls on your machine.
 - Prompt injection resistance is instruction-based, not a security boundary.
 - BM25 is cached in memory across up to 8 recent scopes for a single process and is intended for showcase-scale corpora.
 - Embedded Chroma storage is appropriate for one backend instance, not horizontally scaled writers.

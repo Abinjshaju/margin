@@ -75,6 +75,9 @@ class SetupMetrics(_InputModel):
 
 
 class SearchSetups(_InputModel):
+    keyword: SetupMetrics | None = None
+    dense: SetupMetrics | None = None
+    hybrid: SetupMetrics | None = None
     hybrid_rerank: SetupMetrics = Field(alias="hybrid-rerank")
 
 
