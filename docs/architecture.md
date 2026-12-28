@@ -50,7 +50,7 @@ Routes translate HTTP failures but delegate domain work to services.
 - `search/reranking.py`: FlashRank scoring and existing fused-order fallback.
 - `search/pipeline.py`: search coordination, reranking status and stage timings.
 - `retrieval.py`: `retrieve` returns search items/status/timings for chat routes; the four-parameter `retrieve_context` wrapper still returns only items.
-- `generation.py`: prompt construction, citation metadata, OpenAI generation, and SSE formatting.
+- `generation.py`: prompt construction, citation metadata, LLM generation, and SSE formatting.
 
 The public search contracts (`RetrievalConfig`, `SearchIndex`, `ChromaBm25Index`,
 `SearchResult`, `search`) are exported from `margin.services.search`. Callers that
@@ -65,7 +65,7 @@ vector store rather than ingestion; fusion has no provider or storage imports.
 
 Search can run keyword-only or dense-only, or accept a precomputed query vector.
 Keyword-only search does not embed questions, and dense-only search does not
-construct BM25. The application uses `RetrievalConfig.app_default()` (`chars-4000` chunking and `whitespace` keyword tokenization); token chunking and normalized keyword options remain available but did not improve answers in our internal tests (full answer-quality numbers will be published in `docs/evaluation/stage-1.md`; public grades are pending). Internal
+construct BM25. The application uses `RetrievalConfig.app_default()` (`chars-4000` chunking and `whitespace` keyword tokenization); token chunking and normalized keyword options remain available but did not improve answers in our internal tests (results are reported in `docs/evaluation/stage-1.md`; public grades are pending). Internal
 `reranked` is `True` on reranking success, `False` on reranking failure with the
 existing fused-order fallback, and `None` when reranking is off or unnecessary.
 Timings are internal milliseconds for embedding, dense search, keyword search,
@@ -102,14 +102,17 @@ time and clients are cached per resolved endpoint. See
 
 Chroma persists under `data/chroma` in source development and `/app/data/chroma` in Docker. The Compose named volume survives container recreation. There is no relational application database, user table, conversation store, or document ownership model.
 
-The default embedding model retains the `margin_documents` collection. Other
-models use `margin_documents_<slug>`, where the slug lowercases the model ID and
-replaces runs of non-alphanumeric characters with hyphens. Switching embedding
-models selects a separate collection; upload documents again to index them with
-the new model. Switching back restores access to the previous model's index.
-`nomic-embed-text:latest` shares the `nomic-embed-text` collection; other Nomic tags
-have separate collections. Opening a collection resolves only the model name and
-requires no API credentials.
+The default embedding model (`text-embedding-3-small`) retains the
+`margin_documents` collection, and `nomic-embed-text:latest` aliases
+`nomic-embed-text`. Plain lowercase alphanumeric/single-hyphen model IDs (up to
+46 characters) use `margin_documents_<model>`. Any other model ID uses
+`margin_documents_<slug>_<hash8>`, combining a bounded lowercase slug, an
+underscore separator that plain names cannot contain, and an 8-character SHA-256
+prefix of the full ID (or `margin_documents__<hash12>` when the slug is empty), so
+punctuation- or case-distinct IDs cannot collide. Switching embedding models
+selects a separate collection; upload documents again to index them with the new
+model. Switching back restores access to the previous model's index. Opening a
+collection resolves only the model name and requires no API credentials.
 
 The browser holds:
 
@@ -129,7 +132,7 @@ Refreshing the browser clears that UI session.
 5. PyMuPDF opens the document.
 6. PyMuPDF4LLM extracts page-scoped Markdown; plain PyMuPDF text is the fallback.
 7. Pages are chunked without crossing page boundaries.
-8. OpenAI embeds every chunk.
+8. The configured embedding provider (OpenAI by default) embeds every chunk.
 9. Chroma stores text, embedding, document ID, filename, page, and chunk ID.
 10. The API returns a document ID and indexing statistics.
 
@@ -137,7 +140,7 @@ Refreshing the browser clears that UI session.
 
 1. Browser sends the question, `document_id`, and `k`.
 2. Pydantic bounds question length and result count.
-3. OpenAI embeds the question.
+3. The configured embedding provider (OpenAI by default) embeds the question.
 4. Chroma returns dense candidates filtered to the current document.
 5. BM25 ranks stored chunks for the same document.
 6. RRF merges dense and sparse rankings.
@@ -160,7 +163,7 @@ Refreshing the browser clears that UI session.
 - React owns presentation and client state.
 - Nginx owns static delivery, same-origin proxying, SSE proxy behavior, and basic HTTP controls.
 - FastAPI owns contracts and RAG orchestration.
-- OpenAI owns embedding and generation inference.
+- The configured embedding and chat providers (OpenAI by default) own embedding and generation inference.
 - Chroma owns local vector persistence.
 
 This separation allows the frontend to become a submodule or independent repository later without changing the API design.

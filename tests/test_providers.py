@@ -215,6 +215,33 @@ def test_nomic_latest_alias_shares_collection_but_version_tags_do_not():
         assert generated[0].isalnum() and generated[-1].isalnum()
 
 
+def test_collection_names_separate_colliding_and_case_distinct_models(tmp_path, monkeypatch):
+    import chromadb
+
+    from margin.services import vector_store
+
+    assert providers.collection_name("org-model") == "margin_documents_org-model"
+    assert providers.collection_name("org/model") != providers.collection_name("org-model")
+    assert providers.collection_name("embed:v1.5") != providers.collection_name("embed-v1-5")
+    assert providers.collection_name("Model") != providers.collection_name("model")
+
+    for model_id in ("org/model", "org-model", "embed:v1.5", "embed-v1-5", "Model", "model"):
+        name = providers.collection_name(model_id)
+        assert 3 <= len(name) <= 63
+        assert name[0].isalnum() and name[-1].isalnum()
+
+    client = chromadb.PersistentClient(path=str(tmp_path / "chroma"))
+    monkeypatch.setattr(vector_store, "_chroma_client", client)
+
+    monkeypatch.setattr(vector_store, "get_model_name", lambda _role: "org/model")
+    col_slash = vector_store.get_chroma_collection()
+    col_slash.add(ids=["c1"], documents=["from slash model"], embeddings=[[1.0, 0.0]])
+
+    monkeypatch.setattr(vector_store, "get_model_name", lambda _role: "org-model")
+    col_dash = vector_store.get_chroma_collection()
+    assert col_dash.count() == 0
+
+
 @pytest.mark.parametrize(
     "model",
     [
@@ -384,3 +411,11 @@ def test_generation_uses_chat_endpoint_for_both_modes(monkeypatch, streaming):
         providers.ModelEndpoint("http://localhost:11434/v1", "ollama", "local-chat")
     ]
     assert create.call_args.kwargs["model"] == "local-chat"
+
+
+def test_collection_name_for_symbol_only_model_cannot_match_a_plain_name():
+    symbols = providers.collection_name("___")
+    digest = symbols.rsplit("_", 1)[-1]
+
+    assert providers.collection_name(digest) == f"margin_documents_{digest}"
+    assert symbols != providers.collection_name(digest)

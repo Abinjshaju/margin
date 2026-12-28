@@ -88,7 +88,12 @@ def collection_name(model: str) -> str:
         model = "nomic-embed-text"
     if model == "text-embedding-3-small":
         return "margin_documents"
+    if re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", model) and len(model) <= 46:
+        return f"margin_documents_{model}"
     slug = re.sub(r"[^a-z0-9]+", "-", model.lower()).strip("-")
     if not slug:
-        slug = hashlib.sha256(model.encode("utf-8")).hexdigest()[:12]
-    return f"margin_documents_{slug}"
+        digest = hashlib.sha256(model.encode("utf-8")).hexdigest()[:12]
+        return f"margin_documents__{digest}"
+    bounded_slug = slug[:37].rstrip("-")
+    digest = hashlib.sha256(model.encode("utf-8")).hexdigest()[:8]
+    return f"margin_documents_{bounded_slug}_{digest}"
