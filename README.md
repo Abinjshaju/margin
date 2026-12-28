@@ -33,7 +33,7 @@ All organizations, products, and figures shown in the demo are fictional test da
 
 **Shorter passages and better keyword matching found more of the right documents, but the answers did not improve, so the original settings stayed.**
 
-The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample. Everything ran on a Mac mini (M2 Pro, 16 GB) with local models, for $0. "Original" is 4,000-character passages with whitespace keyword matching; "Tried change" is 384-token passages with normalized keyword matching. These are search scores on 282 held-out questions:
+The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample. Search and answers ran on a Mac mini (M2 Pro, 16 GB) with local models. A hosted AI judge on Groq's free tier graded the answers. The total cost was $0. "Original" is 4,000-character passages with whitespace keyword matching; "Tried change" is 384-token passages with normalized keyword matching. These are search scores on 282 held-out questions:
 
 | Setup | Settings | Recall@5 | Recall@25 | MRR@10 | nDCG@10 |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -49,7 +49,7 @@ The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample
 > **Sample caveat:** the 20,000-document sample is easier than the full 500,000-document corpus, so these scores are not comparable with the public leaderboard.
 
 - **Search improved, with limits.** We built the index twice. With reranking, Recall@25 rose clearly both times. Recall@5 did too, but only narrowly the second time. The MRR and nDCG gains were clear only in the first build.
-- **The model did not clearly see better evidence.** Counting only the five passages it is sent, recall went from 0.743 to 0.766, which could be chance.
+- **The first five passages did not clearly improve.** Recall over just those went from 0.743 to 0.766, which could be chance. The 12-passage answers below had more to read.
 - **Search got about four times faster.** Reusing the keyword index cut the median search from 5.4 s to 1.3 s with the same settings.
 - **Decision:** answers did not improve, so the app keeps the original settings. A separate AI judge (`openai/gpt-oss-120b`) marked 54.5% of the original answers correct and 50.0% of the answers from the best alternative, which sends 12 short passages. That gap could be chance (99 and 100 answers graded; one grade failed).
 - **A person checked the AI judge.** The project owner marked 50 of those answers without seeing the grades or which setup wrote them, and agreed with the judge on 48 (96%).
