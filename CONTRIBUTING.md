@@ -1,6 +1,6 @@
 # Contributing to Margin
 
-Margin is currently a showcase project, but well-scoped improvements are welcome once a repository license and contribution policy are finalized.
+Margin is licensed under the [Apache License 2.0](LICENSE), and this file is the contribution policy; well-scoped improvements are welcome.
 
 ## Before opening a change
 

@@ -50,7 +50,7 @@ Do not use documents whose handling conflicts with the selected provider's accou
 
 ### No authentication or authorization
 
-Anyone who can reach the API can upload, query, and spend the configured OpenAI account's credits. `document_id` is a filter, not an authorization boundary.
+Anyone who can reach the API can upload, query, and spend the selected provider's credits or compute resources. `document_id` is a filter, not an authorization boundary.
 
 ### No tenant isolation
 
@@ -99,7 +99,7 @@ At minimum:
 
 - Confirm `.env` is untracked and ignored.
 - Search the entire Git history for secrets, not only the current tree.
-- Choose a license.
+- Confirm `LICENSE` and `NOTICE` remain present and consistent with Apache-2.0.
 - Configure a private GitHub security-reporting channel.
 - Enable secret scanning, dependency alerts, and branch protection where available.
 - Keep third-party PDFs out of Git. Use publisher-hosted download scripts only when their terms permit local use, and do not imply that Margin's license covers downloaded material.

@@ -74,7 +74,7 @@ Trade-off: dense retrieval can miss rare identifiers, exact numbers, and vocabul
 
 BM25 uses `keyword_tokens` in `search/keywords.py` for both stored chunks and
 questions. The app defaults to the exact `text.lower().split()` `whitespace` mode via `RetrievalConfig.app_default()`,
-while `normalized` remains available as an option (neither token chunking nor normalized matching improved answers in our tests; full numbers will be in `docs/evaluation/stage-1.md`).
+while `normalized` remains available as an option (neither token chunking nor normalized matching improved answers in our internal tests; results are reported in `docs/evaluation/stage-1.md`, and public grades are pending).
 Normalized matching lowercases Unicode letters and digits, drops
 surrounding punctuation and removes thousands-grouping commas. Identifiers joined
 with `-`, `.`, `_` or `/` yield the joined form followed by their parts: `FERN-3`

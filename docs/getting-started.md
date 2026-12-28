@@ -5,9 +5,9 @@
 ### Prerequisites
 
 - Docker Engine with the `docker compose` plugin.
-- An OpenAI API key with access to the configured embedding and chat models.
+- An OpenAI API key (for the default OpenAI provider) or a local/OpenAI-compatible endpoint configured via `MARGIN_*` settings.
 - Approximately 4 GB of free memory is a practical starting point for Docker, Chroma, PDF processing, and the local reranker.
-- Internet access for image pulls, Python/npm packages during the first build, OpenAI requests, and the first FlashRank model download.
+- Internet access for image pulls, Python/npm packages during the first build, remote provider requests (when using OpenAI), and the first FlashRank model download.
 
 ### Configure
 
@@ -15,11 +15,11 @@
 cp .env.example .env
 ```
 
-Required:
+Required for the default OpenAI provider (when using local or custom OpenAI-compatible endpoints, configure `MARGIN_EMBEDDING_*` and `MARGIN_CHAT_*` instead; see [`.env.example`](../.env.example) and [Model providers](architecture.md#model-providers)):
 
 | Variable | Purpose |
 | --- | --- |
-| `OPENAI_API_KEY` | Authenticates embedding and chat requests |
+| `OPENAI_API_KEY` | Authenticates default OpenAI embedding and chat requests |
 
 Optional:
 
@@ -27,6 +27,12 @@ Optional:
 | --- | --- | --- |
 | `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Embeds PDF chunks and questions |
 | `OPENAI_CHAT_MODEL` | `gpt-4o-mini` | Generates grounded answers |
+| `MARGIN_EMBEDDING_BASE_URL` | `https://api.openai.com/v1` | Overrides the embedding provider base URL (e.g., local Ollama) |
+| `MARGIN_EMBEDDING_API_KEY` | `OPENAI_API_KEY` (on `api.openai.com`) | Overrides the embedding provider API key |
+| `MARGIN_EMBEDDING_MODEL` | `OPENAI_EMBEDDING_MODEL` | Overrides the embedding model ID |
+| `MARGIN_CHAT_BASE_URL` | `https://api.openai.com/v1` | Overrides the chat provider base URL |
+| `MARGIN_CHAT_API_KEY` | `OPENAI_API_KEY` (on `api.openai.com`) | Overrides the chat provider API key |
+| `MARGIN_CHAT_MODEL` | `OPENAI_CHAT_MODEL` | Overrides the chat model ID |
 | `MARGIN_CORS_ORIGINS` | localhost ports 3000 and 5173 | Direct-browser FastAPI origins for development |
 | `MARGIN_DATA_DIR` | `data` | Runtime storage root for Chroma |
 
