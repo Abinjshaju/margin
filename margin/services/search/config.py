@@ -49,6 +49,6 @@ class RetrievalConfig:
             dense=True,
             rerank=True,
             candidate_k=25,
-            chunking="tokens-384",
-            tokenizer="normalized",
+            chunking="chars-4000",
+            tokenizer="whitespace",
         )

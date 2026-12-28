@@ -81,9 +81,10 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
 
     # Required content: selection rule, tried changes, Chroma variance, repeated IDs, speed, pricing
     for term in (
-        "Recall@5 fell by no more than 0.01",
-        "95% CI includes zero",
-        "**[kept]**",
+        "Recall@5 not falling by more than 0.01",
+        "at least as many correct answers as the baseline",
+        "public grades are pending",
+        "remain the app default",
         "tokens256-tuning",
         "tokens384-tuning",
         "normalized-tuning",
@@ -96,7 +97,6 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
         "Embedding (ms)",
         "only comparable between runs with the same keyword-index reuse setting",
         "With identical settings",
-        "with the kept settings",
         "price not set",
         "4 repeated document IDs",
     ):
@@ -109,6 +109,7 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
         "## Chroma Approximate Index Variance"
     )[0]
     assert "baseline-cached-tuning" not in tuning_section
+    assert "**[kept]**" not in md
     assert "(clear improvement)" not in md.split("## Held-Out Results")[0]
 
 

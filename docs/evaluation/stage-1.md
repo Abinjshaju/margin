@@ -5,20 +5,20 @@
 ## Summary
 
 - **Tested:** 4 tuning candidate changes and held-out runs.
-- **Kept in app (`RetrievalConfig.app_default()`):** `tokens-384 + normalized`.
+- **Kept in app (`RetrievalConfig.app_default()`):** `chars-4000 + whitespace`.
 - **Held-out outcome:** Held-out final results are not measured yet.
-- **Speed:** With identical settings (chars-4000, whitespace), reusing the in-memory BM25 keyword index reduced tuning P50 total latency from 5389.8 ms (baseline-tuning) to 1292.8 ms (baseline-cached-tuning); with the kept settings (tokens-384, normalized), P50 total latency is 1516.0 ms (tokens384-normalized-tuning).
+- **Speed:** With identical settings (chars-4000, whitespace), reusing the in-memory BM25 keyword index reduced tuning P50 total latency from 5389.8 ms (baseline-tuning) to 1292.8 ms (baseline-cached-tuning).
 
 ## Selection Rule and All Tried Changes
 
-Candidates were chosen on tuning questions by the higher full-search (`hybrid-rerank`) nDCG@10, and kept only if they beat the baseline while Recall@5 fell by no more than 0.01. When a kept change's 95% confidence interval includes zero, that is stated plainly.
+The search rule was set first: choose tuning candidates by higher full-search (`hybrid-rerank`) nDCG@10 with Recall@5 not falling by more than 0.01. After a first look at held-out answers, an answer rule was added before the next held-out run: keep a candidate only if it produced at least as many correct answers as the baseline with completeness not clearly lower. In our internal check no tested option met that rule, so the baseline settings remain the app default; public grades are pending.
 
 All tuning variants tested (`hybrid-rerank`, 188 scorable tuning questions):
 - `baseline-tuning` (`chars-4000`, `whitespace`): reference baseline.
 - `normalized-tuning` (`chars-4000`, `normalized`): nDCG@10 -0.0044 [-0.0262, +0.0183] (no clear change); Recall@5 +0.0156 [-0.0121, +0.0447] (no clear improvement).
 - `tokens384-tuning` (`tokens-384`, `whitespace`): nDCG@10 +0.0039 [-0.0395, +0.0472] (no clear improvement); Recall@5 +0.0087 [-0.0400, +0.0575] (no clear improvement).
 - `tokens256-tuning` (`tokens-256`, `whitespace`): nDCG@10 -0.0258 [-0.0649, +0.0126] (no clear change); Recall@5 -0.0151 [-0.0617, +0.0325] (no clear change).
-- `tokens384-normalized-tuning` (`tokens-384`, `normalized`) **[kept]**: nDCG@10 +0.0143 [-0.0305, +0.0589] (no clear improvement); Recall@5 +0.0131 [-0.0397, +0.0660] (no clear improvement). Note: 95% CI includes zero.
+- `tokens384-normalized-tuning` (`tokens-384`, `normalized`): nDCG@10 +0.0143 [-0.0305, +0.0589] (no clear improvement); Recall@5 +0.0131 [-0.0397, +0.0660] (no clear improvement).
 
 ## Tuning Results
 

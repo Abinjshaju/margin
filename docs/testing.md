@@ -43,9 +43,8 @@ event leaves citation and text callbacks unchanged.
 `tests/test_chunking.py` uses a small offline WordPiece tokenizer to check token
 caps, exact Unicode slices, paragraph overlap, repeated table headers and the
 reranker's question budget. It requires no cached model or downloads. Run it with
-`.venv/bin/python -m pytest tests/test_chunking.py -q`. The golden fixture retains
-`RetrievalConfig.baseline()` (`chars-4000`, `whitespace`); app default tests cover
-`RetrievalConfig.app_default()` (`tokens-384`, `normalized`) with no measured quality claim.
+`.venv/bin/python -m pytest tests/test_chunking.py -q`. The golden fixture and app default both use
+`chars-4000` and `whitespace` (`RetrievalConfig.app_default() == RetrievalConfig.baseline()`); token and normalized options are available but did not improve answers in our tests (full numbers will be in `docs/evaluation/stage-1.md`).
 
 ## Pinned public dataset and document metrics
 
@@ -133,8 +132,9 @@ whitespace parity, keyword retrieval and wordless questions/corpora. Evaluation
 regressions check tokenizer propagation, changed-run refusal and storage reuse.
 These tests use invented data without network or model calls. On tuning questions,
 `tokens-384 + normalized` achieved the highest full-search `nDCG@10` while keeping
-`Recall@5` above baseline and is kept as `RetrievalConfig.app_default()`, though its
-95% confidence interval includes zero; see the
+`Recall@5` above baseline (though its 95% confidence interval includes zero), but
+the options did not improve answers in our tests, so the baseline remains
+`RetrievalConfig.app_default()`; full numbers will be in the
 [Stage 1 evaluation report](evaluation/stage-1.md).
 
 Quality comparisons reuse candidate searches only within each question. Speed

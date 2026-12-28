@@ -332,7 +332,7 @@
     "dsid_f292876dbb47462d85997383af306490",
     "dsid_feb1e9063ebb4947bb4f935393c01f0f"
   ],
-  "selection_rule": "Candidates were chosen on tuning questions by the higher full-search (`hybrid-rerank`) nDCG@10, and kept only if they beat the baseline while Recall@5 fell by no more than 0.01. When a kept change's 95% confidence interval includes zero, that is stated plainly.",
+  "selection_rule": "The search rule was set first: choose tuning candidates by higher full-search (`hybrid-rerank`) nDCG@10 with Recall@5 not falling by more than 0.01. After a first look at held-out answers, an answer rule was added before the next held-out run: keep a candidate only if it produced at least as many correct answers as the baseline with completeness not clearly lower. In our internal check no tested option met that rule, so the baseline settings remain the app default; public grades are pending.",
   "speed": [
     {
       "chunking": "chars-4000",
@@ -600,8 +600,8 @@
   ],
   "summary": {
     "heldout_status": "Held-out final results are not measured yet.",
-    "kept_config": "tokens-384 + normalized",
-    "speed_summary": "With identical settings (chars-4000, whitespace), reusing the in-memory BM25 keyword index reduced tuning P50 total latency from 5389.8 ms (baseline-tuning) to 1292.8 ms (baseline-cached-tuning); with the kept settings (tokens-384, normalized), P50 total latency is 1516.0 ms (tokens384-normalized-tuning).",
+    "kept_config": "chars-4000 + whitespace",
+    "speed_summary": "With identical settings (chars-4000, whitespace), reusing the in-memory BM25 keyword index reduced tuning P50 total latency from 5389.8 ms (baseline-tuning) to 1292.8 ms (baseline-cached-tuning).",
     "tested_tuning_count": 4
   },
   "tuning": [
@@ -1147,7 +1147,7 @@
           "mean_diff": 0.013053022627490713
         }
       },
-      "kept": true,
+      "kept": false,
       "means": {
         "mrr@10": 0.7567439209726443,
         "ndcg@10": 0.7590196410501261,

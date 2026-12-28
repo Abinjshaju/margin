@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import asyncio
 from io import BytesIO
-from math import ceil
 
 import chromadb
 from fastapi import UploadFile
 
 from margin.services import ingestion, retrieval, tokens
+from margin.services.chunking import chunk_text
 from margin.services.search.config import RetrievalConfig
 
 
@@ -30,12 +30,12 @@ def _fake_embeddings(texts: list[str], *, kind: str) -> list[list[float]]:
     return vectors
 
 
-def test_app_default_and_baseline_configs_are_distinct() -> None:
+def test_app_default_matches_baseline_config() -> None:
     app_default = RetrievalConfig.app_default()
     baseline = RetrievalConfig.baseline()
 
-    assert (app_default.chunking, app_default.tokenizer) == ("tokens-384", "normalized")
-    assert (baseline.chunking, baseline.tokenizer) == ("chars-4000", "whitespace")
+    assert app_default == baseline
+    assert (app_default.chunking, app_default.tokenizer) == ("chars-4000", "whitespace")
     assert (
         app_default.keyword,
         app_default.dense,
@@ -44,23 +44,22 @@ def test_app_default_and_baseline_configs_are_distinct() -> None:
     ) == (True, True, True, 25)
 
 
-def test_process_document_and_retrieve_use_shared_app_defaults(
-    tmp_path, monkeypatch, tokenizer
-) -> None:
-    del tokenizer
+def test_process_document_and_retrieve_match_baseline_behavior(tmp_path, monkeypatch) -> None:
     client = chromadb.PersistentClient(path=str(tmp_path / "chroma"))
     collection = client.get_or_create_collection(name="app_defaults_test")
 
-    # Page 1 has >384 tokens under tokens-384 (<4000 chars, so 1 chunk under chars-4000).
+    # Page 1 has >384 tokens but <4000 chars: 1 chunk under chars-4000 (vs 2+ under tokens-384).
     long_page = " ".join("word" for _ in range(500))
-    # Page 2 has "Revenue:" which matches query "Revenue?" only under normalized tokenization.
+    # Page 2 has "Revenue:" which matches "Revenue:" but not "Revenue?" under whitespace.
     revenue_page = "Quarterly Revenue: $42M."
+    # Page 3 ensures N=3 so BM25 IDF for a 1-doc term is positive.
+    filler_page = "Appendix notes and methodology."
 
     async def fake_embed(texts: list[str], *, kind: str = "document") -> list[list[float]]:
         if kind == "query":
             return [[1.0, 0.0]]
-        # Give page 1 a higher dense score than page 2 so k=1 requires normalized BM25 to win.
-        return [[1.0, 0.0] if "Revenue:" not in t else [0.1, 1.0] for t in texts]
+        # Give page 1 the highest dense score so page 2 wins only when BM25 matches.
+        return [[1.0, 0.0] if "word" in t else [0.1, 1.0] for t in texts]
 
     monkeypatch.setattr(ingestion, "get_chroma_collection", lambda: collection)
     monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: collection)
@@ -72,14 +71,25 @@ def test_process_document_and_retrieve_use_shared_app_defaults(
         lambda _contents: [
             {"text": long_page, "page": 1},
             {"text": revenue_page, "page": 2},
+            {"text": filler_page, "page": 3},
         ],
     )
 
     upload = asyncio.run(ingestion.process_document(_make_upload("quarterly.pdf")))
-    # 500 tokens on page 1 splits into 2+ chunks under tokens-384, plus 1 chunk on page 2.
-    assert upload.chunks >= 3
+    baseline_chunks = [
+        c["text"]
+        for c in (
+            chunk_text(long_page, 1, chunking=RetrievalConfig.baseline().chunking)
+            + chunk_text(revenue_page, 2, chunking=RetrievalConfig.baseline().chunking)
+            + chunk_text(filler_page, 3, chunking=RetrievalConfig.baseline().chunking)
+        )
+    ]
+    stored = collection.get(where={"document_id": upload.document_id}, include=["documents"])
+    assert upload.chunks == len(baseline_chunks) == 3
+    assert sorted(stored["documents"] or []) == sorted(baseline_chunks)
 
-    result = asyncio.run(
+    # Under whitespace tokenization, "Revenue?" does not match "Revenue:", so dense wins (page 1).
+    punctuation_result = asyncio.run(
         retrieval.retrieve(
             "Revenue?",
             k=1,
@@ -87,28 +97,47 @@ def test_process_document_and_retrieve_use_shared_app_defaults(
             use_reranker=False,
         )
     )
-    assert len(result.items) == 1
-    assert result.items[0]["page"] == 2
-    assert "Revenue: $42M." in result.items[0]["text"]
+    assert len(punctuation_result.items) == 1
+    assert punctuation_result.items[0]["page"] == 1
+
+    # Exact whitespace token "Revenue:" matches page 2 via BM25 and wins at k=1.
+    exact_result = asyncio.run(
+        retrieval.retrieve(
+            "Revenue:",
+            k=1,
+            document_id=upload.document_id,
+            use_reranker=False,
+        )
+    )
+    assert len(exact_result.items) == 1
+    assert exact_result.items[0]["page"] == 2
+    assert "Revenue: $42M." in exact_result.items[0]["text"]
 
 
-def test_mixed_collection_serves_legacy_and_new_documents(tmp_path, monkeypatch, tokenizer) -> None:
+def test_mixed_collection_serves_short_passage_and_baseline_documents(
+    tmp_path, monkeypatch, tokenizer
+) -> None:
     del tokenizer
     client = chromadb.PersistentClient(path=str(tmp_path / "chroma"))
     collection = client.get_or_create_collection(name="mixed_collection_test")
 
-    legacy_text = "Aurora legacy telemetry report with 1200 active sensors."
+    short_passage_text = " ".join(["Aurora legacy telemetry report"] * 120)
+    short_passage_chunks = [
+        c["text"] for c in chunk_text(short_passage_text, 1, chunking="tokens-384")
+    ]
+    assert len(short_passage_chunks) >= 2
     collection.add(
-        ids=["legacy-doc_p1_c0"],
-        documents=[legacy_text],
-        embeddings=_fake_embeddings([legacy_text], kind="document"),
+        ids=[f"short-doc_p1_c{i}" for i in range(len(short_passage_chunks))],
+        documents=short_passage_chunks,
+        embeddings=_fake_embeddings(short_passage_chunks, kind="document"),
         metadatas=[
             {
-                "document": "legacy.pdf",
-                "document_id": "legacy-doc",
+                "document": "short-passage.pdf",
+                "document_id": "short-doc",
                 "page": 1,
-                "chunk_id": 0,
+                "chunk_id": i,
             }
+            for i in range(len(short_passage_chunks))
         ],
     )
 
@@ -129,11 +158,11 @@ def test_mixed_collection_serves_legacy_and_new_documents(tmp_path, monkeypatch,
 
     new_upload = asyncio.run(ingestion.process_document(_make_upload("modern.pdf")))
 
-    legacy_result = asyncio.run(
+    short_result = asyncio.run(
         retrieval.retrieve(
             "Aurora telemetry?",
             k=3,
-            document_id="legacy-doc",
+            document_id="short-doc",
             use_reranker=False,
         )
     )
@@ -146,18 +175,16 @@ def test_mixed_collection_serves_legacy_and_new_documents(tmp_path, monkeypatch,
         )
     )
 
-    assert len(legacy_result.items) == 1
-    assert legacy_result.items[0]["document_id"] == "legacy-doc"
-    assert "Aurora" in legacy_result.items[0]["text"]
+    assert short_result.items
+    assert all(item["document_id"] == "short-doc" for item in short_result.items)
+    assert "Aurora" in short_result.items[0]["text"]
 
     assert len(new_result.items) == 1
     assert new_result.items[0]["document_id"] == new_upload.document_id
     assert "Zephyr" in new_result.items[0]["text"]
 
 
-def test_process_document_succeeds_with_capped_fallback_when_tokenizer_unavailable(
-    tmp_path, monkeypatch
-) -> None:
+def test_process_document_succeeds_when_tokenizer_unavailable(tmp_path, monkeypatch) -> None:
     client = chromadb.PersistentClient(path=str(tmp_path / "chroma"))
     collection = client.get_or_create_collection(name="fallback_upload_test")
 
@@ -183,7 +210,5 @@ def test_process_document_succeeds_with_capped_fallback_when_tokenizer_unavailab
 
     stored = collection.get(where={"document_id": upload.document_id}, include=["documents"])
     docs = stored["documents"] or []
-    assert upload.chunks == len(docs)
-    assert upload.chunks > 1
-    # Fallback treats each 2 characters as 1 token: ceil(len(doc) / 2) <= 384.
-    assert all(ceil(len(doc) / 2) <= 384 for doc in docs)
+    expected_chunks = chunk_text(text, 1, chunking="chars-4000")
+    assert upload.chunks == len(docs) == len(expected_chunks)

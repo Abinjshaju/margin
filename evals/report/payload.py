@@ -14,9 +14,12 @@ SAMPLE_CAVEAT = (
     "than the full 500,000-document corpus; scores are not comparable with the public leaderboard."
 )
 SELECTION_RULE = (
-    "Candidates were chosen on tuning questions by the higher full-search (`hybrid-rerank`) "
-    "nDCG@10, and kept only if they beat the baseline while Recall@5 fell by no more than 0.01. "
-    "When a kept change's 95% confidence interval includes zero, that is stated plainly."
+    "The search rule was set first: choose tuning candidates by higher full-search "
+    "(`hybrid-rerank`) nDCG@10 with Recall@5 not falling by more than 0.01. After a first "
+    "look at held-out answers, an answer rule was added before the next held-out run: keep "
+    "a candidate only if it produced at least as many correct answers as the baseline with "
+    "completeness not clearly lower. In our internal check no tested option met that rule, "
+    "so the baseline settings remain the app default; public grades are pending."
 )
 
 
