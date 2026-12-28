@@ -103,6 +103,7 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
         "held-out questions had been looked at once",
         "public grades are reported below",
         "see answer-grade section below",
+        "exceeded a SQLite limit",
         "remain the app default",
         "tokens256-tuning",
         "tokens384-tuning",

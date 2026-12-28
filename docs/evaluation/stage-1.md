@@ -122,6 +122,8 @@ Small question-type groups have wider uncertainty and are noisy.
 
 P50 / P95 latency in milliseconds (`hybrid-rerank`), with embedding time in its own column. Speeds are only comparable between runs with the same keyword-index reuse setting. Runs without BM25 reuse: `first-build/baseline-tuning`. Runs with in-memory BM25 reuse: `baseline-tuning`, `normalized-tuning`, `tokens384-tuning`, `tokens256-tuning`, `tokens384-normalized-tuning`, `baseline-heldout`, `final-heldout`, `first-build/baseline-cached-tuning`.
 
+The app as it was before Stage 1 could not run keyword search on this corpus: reading every passage at once exceeded a SQLite limit. Every run here, the baseline included, has the fix, which reads passages in batches without changing their order.
+
 | Run | Split | Machine | Keyword Index Reused | Embedding (ms) | Dense (ms) | Keyword (ms) | Fusion (ms) | Rerank (ms) | Total (ms) |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | baseline-tuning | tuning | Apple M2 Pro (16 GB) | yes | 38.4 / 45.7 | 10.9 / 14.0 | 275.8 / 356.9 | 0.0 / 0.1 | 962.8 / 1006.3 | 1297.6 / 1378.9 |

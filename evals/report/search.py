@@ -342,6 +342,10 @@ def _render_speed_section(speed_rows: list[dict[str, Any]]) -> list[str]:
         "column. Speeds are only comparable between runs with the same keyword-index reuse "
         f"setting. {' '.join(reuse_notes)}",
         "",
+        "The app as it was before Stage 1 could not run keyword search on this corpus: reading "
+        "every passage at once exceeded a SQLite limit. Every run here, the baseline included, "
+        "has the fix, which reads passages in batches without changing their order.",
+        "",
         header,
         "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
