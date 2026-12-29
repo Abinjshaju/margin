@@ -26,6 +26,17 @@ So there are three separate problems: too few documents reach the model, some do
 2. **Search in steps.** Ask the model for two to four short searches, run each, then merge the results.
 3. **Stronger answering model.** Tried only if a limit test shows the current model is the bottleneck. The limit test gives the current model exactly the right documents, so it shows the best any search change could reach.
 
+## Design
+
+The benchmark's documents are short and have one page. Real PDFs are longer, so "whole document" becomes "the text around each match":
+
+1. Take the matching passages in rank order. Skip one that an earlier match already brought in.
+2. Around each match, add neighbouring passages of the same document, nearest first, up to 3,500 tokens. A short document is therefore sent whole.
+3. Stop after eight matches, or when the prompt would pass 12,500 tokens.
+4. Each page of the added text becomes its own numbered source, so every citation still opens one exact page. Text repeated between neighbouring passages appears once.
+
+Search in steps: the chat model writes two to four short searches. The original question always runs too and counts double. Results merge by rank (`weight / (10 + rank)`). Any planning failure leaves only the original question.
+
 ## Rules
 
 Fixed before the trials ran:
