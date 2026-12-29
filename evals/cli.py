@@ -55,6 +55,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ans.add_argument("--split", choices=("tuning", "heldout"), default="heldout")
     ans.add_argument("--passages", type=int, default=5)
     ans.add_argument("--expand", action="store_true")
+    ans.add_argument("--steps", action="store_true")
     ans.add_argument("--chunking", choices=RetrievalConfig.CHUNKING_OPTIONS, default="chars-4000")
     ans.add_argument("--tokenizer", choices=RetrievalConfig.TOKENIZER_OPTIONS, default="whitespace")
     ans.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
@@ -145,6 +146,7 @@ def _handle_answers(parser: argparse.ArgumentParser, args: argparse.Namespace) -
             tokenizer=args.tokenizer,
             passages=args.passages,
             expand=args.expand,
+            steps=args.steps,
         )
         path = run_answers(options)
         label = "Partial answers" if args.limit_questions else "Answers"

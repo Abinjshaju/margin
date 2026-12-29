@@ -24,6 +24,7 @@ class RunOptions:
     tokenizer: TokenizerMode = "whitespace"
     passages: int = 5
     expand: bool = False
+    steps: bool = False
 
     def __post_init__(self) -> None:
         _ = self.retrieval_config
@@ -45,7 +46,12 @@ class RunOptions:
 
     @property
     def retrieval_config(self) -> RetrievalConfig:
-        return RetrievalConfig(chunking=self.chunking, tokenizer=self.tokenizer, expand=self.expand)
+        return RetrievalConfig(
+            chunking=self.chunking,
+            tokenizer=self.tokenizer,
+            expand=self.expand,
+            steps=self.steps,
+        )
 
     @property
     def partial(self) -> bool:
@@ -63,5 +69,6 @@ class RunOptions:
             "chunking": self.chunking,
             "tokenizer": self.tokenizer,
             "expand": self.expand,
+            "steps": self.steps,
             "partial": self.partial,
         }

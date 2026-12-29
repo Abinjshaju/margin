@@ -3,6 +3,8 @@
 import asyncio
 import hashlib
 import json
+import logging
+import os
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -20,7 +22,7 @@ from evals.errors import InvalidRun
 from evals.options import RunOptions
 from evals.provenance import provenance, provider_dir, provider_fingerprint, require_clean_checkout
 from evals.records import Question
-from evals.search.embed_cache import EmbeddingCache, model_call
+from evals.search.embed_cache import EmbeddingCache, ModelUnavailable, model_call
 from evals.search.indexing import BuiltIndex, IndexBuild, build_index
 from evals.search.preparation import build_index_identity, checked_counter, validate_sample
 from evals.search.scoring import validate_reranking
@@ -31,10 +33,17 @@ from margin.services.generation import (
     get_prompt_token_budget,
     prompt_fits_budget,
 )
+from margin.services.planning import (
+    PlanningUnavailableError,
+    UnusablePlanError,
+    request_search_plan,
+)
 from margin.services.providers import ModelEndpoint, resolve_endpoint
 from margin.services.records import Candidate
-from margin.services.search import expand_matches, search
+from margin.services.search import expand_matches, search, search_in_steps
 from margin.services.tokens import count_tokens
+
+logger = logging.getLogger(__name__)
 
 CONTEXT_LIMIT = 16384
 ANSWER_TOKEN_RESERVE = 2048
@@ -82,6 +91,10 @@ def _prepare_answers(options: RunOptions) -> PreparedAnswers:
     settings = {**options.settings(), "context_limit": CONTEXT_LIMIT, "passages": options.passages}
     if prompt_budget is not None:
         settings["prompt_tokens"] = prompt_budget
+    if options.steps:
+        effort = os.getenv("MARGIN_PLAN_REASONING_EFFORT")
+        if effort:
+            settings["plan_reasoning_effort"] = effort
     identity = provenance(
         commit, description.revision, description.sample_ids_sha256, embed_ep, settings
     )
@@ -97,6 +110,113 @@ def _prepare_answers(options: RunOptions) -> PreparedAnswers:
     return PreparedAnswers(questions, embed_ep, chat_ep, log, idx_identity, stem, prompt_budget)
 
 
+async def _get_or_create_plan(
+    question: Question,
+    options: RunOptions,
+    index_count: int,
+    saved_plans: dict[str, tuple[list[str], bool]],
+    log: results.RunLog,
+) -> tuple[list[str], bool]:
+    if not options.steps or index_count == 0:
+        return [], False
+    if question.id in saved_plans:
+        return saved_plans[question.id]
+
+    plan_failed = False
+    try:
+        planned_queries = await request_search_plan(question.text)
+    except PlanningUnavailableError as error:
+        raise ModelUnavailable("Model service unavailable; this run can be resumed") from error
+    except UnusablePlanError as error:
+        logger.warning("Unusable search plan for %s: %s", question.id, type(error).__name__)
+        planned_queries = []
+        plan_failed = True
+
+    log.append(
+        {
+            "kind": "plan",
+            "question_id": question.id,
+            "planned_queries": planned_queries,
+            "plan_failed": plan_failed,
+        }
+    )
+    saved_plans[question.id] = (planned_queries, plan_failed)
+    return planned_queries, plan_failed
+
+
+async def _embed_queries(
+    queries: list[str],
+    index_count: int,
+    embed_ep: ModelEndpoint,
+    cache: EmbeddingCache,
+    max_cost: float,
+) -> dict[str, list[float]]:
+    if index_count == 0:
+        return {}
+    embedded = await cache.embed(queries, "query", embed_ep, max_cost)
+    return dict(zip(queries, embedded, strict=True))
+
+
+async def _retrieve_one_question(
+    question: Question,
+    options: RunOptions,
+    built: BuiltIndex,
+    embed_ep: ModelEndpoint,
+    cache: EmbeddingCache,
+    saved_plans: dict[str, tuple[list[str], bool]],
+    log: results.RunLog,
+    prompt_budget: int | None,
+) -> list[Candidate]:
+    index_count = built.index.count()
+    planned_queries, plan_failed = await _get_or_create_plan(
+        question, options, index_count, saved_plans, log
+    )
+    vectors = await _embed_queries(
+        [question.text, *planned_queries], index_count, embed_ep, cache, options.max_cost
+    )
+    search_k = options.retrieval_config.candidate_k if options.expand else options.passages
+    if options.steps and planned_queries:
+        result = await search_in_steps(
+            question.text,
+            planned_queries,
+            search_k,
+            None,
+            options.retrieval_config,
+            built.index,
+            query_vectors=vectors,
+        )
+    else:
+        result = await search(
+            question.text,
+            search_k,
+            None,
+            options.retrieval_config,
+            built.index,
+            vectors.get(question.text),
+        )
+    validate_reranking(result, "hybrid-rerank")
+    items = result.items
+    if options.expand:
+        assert prompt_budget is not None
+        items = expand_matches(
+            items,
+            built.index,
+            fits=partial(prompt_fits_budget, question.text, max_tokens=prompt_budget),
+            max_matches=options.passages,
+        )
+    row: dict[str, Any] = {
+        "kind": "retrieval",
+        "question_id": question.id,
+        "type": question.type,
+        "chunks": [dict(item) for item in items],
+    }
+    if options.steps:
+        row["planned_queries"] = planned_queries
+        row["plan_failed"] = plan_failed
+    log.append(row)
+    return items
+
+
 async def _retrieve_phase(
     options: RunOptions,
     questions: list[Question],
@@ -109,6 +229,11 @@ async def _retrieve_phase(
     retrieved: dict[str, list[Candidate]] = {
         row["question_id"]: row["chunks"] for row in log.rows if row["kind"] == "retrieval"
     }
+    saved_plans: dict[str, tuple[list[str], bool]] = {
+        row["question_id"]: (list(row["planned_queries"]), bool(row.get("plan_failed", False)))
+        for row in log.rows
+        if row["kind"] == "plan"
+    }
     budget = (
         prompt_budget
         if prompt_budget is not None
@@ -117,33 +242,9 @@ async def _retrieve_phase(
     for question in questions:
         if question.id in retrieved:
             continue
-        vector = None
-        if built.index.count():
-            vector = (await cache.embed([question.text], "query", embed_ep, options.max_cost))[0]
-        search_k = options.retrieval_config.candidate_k if options.expand else options.passages
-        result = await search(
-            question.text, search_k, None, options.retrieval_config, built.index, vector
+        retrieved[question.id] = await _retrieve_one_question(
+            question, options, built, embed_ep, cache, saved_plans, log, budget
         )
-        validate_reranking(result, "hybrid-rerank")
-        items = result.items
-        if options.expand:
-            assert budget is not None
-            items = expand_matches(
-                items,
-                built.index,
-                fits=partial(prompt_fits_budget, question.text, max_tokens=budget),
-                max_matches=options.passages,
-            )
-        chunks = [dict(item) for item in items]
-        log.append(
-            {
-                "kind": "retrieval",
-                "question_id": question.id,
-                "type": question.type,
-                "chunks": chunks,
-            }
-        )
-        retrieved[question.id] = items
     return retrieved
 
 

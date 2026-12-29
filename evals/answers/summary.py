@@ -16,7 +16,8 @@ def summarize_answers(log: results.RunLog) -> dict[str, Any]:
     by_type: dict[str, int] = defaultdict(int)
     for row in rows:
         by_type[row["type"]] += 1
-    return {
+    settings = log.identity.get("settings") or {}
+    summary: dict[str, Any] = {
         "status": log.status,
         "provenance": log.identity,
         "question_count": len(rows),
@@ -45,3 +46,8 @@ def summarize_answers(log: results.RunLog) -> dict[str, Any]:
             "expected_citation_rate": expected_total / valid_total if valid_total else 0.0,
         },
     }
+    if settings.get("steps"):
+        summary["plan_failures"] = sum(
+            1 for row in log.rows if row["kind"] == "retrieval" and row.get("plan_failed")
+        )
+    return summary

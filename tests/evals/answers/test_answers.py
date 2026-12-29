@@ -405,6 +405,153 @@ def test_expand_prompt_budget_change_refuses_resume(offline_answers, monkeypatch
         answers.run_answers(exp_opts)
 
 
+def test_steps_option_records_queries_handles_unusable_plan_and_stops_on_unavailable(
+    offline_answers, monkeypatch
+) -> None:
+    from evals.search.embed_cache import ModelUnavailable
+    from margin.services.planning import PlanningUnavailableError, UnusablePlanError
+
+    directory, _, _ = offline_answers
+
+    async def fake_chat(question, context):
+        del question, context
+        return generation.GeneratedAnswer("Answer [1]", [], 30, 5, "stop")
+
+    async def fake_plan(question: str) -> list[str]:
+        return [f"{question} synonym"]
+
+    monkeypatch.setattr(answers, "generate_answer_details", fake_chat)
+    monkeypatch.setattr(answers, "request_search_plan", fake_plan)
+
+    steps_opts = RunOptions(
+        setups=("hybrid-rerank",),
+        split="heldout",
+        variant="steps-test",
+        data_dir=directory,
+        steps=True,
+    )
+    assert steps_opts.settings()["steps"] is True
+    assert steps_opts.retrieval_config.steps is True
+
+    summary_path = answers.run_answers(steps_opts)
+    summary = json.loads(summary_path.read_text())
+    assert summary["plan_failures"] == 0
+    rows = [
+        json.loads(line)
+        for line in (directory / "runs/steps-test-answers.jsonl").read_text().splitlines()
+        if json.loads(line)["kind"] == "retrieval"
+    ]
+    assert rows and all("planned_queries" in row and not row.get("plan_failed") for row in rows)
+
+    # Unusable plan (bad JSON / empty after filter) falls back to plain search & sets plan_failed.
+    async def unusable_plan(_question: str) -> list[str]:
+        raise UnusablePlanError("empty queries")
+
+    monkeypatch.setattr(answers, "request_search_plan", unusable_plan)
+    unusable_path = answers.run_answers(
+        RunOptions(
+            setups=("hybrid-rerank",),
+            split="heldout",
+            variant="steps-unusable",
+            data_dir=directory,
+            steps=True,
+        )
+    )
+    unusable_summary = json.loads(unusable_path.read_text())
+    assert unusable_summary["plan_failures"] == 3
+    unusable_rows = [
+        json.loads(line)
+        for line in (directory / "runs/steps-unusable-answers.jsonl").read_text().splitlines()
+        if json.loads(line)["kind"] == "retrieval"
+    ]
+    assert len(unusable_rows) == 3 and all(r.get("plan_failed") is True for r in unusable_rows)
+
+    # Provider error / timeout stops with resumable ModelUnavailable.
+    async def unavailable_plan(_question: str) -> list[str]:
+        raise PlanningUnavailableError("timeout")
+
+    monkeypatch.setattr(answers, "request_search_plan", unavailable_plan)
+    with pytest.raises(ModelUnavailable):
+        answers.run_answers(
+            RunOptions(
+                setups=("hybrid-rerank",),
+                split="heldout",
+                variant="steps-fail",
+                data_dir=directory,
+                steps=True,
+            )
+        )
+
+
+def test_steps_reuses_saved_plan_on_resume_without_replanning(offline_answers, monkeypatch) -> None:
+    directory, _, _ = offline_answers
+
+    async def fake_chat(question, context):
+        del question, context
+        return generation.GeneratedAnswer("Answer [1]", [], 30, 5, "stop")
+
+    plan_calls = 0
+
+    async def fake_plan(_question: str) -> list[str]:
+        nonlocal plan_calls
+        plan_calls += 1
+        return ["first plan"]
+
+    monkeypatch.setattr(answers, "generate_answer_details", fake_chat)
+    monkeypatch.setattr(answers, "request_search_plan", fake_plan)
+
+    from evals.search.embed_cache import EmbeddingCache
+
+    orig_embed = EmbeddingCache.embed
+
+    async def interrupt_embed(self, texts, kind, ep, max_cost):
+        if kind == "query":
+            raise RuntimeError("interrupted after planning")
+        return await orig_embed(self, texts, kind, ep, max_cost)
+
+    monkeypatch.setattr(EmbeddingCache, "embed", interrupt_embed)
+    opts = RunOptions(
+        setups=("hybrid-rerank",),
+        split="heldout",
+        variant="steps-resume",
+        data_dir=directory,
+        steps=True,
+    )
+    with pytest.raises(RuntimeError, match="interrupted after planning"):
+        answers.run_answers(opts)
+    assert plan_calls == 1
+
+    # Verify plan row was persisted before embedding failed.
+    plan_rows = [
+        json.loads(line)
+        for line in (directory / "runs/steps-resume-answers.jsonl").read_text().splitlines()
+        if json.loads(line)["kind"] == "plan"
+    ]
+    assert len(plan_rows) == 1 and plan_rows[0]["planned_queries"] == ["first plan"]
+
+    # Resume: first question must reuse saved plan without calling planner.
+    monkeypatch.setattr(EmbeddingCache, "embed", orig_embed)
+
+    async def resume_plan(question: str) -> list[str]:
+        nonlocal plan_calls
+        plan_calls += 1
+        if question == "amber":
+            raise AssertionError("planner called again for already-planned question")
+        return [f"planned {question}"]
+
+    plan_calls = 0
+    monkeypatch.setattr(answers, "request_search_plan", resume_plan)
+    answers.run_answers(opts)
+    assert plan_calls == 2  # only remaining 2 questions planned
+
+    ret_rows = [
+        json.loads(line)
+        for line in (directory / "runs/steps-resume-answers.jsonl").read_text().splitlines()
+        if json.loads(line)["kind"] == "retrieval"
+    ]
+    assert ret_rows[0]["planned_queries"] == ["first plan"]
+
+
 def test_answers_cli_parses_options(monkeypatch) -> None:
     import sys
 

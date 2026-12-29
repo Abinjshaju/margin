@@ -113,7 +113,11 @@ preserves the fused candidate order. Chat JSON and the stream's initial
 fallback, and `null` when reranking was disabled or unnecessary. Rankings and
 citation scores are unchanged by this status reporting.
 
-## 7. Optional context expansion
+## 7. Optional search in steps
+
+When `RetrievalConfig.steps` is enabled (it is `False` by default, not the app default yet, and no result is claimed), `plan_searches` in `planning.py` sends the question to the chat provider once more (with `temperature=0`, `seed=1`, up to 400 output tokens, and a 10 s timeout; skipping when the index is empty) to produce 2 to 4 short search queries. `search_in_steps` in `search/steps.py` runs the original question (weight 2) and each planned query (weight 1) through `search` (`candidate_k=25` each) and merges passages by `sum(weight / (10 + rank))`. On any planning failure, the application logs one warning without the question text and falls back to plain single-query search.
+
+## 8. Optional context expansion
 
 When `RetrievalConfig.expand` is enabled (it is `False` by default, not the app default yet, and no result is claimed), `expand_matches` in `search/expansion.py` expands matching passages with neighbouring chunks from the same document before generation:
 
@@ -122,7 +126,7 @@ When `RetrievalConfig.expand` is enabled (it is `False` by default, not the app 
 - Passages on the same page merge into one numbered source, removing suffix/prefix overlaps of at least 20 characters once and joining shorter or non-overlapping passages with a blank line, while keeping 1-indexed page metadata.
 - Prompt size is bounded by `PROMPT_TOKEN_BUDGET` (`12,500` tokens by default, or `MARGIN_PROMPT_TOKENS`). If a region exceeds the prompt budget, it shrinks to its matching passage; if that still does not fit, expansion stops (the first match is always returned).
 
-## 8. Grounded generation
+## 9. Grounded generation
 
 The top passages are numbered and supplied to the chat model. Instructions require inline citations, prohibit unsupported extrapolation, and define an insufficient-evidence response.
 

@@ -146,6 +146,7 @@ class AnswerSummary(_InputModel):
     status: Literal["complete"]
     question_count: int
     failed_count: int | None = None
+    plan_failures: int | None = None
     provenance: AnswerProvenance
     tokens: AnswerTokens
     citations: AnswerCitations | None = None
