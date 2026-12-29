@@ -113,7 +113,16 @@ preserves the fused candidate order. Chat JSON and the stream's initial
 fallback, and `null` when reranking was disabled or unnecessary. Rankings and
 citation scores are unchanged by this status reporting.
 
-## 7. Grounded generation
+## 7. Optional context expansion
+
+When `RetrievalConfig.expand` is enabled (it is `False` by default, not the app default yet, and no result is claimed), `expand_matches` in `search/expansion.py` expands matching passages with neighbouring chunks from the same document before generation:
+
+- Search returns up to `candidate_k` (25) ranked candidates, and expansion keeps up to `k` / `--passages` distinct match regions (`max_matches`, defaulting to 8 in `expand_matches`), skipping any passage already brought in by an earlier match.
+- Each match grows nearest-first (previous before next on ties) within the same document up to 3,500 tokens, stopping at the first neighbour that does not fit.
+- Passages on the same page merge into one numbered source, removing suffix/prefix overlaps of at least 20 characters once and joining shorter or non-overlapping passages with a blank line, while keeping 1-indexed page metadata.
+- Prompt size is bounded by `PROMPT_TOKEN_BUDGET` (`12,500` tokens by default, or `MARGIN_PROMPT_TOKENS`). If a region exceeds the prompt budget, it shrinks to its matching passage; if that still does not fit, expansion stops (the first match is always returned).
+
+## 8. Grounded generation
 
 The top passages are numbered and supplied to the chat model. Instructions require inline citations, prohibit unsupported extrapolation, and define an insufficient-evidence response.
 

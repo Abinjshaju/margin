@@ -30,6 +30,8 @@ class SearchIndex(Protocol):
         self, vector: list[float], limit: int, document_id: str | None
     ) -> list[Candidate]: ...
 
+    def document_chunks(self, document_id: str) -> list[Candidate]: ...
+
 
 class ChromaBm25Index:
     def __init__(self, collection: Collection, tokenizer: TokenizerMode) -> None:
@@ -126,6 +128,18 @@ class ChromaBm25Index:
                 break
             offset += len(docs)
         return corpus, metas
+
+    def document_chunks(self, document_id: str) -> list[Candidate]:
+        """Return all stored chunks for one document ordered by chunk_id."""
+        if not document_id:
+            raise ValueError("document_id is required")
+        corpus, metas = self._read_all_chunks(document_id)
+        candidates = [
+            _candidate(doc, meta, idx, 0.0)
+            for idx, (doc, meta) in enumerate(zip(corpus, metas, strict=False))
+        ]
+        candidates.sort(key=lambda item: item["chunk_id"])
+        return candidates
 
     def _build_bm25_entry(self, document_id: str | None) -> Bm25Entry:
         corpus, stored_metas = self._read_all_chunks(document_id)

@@ -15,6 +15,7 @@ class RetrievalConfig:
     keyword: bool = True
     dense: bool = True
     rerank: bool = True
+    expand: bool = False
     candidate_k: int = 25
     chunking: str = "chars-4000"
     tokenizer: TokenizerMode = "whitespace"

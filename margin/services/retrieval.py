@@ -2,8 +2,15 @@
 
 from dataclasses import replace
 
+from margin.services.generation import get_prompt_token_budget, prompt_fits_budget
 from margin.services.records import Candidate
-from margin.services.search import ChromaBm25Index, RetrievalConfig, SearchResult, search
+from margin.services.search import (
+    ChromaBm25Index,
+    RetrievalConfig,
+    SearchResult,
+    expand_matches,
+    search,
+)
 from margin.services.vector_store import get_chroma_collection
 
 
@@ -16,7 +23,18 @@ async def retrieve(
     """Return evidence together with retrieval status and timings."""
     config = replace(RetrievalConfig.app_default(), rerank=use_reranker)
     index = ChromaBm25Index(get_chroma_collection(), tokenizer=config.tokenizer)
-    return await search(question, k, document_id, config, index)
+    search_k = config.candidate_k if config.expand else k
+    result = await search(question, search_k, document_id, config, index)
+    if not config.expand:
+        return result
+    budget = get_prompt_token_budget()
+    expanded = expand_matches(
+        result.items,
+        index,
+        fits=lambda sources: prompt_fits_budget(question, sources, budget),
+        max_matches=k,
+    )
+    return SearchResult(expanded, result.reranked, result.timings_ms)
 
 
 async def retrieve_context(

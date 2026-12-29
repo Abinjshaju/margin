@@ -28,10 +28,12 @@ from margin.services.generation import (
     GeneratedAnswer,
     build_grounded_messages,
     generate_answer_details,
+    get_prompt_token_budget,
+    prompt_fits_budget,
 )
 from margin.services.providers import ModelEndpoint, resolve_endpoint
 from margin.services.records import Candidate
-from margin.services.search import search
+from margin.services.search import expand_matches, search
 from margin.services.tokens import count_tokens
 
 CONTEXT_LIMIT = 16384
@@ -46,6 +48,7 @@ class PreparedAnswers:
     log: results.RunLog
     index_identity: dict[str, Any]
     stem: str
+    prompt_budget: int | None = None
 
 
 def prompt_template_hash() -> str:
@@ -75,7 +78,10 @@ def _prepare_answers(options: RunOptions) -> PreparedAnswers:
     questions = select_balanced_questions(pool)[: options.limit_questions]
     if not questions:
         raise ValueError(f"No {options.split} questions selected")
+    prompt_budget = get_prompt_token_budget() if options.expand else None
     settings = {**options.settings(), "context_limit": CONTEXT_LIMIT, "passages": options.passages}
+    if prompt_budget is not None:
+        settings["prompt_tokens"] = prompt_budget
     identity = provenance(
         commit, description.revision, description.sample_ids_sha256, embed_ep, settings
     )
@@ -88,7 +94,7 @@ def _prepare_answers(options: RunOptions) -> PreparedAnswers:
     stem = f"{options.variant}{split_tag}-answers" + ("-partial" if options.partial else "")
     log = results.RunLog(options.data_dir / "runs" / f"{stem}.jsonl", identity)
     idx_identity = build_index_identity(commit, embed_ep.model, options.chunking, text_hash)
-    return PreparedAnswers(questions, embed_ep, chat_ep, log, idx_identity, stem)
+    return PreparedAnswers(questions, embed_ep, chat_ep, log, idx_identity, stem, prompt_budget)
 
 
 async def _retrieve_phase(
@@ -98,21 +104,37 @@ async def _retrieve_phase(
     embed_ep: ModelEndpoint,
     cache: EmbeddingCache,
     log: results.RunLog,
+    prompt_budget: int | None = None,
 ) -> dict[str, list[Candidate]]:
     retrieved: dict[str, list[Candidate]] = {
         row["question_id"]: row["chunks"] for row in log.rows if row["kind"] == "retrieval"
     }
+    budget = (
+        prompt_budget
+        if prompt_budget is not None
+        else (get_prompt_token_budget() if options.expand else None)
+    )
     for question in questions:
         if question.id in retrieved:
             continue
         vector = None
         if built.index.count():
             vector = (await cache.embed([question.text], "query", embed_ep, options.max_cost))[0]
+        search_k = options.retrieval_config.candidate_k if options.expand else options.passages
         result = await search(
-            question.text, options.passages, None, options.retrieval_config, built.index, vector
+            question.text, search_k, None, options.retrieval_config, built.index, vector
         )
         validate_reranking(result, "hybrid-rerank")
-        chunks = [dict(item) for item in result.items]
+        items = result.items
+        if options.expand:
+            assert budget is not None
+            items = expand_matches(
+                items,
+                built.index,
+                fits=partial(prompt_fits_budget, question.text, max_tokens=budget),
+                max_matches=options.passages,
+            )
+        chunks = [dict(item) for item in items]
         log.append(
             {
                 "kind": "retrieval",
@@ -121,7 +143,7 @@ async def _retrieve_phase(
                 "chunks": chunks,
             }
         )
-        retrieved[question.id] = result.items
+        retrieved[question.id] = items
     return retrieved
 
 
@@ -221,7 +243,13 @@ async def _run_answers(options: RunOptions) -> Path:
             )
             built = await build_index(documents, build)
             retrieved = await _retrieve_phase(
-                options, prepared.questions, built, prepared.embed_endpoint, cache, prepared.log
+                options,
+                prepared.questions,
+                built,
+                prepared.embed_endpoint,
+                cache,
+                prepared.log,
+                prepared.prompt_budget,
             )
         await _generate_phase(
             prepared.questions, retrieved, prepared.chat_endpoint, options.max_cost, prepared.log

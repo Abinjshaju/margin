@@ -349,6 +349,62 @@ def test_paid_chat_host_is_refused_at_zero_budget(offline_answers, monkeypatch) 
         )
 
 
+def test_expand_option_alters_provenance_and_expands_retrieval(
+    offline_answers, monkeypatch
+) -> None:
+    directory, _, _ = offline_answers
+
+    async def fake_chat(question, context):
+        del question, context
+        return generation.GeneratedAnswer("Answer [1]", [], 30, 5, "stop")
+
+    monkeypatch.setattr(answers, "generate_answer_details", fake_chat)
+
+    base_opts = RunOptions(
+        setups=("hybrid-rerank",), split="heldout", variant="exp", data_dir=directory
+    )
+    exp_opts = RunOptions(
+        setups=("hybrid-rerank",),
+        split="heldout",
+        variant="exp",
+        data_dir=directory,
+        expand=True,
+    )
+    assert base_opts.settings()["expand"] is False
+    assert exp_opts.settings()["expand"] is True
+    assert base_opts.retrieval_config.expand is False
+    assert exp_opts.retrieval_config.expand is True
+
+    answers.run_answers(exp_opts)
+    # Resuming the same variant without --expand must be refused due to provenance mismatch.
+    with pytest.raises(ValueError, match="fingerprint"):
+        answers.run_answers(base_opts)
+
+
+def test_expand_prompt_budget_change_refuses_resume(offline_answers, monkeypatch) -> None:
+    directory, _, _ = offline_answers
+
+    async def fake_chat(question, context):
+        del question, context
+        return generation.GeneratedAnswer("Answer [1]", [], 30, 5, "stop")
+
+    monkeypatch.setattr(answers, "generate_answer_details", fake_chat)
+
+    exp_opts = RunOptions(
+        setups=("hybrid-rerank",),
+        split="heldout",
+        variant="exp-budget",
+        data_dir=directory,
+        expand=True,
+    )
+    monkeypatch.setenv("MARGIN_PROMPT_TOKENS", "4000")
+    answers.run_answers(exp_opts)
+
+    monkeypatch.setenv("MARGIN_PROMPT_TOKENS", "2000")
+    with pytest.raises(ValueError, match="fingerprint"):
+        answers.run_answers(exp_opts)
+
+
 def test_answers_cli_parses_options(monkeypatch) -> None:
     import sys
 

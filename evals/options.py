@@ -23,6 +23,7 @@ class RunOptions:
     chunking: str = "chars-4000"
     tokenizer: TokenizerMode = "whitespace"
     passages: int = 5
+    expand: bool = False
 
     def __post_init__(self) -> None:
         _ = self.retrieval_config
@@ -44,7 +45,7 @@ class RunOptions:
 
     @property
     def retrieval_config(self) -> RetrievalConfig:
-        return RetrievalConfig(chunking=self.chunking, tokenizer=self.tokenizer)
+        return RetrievalConfig(chunking=self.chunking, tokenizer=self.tokenizer, expand=self.expand)
 
     @property
     def partial(self) -> bool:
@@ -61,5 +62,6 @@ class RunOptions:
             "limit_questions": self.limit_questions,
             "chunking": self.chunking,
             "tokenizer": self.tokenizer,
+            "expand": self.expand,
             "partial": self.partial,
         }

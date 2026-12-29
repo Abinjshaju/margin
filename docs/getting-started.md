@@ -33,6 +33,7 @@ Optional:
 | `MARGIN_CHAT_BASE_URL` | `https://api.openai.com/v1` | Overrides the chat provider base URL |
 | `MARGIN_CHAT_API_KEY` | `OPENAI_API_KEY` (on `api.openai.com`) | Overrides the chat provider API key |
 | `MARGIN_CHAT_MODEL` | `OPENAI_CHAT_MODEL` | Overrides the chat model ID |
+| `MARGIN_PROMPT_TOKENS` | `12500` | Optional prompt token budget when context expansion is enabled (not the default yet) |
 | `MARGIN_CORS_ORIGINS` | localhost ports 3000 and 5173 | Direct-browser FastAPI origins for development |
 | `MARGIN_DATA_DIR` | `data` | Runtime storage root for Chroma |
 

@@ -9,10 +9,12 @@ class RememberingIndex:
         self.index = index
         self.dense: dict[tuple[tuple[float, ...], int, str | None], list[Candidate]] = {}
         self.keyword: dict[tuple[str, int, str | None], list[Candidate]] = {}
+        self.doc_chunks: dict[str, list[Candidate]] = {}
 
     def begin_question(self) -> None:
         self.dense.clear()
         self.keyword.clear()
+        self.doc_chunks.clear()
 
     def count(self) -> int:
         return self.index.count()
@@ -38,3 +40,8 @@ class RememberingIndex:
         if key not in self.keyword:
             self.keyword[key] = self.index.keyword_search(question, limit, document_id)
         return [item.copy() for item in self.keyword[key]]
+
+    def document_chunks(self, document_id: str) -> list[Candidate]:
+        if document_id not in self.doc_chunks:
+            self.doc_chunks[document_id] = self.index.document_chunks(document_id)
+        return [item.copy() for item in self.doc_chunks[document_id]]

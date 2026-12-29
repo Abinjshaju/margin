@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
@@ -9,6 +10,9 @@ from openai.types.chat import ChatCompletionMessageParam
 from margin.models.schemas import CitationReference
 from margin.services.providers import get_client, resolve_endpoint
 from margin.services.records import Candidate
+from margin.services.tokens import count_tokens
+
+PROMPT_TOKEN_BUDGET = 12_500
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +138,32 @@ def build_grounded_messages(
     """Build grounded system/user chat messages and matching citation metadata."""
     user_prompt, citations = _prepare_grounded_request(question, context)
     return _chat_messages(user_prompt), citations
+
+
+def get_prompt_token_budget() -> int:
+    """Return the prompt token budget from MARGIN_PROMPT_TOKENS or default."""
+    raw = os.getenv("MARGIN_PROMPT_TOKENS")
+    if raw is None:
+        return PROMPT_TOKEN_BUDGET
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError("MARGIN_PROMPT_TOKENS must be a positive integer") from exc
+    if value < 1:
+        raise ValueError("MARGIN_PROMPT_TOKENS must be a positive integer")
+    return value
+
+
+def prompt_fits_budget(
+    question: str, context: list[Candidate], max_tokens: int | None = None
+) -> bool:
+    """Return whether grounded chat messages for context fit within the token budget."""
+    budget = get_prompt_token_budget() if max_tokens is None else max_tokens
+    messages, _ = build_grounded_messages(question, context)
+    estimated = sum(
+        count_tokens(msg["content"]) for msg in messages if isinstance(msg["content"], str)
+    )
+    return estimated <= budget
 
 
 async def generate_answer_details(question: str, context: list[Candidate]) -> GeneratedAnswer:
