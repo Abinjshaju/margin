@@ -47,7 +47,7 @@ class ReportInputs:
     first_build: BuildInputs | None = None
 
 
-def _parse_json_model(path: Path, model_cls: type[TModel]) -> TModel | None:
+def parse_json_model(path: Path, model_cls: type[TModel]) -> TModel | None:
     if not path.exists():
         return None
     try:
@@ -62,6 +62,9 @@ def _parse_json_model(path: Path, model_cls: type[TModel]) -> TModel | None:
         first = exc.errors()[0]
         loc = ".".join(str(part) for part in first["loc"]) or "root"
         raise ValueError(f"{path.name}: invalid field {loc!r}: {first['msg']}") from exc
+
+
+_parse_json_model = parse_json_model
 
 
 def _check_expected_settings(

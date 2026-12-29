@@ -8,6 +8,7 @@ from evals.report import answers as report_answers
 from evals.report import inputs as report_inputs
 from evals.report import payload as report_payload
 from evals.report import search as report_search
+from evals.report import stage1b as report_stage1b
 
 DOCS_EVAL_DIR = Path(__file__).resolve().parents[2] / "docs" / "evaluation"
 MANIFEST_PATH = Path(__file__).resolve().parents[1] / "manifest.json"
@@ -34,4 +35,5 @@ def generate_report(
     json_path = out_dir / "stage-1.json"
     md_path.write_text("\n".join(sections), encoding="utf-8")
     json_path.write_text(json.dumps(payload, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    report_stage1b.generate_stage1b_report(results_dir=results_dir, out_dir=out_dir)
     return md_path, json_path

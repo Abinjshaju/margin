@@ -30,6 +30,13 @@ class SearchSettings(_InputModel):
     passages: int | None = None
 
 
+class AnswerSettings(SearchSettings):
+    expand: bool | None = None
+    steps: bool | None = None
+    questions: str | None = None
+    prompt_tokens: int | None = None
+
+
 class SearchProvenance(_InputModel):
     commit: str
     dataset_revision: str
@@ -102,6 +109,7 @@ class SearchSummary(_InputModel):
 
 class AnswerModels(_InputModel):
     embedding: str | None = None
+    reranker: str | None = None
     chat: str | None = None
     answer: str | None = None
 
@@ -138,8 +146,14 @@ class AnswerProvenance(_InputModel):
     commit: str | None = None
     dataset_revision: str
     sample_hash: str
+    sample_text_hash: str | None = None
+    prompt_sha256: str | None = None
+    context_limit: int | None = None
+    provider_fingerprint: str | None = None
+    chat_provider_fingerprint: str | None = None
+    fingerprint: str | None = None
     models: AnswerModels
-    settings: SearchSettings
+    settings: AnswerSettings
 
 
 class AnswerSummary(_InputModel):
@@ -147,6 +161,7 @@ class AnswerSummary(_InputModel):
     question_count: int
     failed_count: int | None = None
     plan_failures: int | None = None
+    by_type: dict[str, int] = Field(default_factory=dict)
     provenance: AnswerProvenance
     tokens: AnswerTokens
     citations: AnswerCitations | None = None
@@ -156,6 +171,28 @@ class AnswerSummary(_InputModel):
 
 class GradeProvenance(_InputModel):
     judge_model: str
+    before_variant: str | None = None
+    after_variant: str | None = None
+    before_fingerprint: str | None = None
+    after_fingerprint: str | None = None
+    dataset_revision: str | None = None
+    sample_hash: str | None = None
+    sample_text_hash: str | None = None
+    prompt_sha256: str | None = None
+    context_limit: int | None = None
+    models: AnswerModels | None = None
+
+
+class GradeTypeStats(_InputModel):
+    question_count: int
+    graded_count: int
+    failed_count: int
+    correct_rate: float
+    mean_completeness: float | None = None
+    correct_refusal_rate: float | None = None
+    wrong_refusal_rate: float | None = None
+    correct_refusals: int = 0
+    wrong_refusals: int = 0
 
 
 class GradeVariantStats(_InputModel):
@@ -166,6 +203,9 @@ class GradeVariantStats(_InputModel):
     mean_completeness: float | None = None
     correct_refusal_rate: float | None = None
     wrong_refusal_rate: float | None = None
+    correct_refusals: int = 0
+    wrong_refusals: int = 0
+    by_type: dict[str, GradeTypeStats] = Field(default_factory=dict)
 
 
 ThreeFloats = tuple[float, float, float]

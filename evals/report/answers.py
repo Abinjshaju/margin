@@ -3,8 +3,11 @@
 from typing import Any
 
 
-def _fmt_opt_rate(value: float | None) -> str:
+def fmt_opt_rate(value: float | None) -> str:
     return f"{value:.3f}" if value is not None else "-"
+
+
+_fmt_opt_rate = fmt_opt_rate
 
 
 def _has_output_tokens(answers: dict[str, Any]) -> bool:
@@ -51,7 +54,7 @@ def _format_role_price_lines(rates_by_role: dict[str, Any]) -> list[str]:
     return lines
 
 
-def _render_grades_section(grades: dict[str, Any]) -> list[str]:
+def render_grades_section(grades: dict[str, Any]) -> list[str]:
     if grades["status"] != "complete":
         return ["- **Blinded judge grades (`baseline-vs-final-grades`):** not measured yet."]
 
@@ -210,6 +213,6 @@ def render_answer_sections(payload: dict[str, Any]) -> list[str]:
         ]
         lines.extend(["", "### Tuning Answers", "", *_render_answers_table(tuning_entries)])
 
-    lines.extend(["", *_render_grades_section(payload["grades"]), ""])
+    lines.extend(["", *render_grades_section(payload["grades"]), ""])
     lines.extend(_render_agreement_section(payload["agreement"]))
     return lines
