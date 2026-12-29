@@ -25,6 +25,7 @@ class RunOptions:
     passages: int = 5
     expand: bool = False
     steps: bool = False
+    questions: Literal["first", "unused"] = "first"
 
     def __post_init__(self) -> None:
         _ = self.retrieval_config
@@ -36,6 +37,10 @@ class RunOptions:
             r"[A-Za-z0-9][A-Za-z0-9_-]*", self.variant
         ):
             raise ValueError("Invalid split or variant name")
+        if self.questions not in {"first", "unused"}:
+            raise ValueError("questions must be 'first' or 'unused'")
+        if self.questions == "unused" and self.split != "heldout":
+            raise ValueError("questions='unused' is allowed only with split='heldout'")
         if any(
             limit is not None and limit < 1
             for limit in (self.limit_documents, self.limit_questions)
@@ -59,7 +64,7 @@ class RunOptions:
 
     def settings(self) -> dict[str, Any]:
         # Filesystem locations are deliberately excluded from portable provenance.
-        return {
+        data: dict[str, Any] = {
             "setup_names": list(self.setups),
             "split": self.split,
             "variant": self.variant,
@@ -72,3 +77,6 @@ class RunOptions:
             "steps": self.steps,
             "partial": self.partial,
         }
+        if self.questions == "unused":
+            data["questions"] = "unused"
+        return data

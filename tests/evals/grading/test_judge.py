@@ -345,3 +345,78 @@ def test_judge_refuses_tuning_answer_log_and_allows_passages_chunking_tokenizer_
     monkeypatch.setattr(judge, "get_client", lambda ep: make_judge_client(ep, handler))
     out = judge.run_judge("before", "after", data_dir=directory, limiter=fast_limiter())
     assert out is not None
+
+
+def test_judge_label_and_agreement_refuse_first_vs_unused_and_work_on_two_unused_runs(
+    tmp_path, monkeypatch
+) -> None:
+    import csv
+
+    from evals.answers import question_selection
+    from evals.grading import labels
+    from evals.records import Question
+
+    six_questions = [
+        Question(f"q-{i}", "basic", "amber", ("doc-a",), "Gold", ("fact",)) for i in range(1, 7)
+    ]
+    directory, _, judge_ep = write_answer_logs(tmp_path, monkeypatch)
+    monkeypatch.setattr(answers, "load_questions", lambda *_a: six_questions)
+    monkeypatch.setattr(judge, "load_questions", lambda *_a: six_questions)
+    monkeypatch.setattr(labels, "load_questions", lambda *_a: six_questions)
+    monkeypatch.setattr(question_selection, "ANSWER_QUESTION_COUNT", 3)
+
+    for variant, q_mode in (("first-q", "first"), ("unused-a", "unused"), ("unused-b", "unused")):
+        answers.run_answers(
+            RunOptions(
+                setups=("hybrid-rerank",),
+                split="heldout",
+                variant=variant,
+                data_dir=directory,
+                questions=q_mode,
+            )
+        )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(
+                                {"correct": True, "facts": [True], "declined": False}
+                            ),
+                        },
+                    }
+                ],
+                "usage": {"prompt_tokens": 20, "completion_tokens": 10, "total_tokens": 30},
+            },
+        )
+
+    monkeypatch.setattr(judge, "resolve_endpoint", lambda job: judge_ep)
+    monkeypatch.setattr(judge, "get_client", lambda ep: make_judge_client(ep, handler))
+
+    with pytest.raises(ValueError, match="different question sets"):
+        judge.run_judge("first-q", "unused-a", data_dir=directory, limiter=fast_limiter())
+
+    grades_path = judge.run_judge(
+        "unused-a", "unused-b", data_dir=directory, limiter=fast_limiter()
+    )
+    assert grades_path is not None
+
+    csv_path = labels.export_labels("unused-a", "unused-b", data_dir=directory, count=4)
+    with csv_path.open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 4
+    for r in rows:
+        r["human_correct"] = "true"
+        r["human_declined"] = "false"
+    with csv_path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
+
+    agree_path = labels.compute_agreement("unused-a", "unused-b", data_dir=directory)
+    assert json.loads(agree_path.read_text())["count"] == 4

@@ -12,8 +12,9 @@ from time import perf_counter
 from typing import Any
 
 from evals import results
+from evals.answers import question_selection
 from evals.answers.citations import extract_citations
-from evals.answers.question_selection import select_balanced_questions
+from evals.answers.question_selection import select_balanced_questions, select_unused_questions
 from evals.answers.retrieval import retrieve_phase
 from evals.answers.summary import summarize_answers
 from evals.budget import check_budget
@@ -78,7 +79,12 @@ def _prepare_answers(options: RunOptions) -> PreparedAnswers:
     description = load_manifest()
     text_hash = validate_sample(options.data_dir)
     pool = load_questions(options.data_dir, options.split)
-    questions = select_balanced_questions(pool)[: options.limit_questions]
+    target = question_selection.ANSWER_QUESTION_COUNT
+    questions = (
+        select_unused_questions(pool, target=target)
+        if options.questions == "unused"
+        else select_balanced_questions(pool, target=target)
+    )[: options.limit_questions]
     if not questions:
         raise ValueError(f"No {options.split} questions selected")
     prompt_budget = get_prompt_token_budget() if options.expand else None

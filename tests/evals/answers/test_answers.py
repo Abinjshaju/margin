@@ -967,3 +967,78 @@ def test_answers_cli_defaults_match_explicit_5_heldout_and_cut_to_n_on_25_plus_c
     ) / len(p10_rows)
     p10_summary = json.loads((published / "p10-answers.json").read_text())
     assert p10_summary["mean_passage_chars"] == pytest.approx(expected_mean)
+
+
+def test_select_unused_questions_disjoint_deterministic_and_handles_exhausted_types() -> None:
+    from evals.answers.question_selection import select_balanced_questions, select_unused_questions
+    from evals.records import Question
+
+    pool = [
+        *[Question(f"rare-{i}", "rare", f"Rare {i}?", ("d1",), "A", ("fact",)) for i in range(5)],
+        *[Question(f"med-{i}", "medium", f"Med {i}?", ("d1",), "A", ("fact",)) for i in range(80)],
+        *[Question(f"com-{i}", "common", f"Com {i}?", ("d1",), "A", ("fact",)) for i in range(150)],
+    ]
+    first = select_balanced_questions(pool, target=100)
+    unused = select_unused_questions(pool, target=100)
+
+    assert len(first) == 100
+    assert len(unused) == 100
+    assert {q.id for q in first}.isdisjoint({q.id for q in unused})
+    assert all(q.type != "rare" for q in unused)
+    assert unused == select_unused_questions(list(reversed(pool)), target=100)
+
+    # A smaller request must still avoid all of the first 100, not just its first few.
+    small = select_unused_questions(pool, target=10)
+    assert len(small) == 10
+    assert {q.id for q in first}.isdisjoint({q.id for q in small})
+
+    for target in (10, 100):
+        with pytest.raises(ValueError, match="unused"):
+            select_unused_questions(first, target=target)
+
+
+def test_unused_questions_option_identity_partial_and_tuning_refusal(
+    offline_answers, monkeypatch
+) -> None:
+    from evals.answers import question_selection
+    from evals.cli import main as evals_main
+    from evals.records import Question
+
+    directory, _, _ = offline_answers
+    assert "questions" not in RunOptions(split="heldout", questions="first").settings()
+    assert RunOptions(split="heldout", questions="unused").settings()["questions"] == "unused"
+
+    with pytest.raises(ValueError, match="heldout"):
+        RunOptions(split="tuning", questions="unused")
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["evals", "answers", "--variant", "bad", "--split", "tuning", "--questions", "unused"],
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        evals_main()
+    assert exc_info.value.code != 0
+
+    # Pool of 6 questions with target=3 so 3 remain for unused, then --limit-questions 1 truncates.
+    six_questions = [
+        Question(f"q-{i}", "basic", "amber", ("doc-a",), "Gold", ("fact",)) for i in range(1, 7)
+    ]
+    monkeypatch.setattr(answers, "load_questions", lambda *_a: six_questions)
+    monkeypatch.setattr(question_selection, "ANSWER_QUESTION_COUNT", 3)
+
+    async def fake_chat(question, context):
+        del question, context
+        return generation.GeneratedAnswer("Answer [1]", [], 30, 5, "stop")
+
+    monkeypatch.setattr(answers, "generate_answer_details", fake_chat)
+    partial_path = answers.run_answers(
+        RunOptions(
+            setups=("hybrid-rerank",),
+            split="heldout",
+            variant="unused-part",
+            data_dir=directory,
+            questions="unused",
+            limit_questions=1,
+        )
+    )
+    assert json.loads(partial_path.read_text())["status"] == "partial"

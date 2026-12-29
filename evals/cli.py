@@ -54,6 +54,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ans.add_argument("--variant", required=True)
     ans.add_argument("--split", choices=("tuning", "heldout"), default="heldout")
     ans.add_argument("--passages", type=int, default=5)
+    ans.add_argument("--questions", choices=("first", "unused"), default="first")
     ans.add_argument("--expand", action="store_true")
     ans.add_argument("--steps", action="store_true")
     ans.add_argument("--chunking", choices=RetrievalConfig.CHUNKING_OPTIONS, default="chars-4000")
@@ -145,6 +146,7 @@ def _handle_answers(parser: argparse.ArgumentParser, args: argparse.Namespace) -
             chunking=args.chunking,
             tokenizer=args.tokenizer,
             passages=args.passages,
+            questions=args.questions,
             expand=args.expand,
             steps=args.steps,
         )

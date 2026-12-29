@@ -46,3 +46,15 @@ def select_balanced_questions(
 
     selected = [item for kind in pools for item in pools[kind][: counts[kind]]]
     return sorted(selected, key=lambda item: item.id)
+
+
+def select_unused_questions(
+    questions: Sequence[Question], target: int = ANSWER_QUESTION_COUNT
+) -> list[Question]:
+    """Select balanced questions outside the default first selection, whatever the target."""
+    first = select_balanced_questions(questions, ANSWER_QUESTION_COUNT, DEFAULT_SEED)
+    first_ids = {question.id for question in first}
+    remaining = [question for question in questions if question.id not in first_ids]
+    if not remaining:
+        raise ValueError("No unused questions remain after the first selection")
+    return select_balanced_questions(remaining, target)

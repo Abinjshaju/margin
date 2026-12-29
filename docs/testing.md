@@ -99,6 +99,15 @@ export MARGIN_CHAT_MODEL=margin-gemma4
 
 The earlier five-passage `final` run is already saved as `evals/results/first-build/final-answers.json`. Don't rerun it in this checkout: complete runs always write to `evals/results/`, whatever `--data-dir` says, so it would replace the published twelve-passage summary.
 
+For the final Stage 1b held-out comparison on 100 unused held-out questions (`--questions unused`, `--split heldout` only), run both the original pipeline and the Stage 1b default on the same unused subset:
+
+```bash
+.venv/bin/python -m evals answers --variant stage1b-before --questions unused
+.venv/bin/python -m evals answers --variant stage1b-after --questions unused --expand --steps --passages 8
+```
+
+Some question types run out after the first 100-question selection, so the question-type mix differs from Stage 1 and the Stage 1 `54.5%` score is not comparable. No result is claimed here until those runs and public grades complete.
+
 - `evals answers`: selects 100 type-balanced questions (default `--split heldout`, or `--split tuning` for tuning checks; tuning outputs write `<variant>-tuning-answers.json`), runs `hybrid-rerank` (`--passages N`, default `5`, allowed `1`–`25`, after collecting 25 candidates and reranking) for all questions before loading `MARGIN_CHAT_*`, checks the 16,384-token context limit and `finish_reason`, logs raw answers/citations under `data/`, and writes `evals/results/<variant>-answers.json` (with `mean_passage_chars`) without document text. `normalized`-only (`chars-4000`, `normalized`) was answered on tuning questions only and never answered on held-out questions.
 - `evals judge`: accepts held-out answers only, grades both variants in blinded seeded order under free-tier limits (`10 RPM`, `100 RPD`, `8,000 TPM`, `200,000 TPD`), pauses cleanly at daily caps, and writes `evals/results/<before>-vs-<after>-grades.json`.
 - `evals label`: accepts held-out answers only and exports 50 stratified rows to `labels.csv` (formula-escaped, without variant or judge grade).
