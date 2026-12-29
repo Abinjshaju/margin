@@ -381,7 +381,9 @@ def render_search_sections(payload: dict[str, Any]) -> list[str]:
         "",
         f"- **Tested:** {summary['tested_tuning_count']} tuning candidate changes and "
         "held-out runs.",
-        f"- **Kept in app (`RetrievalConfig.app_default()`):** `{summary['kept_config']}`.",
+        f"- **Kept at the end of Stage 1 (original pipeline, `RetrievalConfig.baseline()`):** "
+        f"`{summary['kept_config']}`. The app's default has since changed to search in steps "
+        "with the text around each match, and its public held-out test has not run yet.",
         f"- **Held-out outcome:** {summary['heldout_status']}",
         f"- **Speed:** {summary['speed_summary']}",
         "",

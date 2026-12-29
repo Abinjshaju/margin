@@ -113,18 +113,22 @@ preserves the fused candidate order. Chat JSON and the stream's initial
 fallback, and `null` when reranking was disabled or unnecessary. Rankings and
 citation scores are unchanged by this status reporting.
 
-## 7. Optional search in steps
+## 7. Search in steps (default)
 
-When `RetrievalConfig.steps` is enabled (it is `False` by default, not the app default yet, and no result is claimed), `plan_searches` in `planning.py` sends the question to the chat provider once more (with `temperature=0`, `seed=1`, up to 400 output tokens, and a 10 s timeout; skipping when the index is empty) to produce 2 to 4 short search queries. `search_in_steps` in `search/steps.py` runs the original question (weight 2) and each planned query (weight 1) through `search` (`candidate_k=25` each) and merges passages by `sum(weight / (10 + rank))`. On any planning failure, the application logs one warning without the question text and falls back to plain single-query search.
+By default (`RetrievalConfig.app_default()` sets `steps=True`, while `RetrievalConfig.baseline()` keeps `steps=False`), `plan_searches` in `planning.py` sends the question to the chat provider once more (with `temperature=0`, `seed=1`, up to 400 output tokens, and a 10 s timeout; skipping when the index is empty) to produce 2 to 4 short search queries. `search_in_steps` in `search/steps.py` runs the original question (weight 2) and each planned query (weight 1) through `search` (`candidate_k=25` each) and merges passages by `sum(weight / (10 + rank))`. On any planning failure, the application logs one warning without the question text and falls back to plain single-query search.
 
-## 8. Optional context expansion
+This extra short chat call sends the question to the chat provider a second time (which may cost a little on paid providers and makes answers take longer). Local thinking models should set `MARGIN_PLAN_REASONING_EFFORT=none`.
 
-When `RetrievalConfig.expand` is enabled (it is `False` by default, not the app default yet, and no result is claimed), `expand_matches` in `search/expansion.py` expands matching passages with neighbouring chunks from the same document before generation:
+## 8. Context expansion (default)
 
-- Search returns up to `candidate_k` (25) ranked candidates, and expansion keeps up to `k` / `--passages` distinct match regions (`max_matches`, defaulting to 8 in `expand_matches`), skipping any passage already brought in by an earlier match.
+By default (`RetrievalConfig.app_default()` sets `expand=True`, while `RetrievalConfig.baseline()` keeps `expand=False`), `expand_matches` in `search/expansion.py` expands matching passages with neighbouring chunks from the same document before generation:
+
+- Search returns up to `candidate_k` (25) ranked candidates, and expansion keeps up to `k` (`DEFAULT_PASSAGES = 8` by default) / `--passages` distinct match regions (`max_matches`), skipping any passage already brought in by an earlier match.
 - Each match grows nearest-first (previous before next on ties) within the same document up to 3,500 tokens, stopping at the first neighbour that does not fit.
-- Passages on the same page merge into one numbered source, removing suffix/prefix overlaps of at least 20 characters once and joining shorter or non-overlapping passages with a blank line, while keeping 1-indexed page metadata.
-- Prompt size is bounded by `PROMPT_TOKEN_BUDGET` (`12,500` tokens by default, or `MARGIN_PROMPT_TOKENS`). If a region exceeds the prompt budget, it shrinks to its matching passage; if that still does not fit, expansion stops (the first match is always returned).
+- Passages on the same page merge into one numbered source, removing suffix/prefix overlaps of at least 20 characters once and joining shorter or non-overlapping passages with a blank line, while keeping 1-indexed page metadata (so one match crossing pages can produce multiple sources).
+- Prompt size is bounded by `PROMPT_TOKEN_BUDGET` (`12,500` tokens by default, or `MARGIN_PROMPT_TOKENS`). Local models need about `16,384` tokens of context or a lower `MARGIN_PROMPT_TOKENS`. If a region exceeds the prompt budget, it shrinks to its matching passage; if that still does not fit, expansion stops (the first match is always returned).
+
+No score or improvement is claimed here for this default setup; public held-out evaluation has not run yet.
 
 ## 9. Grounded generation
 

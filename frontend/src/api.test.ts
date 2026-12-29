@@ -34,7 +34,7 @@ describe('streamAnswer', () => {
     expect(callbacks.onCitations).toHaveBeenCalledExactlyOnceWith(citations)
     expect(callbacks.onDelta).toHaveBeenCalledExactlyOnceWith('Answer [1]')
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
-      question: 'question', document_id: 'doc-1', k: 5,
+      question: 'question', document_id: 'doc-1', k: 8,
     })
   })
 

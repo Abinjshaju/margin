@@ -33,8 +33,8 @@ Optional:
 | `MARGIN_CHAT_BASE_URL` | `https://api.openai.com/v1` | Overrides the chat provider base URL |
 | `MARGIN_CHAT_API_KEY` | `OPENAI_API_KEY` (on `api.openai.com`) | Overrides the chat provider API key |
 | `MARGIN_CHAT_MODEL` | `OPENAI_CHAT_MODEL` | Overrides the chat model ID |
-| `MARGIN_PROMPT_TOKENS` | `12500` | Optional prompt token budget when context expansion is enabled (not the default yet) |
-| `MARGIN_PLAN_REASONING_EFFORT` | unset | Optional `reasoning_effort` sent during search-in-steps planning (e.g., `none`; not the default yet) |
+| `MARGIN_PROMPT_TOKENS` | `12500` | Prompt token budget for the default context expansion (local models need ~16,384 context or a lower value) |
+| `MARGIN_PLAN_REASONING_EFFORT` | unset | Reasoning effort sent during the default search-in-steps planning call (set to `none` for local thinking models) |
 | `MARGIN_CORS_ORIGINS` | localhost ports 3000 and 5173 | Direct-browser FastAPI origins for development |
 | `MARGIN_DATA_DIR` | `data` | Runtime storage root for Chroma |
 

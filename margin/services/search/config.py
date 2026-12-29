@@ -50,6 +50,8 @@ class RetrievalConfig:
             keyword=True,
             dense=True,
             rerank=True,
+            expand=True,
+            steps=True,
             candidate_k=25,
             chunking="chars-4000",
             tokenizer="whitespace",

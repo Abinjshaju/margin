@@ -26,7 +26,8 @@ _SELECTION_RULE_BASE = (
     "4) Before running it on held-out questions, an answer rule was added: keep a candidate "
     "only if it gets at least as many held-out answers right as the baseline with completeness "
     "not clearly lower. It did not pass in our internal check, so the baseline settings "
-    "(`chars-4000`, `whitespace`) remain the app default; {grade_status}. "
+    "(`chars-4000`, `whitespace`) remained the default at the end of Stage 1 (the original "
+    "pipeline); {grade_status}. "
     "5) Second index build: every search run was repeated with the five-passage score "
     "(`passage_recall@5`)."
 )

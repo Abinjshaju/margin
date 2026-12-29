@@ -49,7 +49,7 @@ Request:
 ```json
 {
   "question": "What were total automotive revenues?",
-  "k": 5,
+  "k": 8,
   "document_id": "uuid"
 }
 ```
@@ -59,7 +59,7 @@ Fields:
 | Field | Constraint | Meaning |
 | --- | --- | --- |
 | `question` | 1–4,000 characters | User question |
-| `k` | 1–20, default 4 | Final passages supplied as sources |
+| `k` | 1–20, default 8 | Matching places in the documents to retrieve (one place crossing pages can produce multiple sources) |
 | `document_id` | Optional UUID string | Chroma metadata filter |
 
 The frontend always supplies `document_id`. Omitting it searches every stored document and is unsuitable for multi-user isolation.

@@ -1,9 +1,19 @@
 from pydantic import BaseModel, Field
 
+from margin.services.records import DEFAULT_PASSAGES
+
 
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=4000, description="User question")
-    k: int = Field(default=4, ge=1, le=20, description="Number of context chunks to retrieve")
+    k: int = Field(
+        default=DEFAULT_PASSAGES,
+        ge=1,
+        le=20,
+        description=(
+            "Number of matching places in the documents to retrieve "
+            "(one place crossing pages can produce multiple sources)"
+        ),
+    )
     document_id: str | None = Field(default=None, description="Optional document ID filter")
 
 

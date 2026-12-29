@@ -66,8 +66,8 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
 
     # Plain-language summary at the top
     assert "## Summary" in md
-    app_default = RetrievalConfig.app_default()
-    assert f"{app_default.chunking} + {app_default.tokenizer}" in md
+    baseline = RetrievalConfig.baseline()
+    assert f"{baseline.chunking} + {baseline.tokenizer}" in md
     assert (
         "Across both index builds, clear held-out search gains held for: recall@5, recall@25" in md
     )
@@ -104,7 +104,8 @@ def test_report_handles_missing_pending_files_and_required_sections(tmp_path: Pa
         "public grades are reported below",
         "see answer-grade section below",
         "exceeded a SQLite limit",
-        "remain the app default",
+        "remained the default at the end of Stage 1",
+        "public held-out test has not run yet",
         "tokens256-tuning",
         "tokens384-tuning",
         "normalized-tuning",

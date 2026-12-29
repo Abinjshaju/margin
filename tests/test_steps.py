@@ -48,10 +48,10 @@ class _EmptyIndex:
         return []
 
 
-def test_retrieval_config_steps_defaults_false() -> None:
+def test_retrieval_config_steps_defaults() -> None:
     assert RetrievalConfig().steps is False
     assert RetrievalConfig.baseline().steps is False
-    assert RetrievalConfig.app_default().steps is False
+    assert RetrievalConfig.app_default().steps is True
 
 
 def test_plan_searches_parses_first_json_filters_and_sends_expected_params(monkeypatch) -> None:

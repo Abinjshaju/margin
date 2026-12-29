@@ -2,6 +2,8 @@
 
 from typing import NotRequired, TypedDict
 
+DEFAULT_PASSAGES = 8
+
 
 class Page(TypedDict):
     text: str

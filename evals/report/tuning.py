@@ -165,7 +165,7 @@ def build_tuning_rows(
     inputs: report_inputs.ReportInputs, rebuild_diffs: dict[str, float]
 ) -> list[dict[str, Any]]:
     """Build tuning rows (or explicit not-measured-yet placeholders) excluding rebuild controls."""
-    app_default = RetrievalConfig.app_default()
+    kept = RetrievalConfig.baseline()
     baseline_data = inputs.summaries.get("baseline-tuning")
     rows: list[dict[str, Any]] = []
     for spec in expected_files.TUNING_SPECS:
@@ -187,8 +187,8 @@ def build_tuning_rows(
 
         is_kept = (
             spec.name != "baseline-tuning"
-            and spec.chunking == app_default.chunking
-            and spec.tokenizer == app_default.tokenizer
+            and spec.chunking == kept.chunking
+            and spec.tokenizer == kept.tokenizer
         )
         if not isinstance(data, SearchSummary):
             rows.append(

@@ -58,10 +58,10 @@ class _FakeSearchIndex:
         return [item.copy() for item in self.chunks_by_doc.get(document_id, [])]
 
 
-def test_retrieval_config_expand_defaults_false() -> None:
+def test_retrieval_config_expand_defaults() -> None:
     assert RetrievalConfig().expand is False
     assert RetrievalConfig.baseline().expand is False
-    assert RetrievalConfig.app_default().expand is False
+    assert RetrievalConfig.app_default().expand is True
 
 
 def test_short_document_sent_whole_in_one_source(tokenizer) -> None:
@@ -293,6 +293,11 @@ def test_expand_off_unchanged(monkeypatch) -> None:
     monkeypatch.setattr(retrieval, "ChromaBm25Index", lambda *_a, **_kw: object())
     monkeypatch.setattr(retrieval, "search", fake_search)
     monkeypatch.setattr(retrieval, "expand_matches", fail_expand, raising=False)
+    monkeypatch.setattr(
+        retrieval.RetrievalConfig,
+        "app_default",
+        classmethod(lambda cls: cls(expand=False, steps=False)),
+    )
 
     result = asyncio.run(retrieval.retrieve("Question?", k=5))
     assert not called

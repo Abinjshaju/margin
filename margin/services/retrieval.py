@@ -5,7 +5,7 @@ from time import perf_counter
 
 from margin.services.generation import get_prompt_token_budget, prompt_fits_budget
 from margin.services.planning import plan_searches
-from margin.services.records import Candidate
+from margin.services.records import DEFAULT_PASSAGES, Candidate
 from margin.services.search import (
     ChromaBm25Index,
     RetrievalConfig,
@@ -43,7 +43,7 @@ async def _run_search(
 
 async def retrieve(
     question: str,
-    k: int = 5,
+    k: int = DEFAULT_PASSAGES,
     document_id: str | None = None,
     use_reranker: bool = True,
 ) -> SearchResult:
@@ -72,7 +72,7 @@ async def retrieve(
 
 async def retrieve_context(
     question: str,
-    k: int = 5,
+    k: int = DEFAULT_PASSAGES,
     document_id: str | None = None,
     use_reranker: bool = True,
 ) -> list[Candidate]:

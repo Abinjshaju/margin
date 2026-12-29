@@ -187,6 +187,11 @@ def test_public_wrapper_maps_reranker_flag_and_returns_only_items(monkeypatch):
     ]
     collection = FakeCollection()
     monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: collection)
+    monkeypatch.setattr(
+        retrieval.RetrievalConfig,
+        "app_default",
+        classmethod(lambda cls: cls.baseline()),
+    )
     search_mock = AsyncMock(return_value=SearchResult([item(1)], None, {}))
     monkeypatch.setattr(retrieval, "search", search_mock)
     result = asyncio.run(retrieval.retrieve_context("question", use_reranker=False))

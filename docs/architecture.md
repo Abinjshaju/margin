@@ -65,7 +65,7 @@ vector store rather than ingestion; fusion has no provider or storage imports.
 
 Search can run keyword-only or dense-only, or accept a precomputed query vector.
 Keyword-only search does not embed questions, and dense-only search does not
-construct BM25. The application uses `RetrievalConfig.app_default()` (`chars-4000` chunking and `whitespace` keyword tokenization); token chunking and normalized keyword options remain available but did not improve answers in our tests (see `docs/evaluation/stage-1.md`). Internal
+construct BM25. The application uses `RetrievalConfig.app_default()` (`chars-4000` chunking, `whitespace` keyword tokenization, `steps=True`, `expand=True`, and `DEFAULT_PASSAGES=8` matching places by default; `RetrievalConfig.baseline()` keeps the original Stage 1 pipeline with `steps=False` and `expand=False`). Token chunking and normalized keyword options remain available but did not improve answers in our tests (see `docs/evaluation/stage-1.md`). Internal
 `reranked` is `True` on reranking success, `False` on reranking failure with the
 existing fused-order fallback, and `None` when reranking is off or unnecessary.
 Timings are internal milliseconds for embedding, dense search, keyword search,
@@ -138,17 +138,16 @@ Refreshing the browser clears that UI session.
 
 ## Question sequence
 
-1. Browser sends the question, `document_id`, and `k`.
-2. Pydantic bounds question length and result count.
-3. The configured embedding provider (OpenAI by default) embeds the question.
-4. Chroma returns dense candidates filtered to the current document.
-5. BM25 ranks stored chunks for the same document.
-6. RRF merges dense and sparse rankings.
-7. FlashRank reranks up to 25 candidates and returns the best `k`.
-8. Generation formats numbered sources and sends them to the chat model.
-9. `/chat/stream` emits retrieval status, citations, deltas, and completion as SSE events.
-10. React renders Markdown and replaces citation references with interactive controls.
-11. PDF.js opens the cited page and highlights text-layer fragments matching the source snippet.
+1. Browser sends the question, `document_id`, and `k` (default `8` matching places).
+2. Pydantic bounds question length and result count (`1`–`20`).
+3. On a non-empty index, `plan_searches` sends the question to the configured chat provider once more (with `temperature=0`, `seed=1`, up to 400 output tokens, 10 s timeout; set `MARGIN_PLAN_REASONING_EFFORT=none` for local thinking models) to plan 2–4 short search queries, falling back to the original question alone on any failure.
+4. The configured embedding provider (OpenAI by default) embeds the question and planned queries.
+5. For each query, Chroma returns dense candidates and BM25 ranks stored chunks (all filtered to `document_id` when supplied), RRF merges them, and FlashRank reranks up to 25 candidates; `search_in_steps` merges the lists by weighted rank (`weight / (10 + rank)`, weight 2 for the original question).
+6. `expand_matches` grows up to `k` distinct regions with neighbouring same-document passages (up to 3,500 tokens per region, merging same-page passages into one numbered source per page, up to `MARGIN_PROMPT_TOKENS` = `12,500` prompt tokens by default). Local models need about `16,384` tokens of context or a lower `MARGIN_PROMPT_TOKENS`.
+7. Generation formats numbered sources and sends them to the chat model. Each question makes one extra short chat call for planning and may cost a little more on paid providers and take longer.
+8. `/chat/stream` emits retrieval status, citations, deltas, and completion as SSE events.
+9. React renders Markdown and replaces citation references with interactive controls.
+10. PDF.js opens the cited page and highlights text-layer fragments matching the source snippet.
 
 ## Failure and fallback behavior
 

@@ -43,8 +43,7 @@ event leaves citation and text callbacks unchanged.
 `tests/test_chunking.py` uses a small offline WordPiece tokenizer to check token
 caps, exact Unicode slices, paragraph overlap, repeated table headers and the
 reranker's question budget. It requires no cached model or downloads. Run it with
-`.venv/bin/python -m pytest tests/test_chunking.py -q`. The golden fixture and app default both use
-`chars-4000` and `whitespace` (`RetrievalConfig.app_default() == RetrievalConfig.baseline()`); token and normalized options are available but did not improve answers in our tests (see `docs/evaluation/stage-1.md`).
+`.venv/bin/python -m pytest tests/test_chunking.py -q`. The golden fixture and original pipeline (`RetrievalConfig.baseline()`) both use `chars-4000` and `whitespace`; token and normalized options are available but did not improve answers in our tests (see `docs/evaluation/stage-1.md`). The app's default (`RetrievalConfig.app_default()`) has since changed to search in steps with the text around each match (`steps=True`, `expand=True`), and its public held-out test has not run yet.
 
 ## Pinned public dataset and document metrics
 
@@ -140,9 +139,11 @@ regressions check tokenizer propagation, changed-run refusal and storage reuse.
 These tests use invented data without network or model calls. On tuning questions,
 `tokens-384 + normalized` achieved the highest full-search `nDCG@10` while keeping
 `Recall@5` above baseline (though its 95% confidence interval includes zero), but
-the options did not improve answers in our tests, so the baseline remains
-`RetrievalConfig.app_default()`; results are reported in the
-[Stage 1 evaluation report](evaluation/stage-1.md).
+the options did not improve answers in our tests, so at the end of Stage 1 the
+original pipeline (`RetrievalConfig.baseline()`) remained the default; results
+are reported in the [Stage 1 evaluation report](evaluation/stage-1.md). The
+app's default has since changed to search in steps with the text around each
+match, and its public held-out test has not run yet.
 
 Quality comparisons reuse candidate searches only within each question. Speed
 uses fresh query embeddings and an unwrapped hybrid-rerank index: one warm-up,

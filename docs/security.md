@@ -13,7 +13,7 @@ When a PDF is uploaded:
 1. The local backend reads and extracts it.
 2. Extracted chunks are sent to the configured embedding provider (OpenAI by default).
 3. Extracted text, metadata, and embeddings are persisted in local Chroma storage.
-4. Retrieved excerpts are sent to the configured chat provider (OpenAI by default) with each question for generation.
+4. By default (`steps=True`), each question on a non-empty index is sent to the configured chat provider once more for short query planning, and then expanded excerpts (up to `12,500` prompt tokens by default via `MARGIN_PROMPT_TOKENS`) are sent to the configured chat provider for generation.
 5. The original PDF remains in browser memory for preview and is not persisted by Margin.
 
 Per-job provider settings and credential precedence are described in

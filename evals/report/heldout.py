@@ -282,9 +282,9 @@ def build_summary_payload(
     speed_rows: list[dict[str, Any]],
     grades: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Build the plain-language top summary from RetrievalConfig.app_default() and results."""
-    app_default = RetrievalConfig.app_default()
-    kept_label = f"{app_default.chunking} + {app_default.tokenizer}"
+    """Build the plain-language top summary from Stage 1 baseline settings and results."""
+    kept = RetrievalConfig.baseline()
+    kept_label = f"{kept.chunking} + {kept.tokenizer}"
     kept_rows = [r for r in tuning if r.get("kept") and r.get("status") == "complete"]
     paired = heldout["paired_comparison"]
     first_paired = (heldout.get("first_build") or {}).get("paired_comparison")

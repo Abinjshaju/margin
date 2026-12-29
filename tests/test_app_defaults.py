@@ -34,8 +34,10 @@ def test_app_default_matches_baseline_config() -> None:
     app_default = RetrievalConfig.app_default()
     baseline = RetrievalConfig.baseline()
 
-    assert app_default == baseline
+    assert (app_default.chunking, app_default.tokenizer) == (baseline.chunking, baseline.tokenizer)
     assert (app_default.chunking, app_default.tokenizer) == ("chars-4000", "whitespace")
+    assert (app_default.expand, app_default.steps) == (True, True)
+    assert (baseline.expand, baseline.steps) == (False, False)
     assert (
         app_default.keyword,
         app_default.dense,
@@ -63,6 +65,11 @@ def test_process_document_and_retrieve_match_baseline_behavior(tmp_path, monkeyp
 
     monkeypatch.setattr(ingestion, "get_chroma_collection", lambda: collection)
     monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: collection)
+    monkeypatch.setattr(
+        retrieval.RetrievalConfig,
+        "app_default",
+        classmethod(lambda cls: cls.baseline()),
+    )
     monkeypatch.setattr(ingestion, "embed_texts", fake_embed)
     monkeypatch.setattr("margin.services.search.pipeline.embed_texts", fake_embed)
     monkeypatch.setattr(
@@ -146,6 +153,11 @@ def test_mixed_collection_serves_short_passage_and_baseline_documents(
 
     monkeypatch.setattr(ingestion, "get_chroma_collection", lambda: collection)
     monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: collection)
+    monkeypatch.setattr(
+        retrieval.RetrievalConfig,
+        "app_default",
+        classmethod(lambda cls: cls.baseline()),
+    )
     monkeypatch.setattr(ingestion, "embed_texts", fake_embed)
     monkeypatch.setattr("margin.services.search.pipeline.embed_texts", fake_embed)
     monkeypatch.setattr(

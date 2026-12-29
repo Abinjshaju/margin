@@ -101,6 +101,11 @@ def test_retrieve_exposes_search_result_and_keeps_request_scope(
     search_mock = AsyncMock(return_value=expected)
     monkeypatch.setattr(retrieval, "search", search_mock)
     monkeypatch.setattr(retrieval, "get_chroma_collection", Mock())
+    monkeypatch.setattr(
+        retrieval.RetrievalConfig,
+        "app_default",
+        classmethod(lambda cls: cls.baseline()),
+    )
     result = asyncio.run(retrieval.retrieve("question", 3, "doc-1", use_reranker=False))
     assert result is expected
     arguments = search_mock.call_args.args
@@ -130,6 +135,11 @@ def stub_retrieval(
     search_mock = AsyncMock(return_value=SearchResult(items, status, {}))
     monkeypatch.setattr(retrieval, "search", search_mock)
     monkeypatch.setattr(retrieval, "get_chroma_collection", Mock())
+    monkeypatch.setattr(
+        retrieval.RetrievalConfig,
+        "app_default",
+        classmethod(lambda cls: cls.baseline()),
+    )
     return search_mock
 
 

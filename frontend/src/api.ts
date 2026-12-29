@@ -1,6 +1,7 @@
 import type { Citation, RetrievalStatus, UploadResult } from './types'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api'
+const DEFAULT_PASSAGES = 8
 
 async function errorMessage(response: Response): Promise<string> {
   try {
@@ -28,7 +29,7 @@ export async function streamAnswer(question: string, documentId: string, callbac
   const response = await fetch(`${API_BASE}/chat/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, document_id: documentId, k: 5 }),
+    body: JSON.stringify({ question, document_id: documentId, k: DEFAULT_PASSAGES }),
     signal,
   })
   if (!response.ok) throw new Error(await errorMessage(response))

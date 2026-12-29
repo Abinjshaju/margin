@@ -43,15 +43,15 @@ The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample
 | Dense | Tried change | 0.634 | 0.721 | 0.601 | 0.599 |
 | Hybrid | Original | 0.734 | 0.832 | 0.657 | 0.670 |
 | Hybrid | Tried change | 0.765 | 0.882 | 0.700 | 0.714 |
-| **Hybrid + reranking (the app)** | Original | 0.751 | 0.832 | 0.728 | 0.724 |
-| **Hybrid + reranking (the app)** | Tried change | 0.788 | 0.882 | 0.752 | 0.752 |
+| **Hybrid + reranking (original pipeline)** | Original | 0.751 | 0.832 | 0.728 | 0.724 |
+| **Hybrid + reranking (original pipeline)** | Tried change | 0.788 | 0.882 | 0.752 | 0.752 |
 
 > **Sample caveat:** the 20,000-document sample is easier than the full 500,000-document corpus, so these scores are not comparable with the public leaderboard.
 
 - **Search improved, with limits.** We built the index twice. With reranking, Recall@25 rose clearly both times. Recall@5 did too, but only narrowly the second time. The MRR and nDCG gains were clear only in the first build.
 - **The first five passages did not clearly improve.** Recall over just those went from 0.743 to 0.766, which could be chance. The 12-passage answers below had more to read.
 - **Search got about four times faster.** Reusing the keyword index cut the median search from 5.4 s to 1.3 s with the same settings.
-- **Decision:** answers did not improve, so the app keeps the original settings. A separate AI judge (`openai/gpt-oss-120b`) marked 54.5% of the original answers correct and 50.0% of the answers from the best alternative, which sends 12 short passages. That gap could be chance (99 and 100 answers graded; one grade failed).
+- **Decision:** answers did not improve, so at the end of Stage 1 the app kept the original settings (the original pipeline without search in steps or expansion). A separate AI judge (`openai/gpt-oss-120b`) marked 54.5% of the original answers correct and 50.0% of the answers from the best alternative, which sends 12 short passages. That gap could be chance (99 and 100 answers graded; one grade failed). The app's default has since changed to search in steps with the text around each match, and its public held-out test has not run yet.
 - **A person checked the AI judge.** The project owner marked 50 of those answers without seeing the grades or which setup wrote them, and agreed with the judge on 48 (96%).
 
 The [Stage 1 report](docs/evaluation/stage-1.md) has every setup we tried, the confidence intervals and the method.
@@ -104,9 +104,9 @@ PDF upload
   → Chroma persistence
 
 Question
-  → dense vector candidates + BM25 candidates
-  → Reciprocal Rank Fusion
-  → FlashRank cross-encoder reranking
+  → plan 2–4 short search queries (one extra short chat call; falls back to original question)
+  → dense vector candidates + BM25 candidates + RRF + FlashRank reranking per query
+  → weighted merge across steps + expand up to 8 matching places within token budget
   → grounded generation (OpenAI by default)
   → SSE tokens + source metadata
   → clickable citation + PDF text highlight
