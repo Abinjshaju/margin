@@ -130,13 +130,15 @@ def test_phase1_finishes_before_first_chat_call_and_summary_has_no_text(
     directory, _, chat_ep = offline_answers
     events: list[str] = []
 
-    original_search = answers.search
+    from evals.answers import retrieval as answers_retrieval
+
+    original_search = answers_retrieval.search
 
     async def tracked_search(*args, **kwargs):
         events.append("search")
         return await original_search(*args, **kwargs)
 
-    monkeypatch.setattr(answers, "search", tracked_search)
+    monkeypatch.setattr(answers_retrieval, "search", tracked_search)
 
     def chat_handler(request: httpx.Request) -> httpx.Response:
         events.append("chat")
@@ -552,6 +554,44 @@ def test_steps_reuses_saved_plan_on_resume_without_replanning(offline_answers, m
     assert ret_rows[0]["planned_queries"] == ["first plan"]
 
 
+def test_wrapping_search_does_not_disable_planned_queries(offline_answers, monkeypatch) -> None:
+    from evals.answers import retrieval as answers_retrieval
+    from margin.services.search import steps as search_steps
+
+    directory, _, _ = offline_answers
+    searched_queries: list[str] = []
+    original_step_search = search_steps.search
+
+    async def wrapped_search(question, k, document_id, config, index, query_vector=None):
+        searched_queries.append(question)
+        return await original_step_search(question, k, document_id, config, index, query_vector)
+
+    monkeypatch.setattr(search_steps, "search", wrapped_search)
+    monkeypatch.setattr(answers_retrieval, "search", wrapped_search)
+
+    async def fake_chat(question, context):
+        del question, context
+        return generation.GeneratedAnswer("Answer [1]", [], 30, 5, "stop")
+
+    async def fake_plan(question: str) -> list[str]:
+        return [f"{question} planned_term"]
+
+    monkeypatch.setattr(answers, "generate_answer_details", fake_chat)
+    monkeypatch.setattr(answers, "request_search_plan", fake_plan)
+
+    opts = RunOptions(
+        setups=("hybrid-rerank",),
+        split="heldout",
+        variant="wrapped-steps",
+        data_dir=directory,
+        steps=True,
+        limit_questions=1,
+    )
+    answers.run_answers(opts)
+    assert len(searched_queries) == 2
+    assert searched_queries[1].endswith("planned_term")
+
+
 def test_answers_cli_parses_options(monkeypatch) -> None:
     import sys
 
@@ -688,14 +728,16 @@ def test_answers_passages_option_cuts_retrieved_records_mean_chars_and_blocks_re
     offline_answers, monkeypatch
 ) -> None:
     directory, _, chat_ep = offline_answers
+    from evals.answers import retrieval as answers_retrieval
+
     seen_k: list[int] = []
-    original_search = answers.search
+    original_search = answers_retrieval.search
 
     async def tracked_search(question, k, document_id, config, index, query_vector=None):
         seen_k.append(k)
         return await original_search(question, k, document_id, config, index, query_vector)
 
-    monkeypatch.setattr(answers, "search", tracked_search)
+    monkeypatch.setattr(answers_retrieval, "search", tracked_search)
     monkeypatch.setattr(
         answers,
         "generate_answer_details",
