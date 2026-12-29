@@ -1,6 +1,6 @@
 # Margin platform: roadmap
 
-Status: draft for review · 2026-12-27
+Status: approved · 2026-12-27 · updated 2026-12-29 (Stage 1 results, Stages 1b and 2b added)
 
 ## Intent
 
@@ -81,6 +81,16 @@ Each stage gets its own detailed spec just before it is built.
 Build a repeatable evaluation, get a baseline, fix known search faults and publish before/after results.
 **Done when:** the Stage 1 spec's acceptance list passes.
 **Shows:** you can measure and improve a retrieval system.
+**Result (2026-12-28):** done. Search got faster and found more of the right documents, but answers did not improve: 54.5% were correct with the original settings, which stay the default. See `docs/evaluation/stage-1.md`.
+
+### Stage 1b: Better answers
+Most wrong answers came from missing part of the evidence, or from failing to use evidence that was found. Test three changes: searching in steps for complex questions, sending the text around each matching passage, and a stronger answering model.
+**Done when:**
+- Each change has its own measured effect on the tuning questions, including any that didn't help.
+- The chosen setup is compared once with the original on held-out questions never used for answers before.
+- The result is published, whether or not it improved.
+
+**Shows:** you can find out why a RAG system fails and fix the cause.
 
 ### Stage 2: Growing library
 Postgres, Qdrant, a background worker, the core API with API keys, multi-document search and a library screen.
@@ -94,13 +104,21 @@ Postgres, Qdrant, a background worker, the core API with API keys, multi-documen
 
 **Shows:** data engineering and a leaderboard-comparable score.
 
+### Stage 2b: Easy to connect
+A Python client and an MCP server, both using only the public API and its keys. Moved up from Stage 4 so that other apps and AI agents can use Margin early.
+**Done when:**
+- A new user can start Margin, add a document and get a cited answer from the Python client by following one short page.
+- An MCP client can search and ask, and gets the same citations as the API.
+
+**Shows:** other people can build on it.
+
 ### Stage 3: File types
 Word, PowerPoint, Excel, HTML, email, images and scanned PDFs through OCR. Unsupported files fail with a clear reason.
 **Done when:** each type has a labelled test set, a published accuracy figure and a citation that opens at the right place.
 **Also:** replace PyMuPDF (see Licences).
 
 ### Stage 4: Production
-Users, groups, document permissions, audit log, webhooks, Python client, MCP server, monitoring, usage limits, backup and restore, upgrades, and a load test.
+Users, groups, document permissions, audit log, webhooks, monitoring, usage limits, backup and restore, upgrades, and a load test.
 **Done when:**
 - Automated tests show no route returns a forbidden document, including answers, citations and counts.
 - A backup restores onto a clean machine.
@@ -115,7 +133,7 @@ Measure quality, speed, memory and cost at 100K, 1M and 10M passages. Compare co
 
 **After Stage 5:** Relay integration, as a replacement for the built-in job queue.
 
-**Job applications don't wait for Stage 5.** Start after Stage 1; Stage 2 makes the case much stronger.
+**Job applications don't wait for Stage 5.** Start after Stage 1b; Stage 2 makes the case much stronger.
 
 ## Known constraints
 

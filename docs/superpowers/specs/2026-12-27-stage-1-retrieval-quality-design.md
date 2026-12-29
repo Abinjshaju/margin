@@ -140,12 +140,12 @@ uv run python -m evals report             # Markdown and JSON
 
 ## Acceptance
 
-- [ ] One documented set of commands reproduces the report from a clean clone.
-- [ ] All four setups have before and after results on the held-out questions.
-- [ ] Each fix has its own measured effect, including any that didn't help.
-- [ ] The README shows the main table, the sample-size caveat and a link to the full report.
-- [ ] The app's PDF upload, answers and highlights still work.
-- [ ] The full report can be produced with $0 spent.
+- [x] One documented set of commands reproduces the report from a clean clone.
+- [x] All four setups have before and after results on the held-out questions.
+- [x] Each fix has its own measured effect, including any that didn't help.
+- [x] The README shows the main table, the sample-size caveat and a link to the full report.
+- [x] The app's PDF upload, answers and highlights still work.
+- [x] The full report can be produced with $0 spent.
 
 No target score is set in advance. If the fixes don't help, that is published too.
 
