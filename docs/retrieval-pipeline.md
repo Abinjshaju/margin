@@ -17,13 +17,13 @@ Fusion lives in `search/fusion.py`, FlashRank lifecycle in `ranker.py`, and scor
 and fallback in `search/reranking.py`. Explicitly configured searches use `margin.services.search`;
 `retrieve_context` keeps its original four parameters.
 
-## 1. Layout-aware extraction
+## 1. Page-preserving extraction
 
-`pymupdf4llm.to_markdown(..., page_chunks=True)` retains page boundaries, headings, lists, and table structure better than flat text extraction.
+`margin/reading/pdf.py` uses pypdfium2 to keep page boundaries, joins words split at a line end (PDFium's `U+FFFE` break mark, or a plain `-` only when a letter precedes it and a lowercase letter starts the next line; a true compound broken at its hyphen may lose that hyphen), normalises `U+FB00`–`U+FB06` ligatures with NFKC without changing superscripts, removes other control characters, and renders geometrically aligned table rows as Markdown.
 
-Why: financial tables lose meaning when column headers and rows are flattened or separated.
+Why: financial tables lose meaning when column headers and rows are flattened or separated, and citations need page-accurate readable text.
 
-Trade-off: extraction output can differ from the PDF.js text layer used for highlights. PyMuPDF plain text remains a fallback, but scanned PDFs are not OCRed by default.
+Trade-off: extraction output can differ from the PDF.js text layer used for highlights; the frontend normalises Unicode and matches fragments split at a line-end hyphen. Scanned PDFs are not OCRed by default.
 
 ## 2. Page-scoped chunking
 

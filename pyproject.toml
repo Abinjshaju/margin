@@ -10,14 +10,13 @@ requires-python = ">=3.11"
 dependencies = [
     "chromadb>=1.0.0",
     "fastapi>=0.115.0",
-    "pymupdf>=1.26.0",
     "openai>=1.68.2",
     "python-dotenv>=1.1.1",
     "python-multipart>=0.0.9",
     "uvicorn[standard]>=0.30.0",
-    "pymupdf4llm>=0.0.17",
     "rank-bm25>=0.2.2",
     "flashrank>=0.2.9",
+    "pypdfium2>=5.16.1",
 ]
 
 [dependency-groups]
@@ -57,15 +56,11 @@ strict = true
 
 [[tool.mypy.overrides]]
 # These installed libraries do not publish typing stubs or py.typed markers.
-module = ["flashrank.*", "pymupdf4llm.*", "rank_bm25.*", "pyarrow.*", "reportlab.*"]
+module = ["flashrank.*", "pypdfium2.*", "rank_bm25.*", "pyarrow.*", "reportlab.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 filterwarnings = [
     # Chroma's telemetry decorator calls asyncio.iscoroutinefunction internally.
     "ignore:^'asyncio[.]iscoroutinefunction' is deprecated and slated for removal in Python 3[.]16; use inspect[.]iscoroutinefunction[(][)] instead$:DeprecationWarning:^chromadb[.]telemetry[.]opentelemetry$",
-    # PyMuPDF's generated SWIG extensions emit these at importlib type creation.
-    "ignore:^builtin type SwigPyPacked has no __module__ attribute$:DeprecationWarning",
-    "ignore:^builtin type SwigPyObject has no __module__ attribute$:DeprecationWarning",
-    "ignore:^builtin type swigvarlink has no __module__ attribute$:DeprecationWarning",
 ]

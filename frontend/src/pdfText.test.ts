@@ -19,4 +19,16 @@ describe('renderPdfText', () => {
       '&lt;style&gt;body{display:none}&lt;/style&gt;',
     )
   })
+
+  it('highlights a line-ending word fragment when the citation joins the word', () => {
+    expect(
+      renderPdfText('This is an experi-', 'This is an experimental measurement of daily output.'),
+    ).toBe('<mark class="pdf-highlight">This is an experi-</mark>')
+  })
+
+  it('highlights a short table cell contained in a table citation', () => {
+    expect(renderPdfText('North', 'North | 4,820')).toBe(
+      '<mark class="pdf-highlight">North</mark>',
+    )
+  })
 })

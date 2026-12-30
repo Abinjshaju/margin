@@ -1,9 +1,6 @@
 import tomllib
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import Mock
 
-from margin.services import extraction
 from margin.services.chunking import chunk_text
 from margin.services.generation import _evidence_snippet, _prepare_grounded_request
 from margin.services.vector_store import get_chroma_path
@@ -81,39 +78,3 @@ def test_chroma_path_uses_runtime_data_directory(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("MARGIN_DATA_DIR", str(tmp_path))
 
     assert get_chroma_path() == tmp_path / "chroma"
-
-
-def test_layout_extraction_keeps_original_page_numbers(monkeypatch) -> None:
-    document = SimpleNamespace(close=Mock())
-    monkeypatch.setattr(extraction, "_open_pdf", lambda **kwargs: document)
-    monkeypatch.setattr(
-        extraction.pymupdf4llm,
-        "to_markdown",
-        lambda *args, **kwargs: [
-            {"text": " "},
-            {"text": " Evidence on page two "},
-        ],
-    )
-    assert extraction.extract_pages(b"%PDF-test") == [
-        {"text": "Evidence on page two", "page": 2},
-    ]
-    document.close.assert_called_once()
-
-
-def test_plain_text_fallback_keeps_original_page_numbers(monkeypatch) -> None:
-    close = Mock()
-
-    class Document(list):
-        def close(self):
-            close()
-
-    document = Document(
-        [
-            SimpleNamespace(get_text=lambda option: " "),
-            SimpleNamespace(get_text=lambda option: " Plain evidence "),
-        ]
-    )
-    monkeypatch.setattr(extraction, "_open_pdf", lambda **kwargs: document)
-    monkeypatch.setattr(extraction.pymupdf4llm, "to_markdown", Mock(side_effect=ValueError()))
-    assert extraction.extract_pages(b"%PDF-test") == [{"text": "Plain evidence", "page": 2}]
-    close.assert_called_once()

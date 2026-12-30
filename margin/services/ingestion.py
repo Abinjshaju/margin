@@ -6,8 +6,8 @@ from pathlib import Path
 from fastapi import HTTPException, UploadFile
 
 from margin.models.schemas import DocumentUploadResponse
+from margin.reading import PdfLimits, UnreadableDocument, read_pdf
 from margin.services.chunking import chunk_text
-from margin.services.extraction import extract_pages
 from margin.services.providers import embed_texts
 from margin.services.records import IndexedChunk, Page
 from margin.services.search import ChromaBm25Index, RetrievalConfig
@@ -32,7 +32,10 @@ async def process_document(file: UploadFile) -> DocumentUploadResponse:
     contents = await file.read(MAX_PDF_BYTES + 1)
     safe_filename = _validated_pdf_filename(file.filename, contents)
 
-    pages = extract_pages(contents)
+    try:
+        pages = read_pdf(contents, PdfLimits())
+    except UnreadableDocument as exc:
+        raise HTTPException(status_code=400, detail=f"Unable to read PDF: {exc.reason}") from exc
     if not pages:
         raise HTTPException(status_code=400, detail="No readable text found in the uploaded PDF")
 

@@ -18,7 +18,7 @@ All organizations, products, and figures shown in the demo are fictional test da
 
 ## What it demonstrates
 
-- Layout-aware PDF extraction with PyMuPDF4LLM, including Markdown tables.
+- Page-preserving PDF extraction with pypdfium2, including Markdown tables, line-end word joins, and ligature normalisation, behind a `read_pdf` boundary with page and size limits; see the [PDF reader evaluation](docs/evaluation/pdf-readers.md).
 - Page-preserving chunks and metadata for auditable citations.
 - Dense embeddings (OpenAI by default, or local/OpenAI-compatible models) plus BM25 lexical retrieval.
 - Reciprocal Rank Fusion (RRF) across incompatible retrieval score spaces.
@@ -98,7 +98,7 @@ The first retrieval can take longer because FlashRank downloads its reranking mo
 
 ```text
 PDF upload
-  → layout-aware page extraction
+  → read_pdf: page-preserving extraction with tables and line joins
   → structure-preserving chunks
   → embeddings (OpenAI by default)
   → Chroma persistence
@@ -124,6 +124,7 @@ Start with [the documentation map](docs/README.md), or go directly to:
 | [API reference](docs/api-reference.md) | HTTP contracts, reranking status, SSE events, and example requests |
 | [Development guide](docs/development.md) | Local backend/frontend workflows and change locations |
 | [Testing and evaluation](docs/testing.md) | Fast tests, pinned dataset preparation, document metrics, and paid benchmarks |
+| [PDF reader evaluation](docs/evaluation/pdf-readers.md) | Fixture facts, reader comparison, and replacement decision |
 | [Security model](docs/security.md) | Current controls, threat model, limitations, and hardening path |
 | [Troubleshooting](docs/troubleshooting.md) | Common Docker, model, PDF, streaming, and persistence failures |
 | [Roadmap](docs/roadmap.md) | Known limitations and staged upgrade plan |
@@ -137,8 +138,9 @@ Start with [the documentation map](docs/README.md), or go directly to:
 margin/                  FastAPI application and RAG services
   main.py                App configuration, middleware, health endpoint
   routes/                HTTP upload and chat endpoints
+  reading/               PDF reading boundary (`pdf.py`: pypdfium2 reader, limits, safe errors, pages)
   services/              PDF ingestion, providers, storage, and generation
-    extraction.py        Page-preserving PDF extraction
+    ingestion.py         Validates uploads and calls `read_pdf`
     chunking.py          Character baseline and token-bounded page chunks
     tokens.py / ranker.py Shared tokenizer counts and FlashRank lifecycle
     providers.py         Per-job model settings, clients, and embeddings

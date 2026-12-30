@@ -43,7 +43,7 @@ Do not use documents whose handling conflicts with the selected provider's accou
 - FastAPI CORS defaults to local frontend origins and limited methods/headers.
 - Questions are limited to 4,000 characters and `k` is bounded from 1 to 20.
 - Upload reads are bounded, filenames are reduced to a basename, and content must start with `%PDF-`.
-- PyMuPDF parsing does not execute JavaScript embedded in a PDF.
+- pypdfium2 text extraction does not execute JavaScript embedded in a PDF.
 - The model has no tools, shell, external actions, or write-capable agent loop.
 
 ## Known limitations

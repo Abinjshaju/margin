@@ -74,8 +74,8 @@ def test_process_document_and_retrieve_match_baseline_behavior(tmp_path, monkeyp
     monkeypatch.setattr("margin.services.search.pipeline.embed_texts", fake_embed)
     monkeypatch.setattr(
         ingestion,
-        "extract_pages",
-        lambda _contents: [
+        "read_pdf",
+        lambda _contents, _limits: [
             {"text": long_page, "page": 1},
             {"text": revenue_page, "page": 2},
             {"text": filler_page, "page": 3},
@@ -162,8 +162,8 @@ def test_mixed_collection_serves_short_passage_and_baseline_documents(
     monkeypatch.setattr("margin.services.search.pipeline.embed_texts", fake_embed)
     monkeypatch.setattr(
         ingestion,
-        "extract_pages",
-        lambda _contents: [
+        "read_pdf",
+        lambda _contents, _limits: [
             {"text": "Zephyr modern telemetry report with 980 active nodes.", "page": 2}
         ],
     )
@@ -209,8 +209,8 @@ def test_process_document_succeeds_when_tokenizer_unavailable(tmp_path, monkeypa
     monkeypatch.setattr(ingestion, "embed_texts", fake_embed)
     monkeypatch.setattr(
         ingestion,
-        "extract_pages",
-        lambda _contents: [{"text": text, "page": 1}],
+        "read_pdf",
+        lambda _contents, _limits: [{"text": text, "page": 1}],
     )
     monkeypatch.setattr(
         tokens,

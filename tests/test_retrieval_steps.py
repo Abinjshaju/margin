@@ -268,7 +268,7 @@ def test_ingestion_writes_through_search_index(monkeypatch):
     monkeypatch.setattr(ingestion, "ChromaBm25Index", factory)
     monkeypatch.setattr(ingestion, "get_chroma_collection", lambda: "collection")
     monkeypatch.setattr(
-        ingestion, "extract_pages", lambda contents: [{"text": "Evidence", "page": 7}]
+        ingestion, "read_pdf", lambda contents, limits: [{"text": "Evidence", "page": 7}]
     )
     monkeypatch.setattr(ingestion, "embed_texts", AsyncMock(return_value=[[0.1]]))
     result = asyncio.run(

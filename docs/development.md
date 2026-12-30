@@ -77,7 +77,7 @@ Source is copied into images; Compose does not mount source for hot reload. Rebu
 | Retrieval logic | `margin/services/search/` | `retrieval.py` application wrapper, retrieval docs, latency/cost |
 | Model settings and embeddings | `margin/services/providers.py` | Provider tests, configuration docs |
 | Vector persistence | `margin/services/vector_store.py` | `search/index.py`, security docs |
-| PDF extraction | `margin/services/extraction.py` | Page metadata, ingestion, citation tests |
+| PDF extraction | `margin/reading/pdf.py` | `tests/reading/test_pdf.py`, page metadata, ingestion, citation tests |
 | Prompt/citations | `margin/services/generation.py` | Markdown renderer, benchmark assertions |
 | Streaming protocol | `margin/services/generation.py`, route | `frontend/src/api.ts`, Nginx buffering |
 | PDF highlighting | `PdfWorkspace.tsx` | Citation snippet contract |
