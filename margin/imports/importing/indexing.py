@@ -30,11 +30,9 @@ async def ensure_indexed(
 ) -> bool:
     async with locked_doc_tx(engine, job, target.document_id) as conn:
         missing = await writer.missing(conn, target)
-        await set_progress(
-            conn, job, phase="indexing", done=total_passages - len(missing), total=total_passages
-        )
+        done = max(0, total_passages - len(missing))
+        await set_progress(conn, job, phase="indexing", done=done, total=total_passages)
 
-    done = total_passages - len(missing)
     for start in range(0, len(missing), INDEX_BATCH_SIZE):
         if stop is not None and stop.is_set():
             return False

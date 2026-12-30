@@ -75,14 +75,13 @@ def _start_child_watchdog(parent_pid: int, timeout_seconds: float) -> None:
 
 
 def _run_child(argv: list[str]) -> int:
-    if len(argv) not in {5, 7}:
+    if len(argv) != 7:
         return 1
     input_path = Path(argv[0])
     output_path = Path(argv[1])
     media_type = argv[2]
     limits = PdfLimits(max_pages=int(argv[3]), max_characters=int(argv[4]))
-    if len(argv) == 7:
-        _start_child_watchdog(parent_pid=int(argv[5]), timeout_seconds=float(argv[6]))
+    _start_child_watchdog(parent_pid=int(argv[5]), timeout_seconds=float(argv[6]))
 
     _apply_memory_limit()
     try:

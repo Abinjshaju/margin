@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import timedelta
 
 import asyncpg
@@ -19,7 +20,16 @@ logger = logging.getLogger(__name__)
 LEASE_RENEW_INTERVAL = 15.0
 
 
-async def _renew_loop(pool: asyncpg.Pool, job: ClaimedJob, lease: timedelta) -> None:
+@dataclass
+class LeaseState:
+    """Tracks whether a renewal attempt hit a database outage."""
+
+    outage_seen: bool = False
+
+
+async def _renew_loop(
+    pool: asyncpg.Pool, job: ClaimedJob, lease: timedelta, state: LeaseState
+) -> None:
     while True:
         await asyncio.sleep(LEASE_RENEW_INTERVAL)
         try:
@@ -28,15 +38,19 @@ async def _renew_loop(pool: asyncpg.Pool, job: ClaimedJob, lease: timedelta) -> 
         except Exception as exc:
             if not is_db_outage(exc) and not isinstance(exc, asyncpg.PostgresError):
                 raise
+            state.outage_seen = True
             logger.warning("Lease renewal failed for job %s; will retry", job.id, exc_info=True)
 
 
 @asynccontextmanager
-async def renew_lease(pool: asyncpg.Pool, job: ClaimedJob, lease: timedelta) -> AsyncIterator[None]:
+async def renew_lease(
+    pool: asyncpg.Pool, job: ClaimedJob, lease: timedelta
+) -> AsyncIterator[LeaseState]:
     """Keep a claimed job's lease alive in the background and stop cleanly on exit."""
-    task = asyncio.create_task(_renew_loop(pool, job, lease))
+    state = LeaseState()
+    task = asyncio.create_task(_renew_loop(pool, job, lease, state))
     try:
-        yield
+        yield state
     finally:
         task.cancel()
         try:

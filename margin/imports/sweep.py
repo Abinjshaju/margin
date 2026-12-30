@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import UUID
 
 from margin.engine import Engine
+from margin.errors import ServiceUnavailable
 from margin.storage.locks import lock_document_for_update, version_file_lock_key
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,9 @@ async def _purge_superseded_indexes(engine: Engine) -> None:
                 await conn.execute("DELETE FROM passages WHERE version_id = $1", ver_id)
                 await conn.execute("DELETE FROM passage_vectors WHERE version_id = $1", ver_id)
                 await conn.execute("UPDATE versions SET index_purged = TRUE WHERE id = $1", ver_id)
+        except ServiceUnavailable:
+            logger.warning("Qdrant unavailable while purging version %s; stopping step", ver_id)
+            break
         except Exception:
             _mark_version_failed(ver_id, time.monotonic())
             logger.warning("Failed to purge superseded version %s", ver_id, exc_info=True)
@@ -99,6 +103,9 @@ async def _delete_expired_superseded_versions(engine: Engine) -> None:
             async with engine.pool.acquire() as conn, conn.transaction():
                 await lock_document_for_update(conn, doc_id)
                 await conn.execute("DELETE FROM versions WHERE id = $1", ver_id)
+        except ServiceUnavailable:
+            logger.warning("Qdrant unavailable while deleting version %s; stopping step", ver_id)
+            break
         except Exception:
             _mark_version_failed(ver_id, time.monotonic())
             logger.warning("Failed to delete expired version %s", ver_id, exc_info=True)
@@ -115,13 +122,19 @@ def _scan_old_staged_files(root: Path, cutoff: float) -> list[Path]:
     staging_dir = root / "staging"
     if staging_dir.is_dir():
         for entry in staging_dir.iterdir():
-            if entry.is_file() and entry.stat().st_mtime < cutoff:
-                old.append(entry)
+            try:
+                if entry.is_file() and entry.stat().st_mtime < cutoff:
+                    old.append(entry)
+            except OSError:
+                continue
     temp_dir = Path(tempfile.gettempdir())
     if temp_dir.is_dir():
         for entry in temp_dir.glob("margin-read-*.jsonl"):
-            if entry.is_file() and entry.stat().st_mtime < cutoff:
-                old.append(entry)
+            try:
+                if entry.is_file() and entry.stat().st_mtime < cutoff:
+                    old.append(entry)
+            except OSError:
+                continue
     return old
 
 
@@ -129,7 +142,10 @@ async def _sweep_old_staged_files(root: Path, cutoff: float) -> None:
     old = await asyncio.to_thread(_scan_old_staged_files, root, cutoff)
     for start in range(0, len(old), FILE_SWEEP_BATCH_SIZE):
         for entry in old[start : start + FILE_SWEEP_BATCH_SIZE]:
-            entry.unlink(missing_ok=True)
+            try:
+                entry.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Failed to remove temporary file %s", entry, exc_info=True)
         await asyncio.sleep(0)
 
 
@@ -146,11 +162,11 @@ def _scan_old_library_files(root: Path, cutoff: float) -> list[tuple[Path, UUID,
         except ValueError:
             continue
         for entry in lib_dir.iterdir():
-            if not entry.is_file() or entry.stat().st_mtime >= cutoff:
-                continue
             try:
+                if not entry.is_file() or entry.stat().st_mtime >= cutoff:
+                    continue
                 ver_id = UUID(entry.name)
-            except ValueError:
+            except (OSError, ValueError):
                 continue
             candidates.append((entry, lib_id, ver_id))
     return candidates
@@ -168,16 +184,19 @@ async def _sweep_orphan_library_files(engine: Engine, cutoff: float) -> None:
         for path, lib_id, ver_id in batch:
             if ver_id in known:
                 continue
-            async with engine.pool.acquire() as conn, conn.transaction():
-                locked = await conn.fetchval(
-                    "SELECT pg_try_advisory_xact_lock($1)",
-                    version_file_lock_key(lib_id, ver_id),
-                )
-                if not locked:
-                    continue
-                exists = await conn.fetchval("SELECT 1 FROM versions WHERE id = $1", ver_id)
-                if exists is None:
-                    path.unlink(missing_ok=True)
+            try:
+                async with engine.pool.acquire() as conn, conn.transaction():
+                    locked = await conn.fetchval(
+                        "SELECT pg_try_advisory_xact_lock($1)",
+                        version_file_lock_key(lib_id, ver_id),
+                    )
+                    if not locked:
+                        continue
+                    exists = await conn.fetchval("SELECT 1 FROM versions WHERE id = $1", ver_id)
+                    if exists is None:
+                        path.unlink(missing_ok=True)
+            except Exception:
+                logger.warning("Failed to sweep orphan file %s", path, exc_info=True)
         await asyncio.sleep(0)
 
 

@@ -11,8 +11,9 @@ from margin.imports.importing.common import (
     VersionInfo,
     hit_hook,
     locked_doc_tx,
+    passages_with_vectors,
 )
-from margin.imports.importing.indexing import ensure_indexed
+from margin.imports.importing.indexing import INDEX_BATCH_SIZE, ensure_indexed
 from margin.services.search.qdrant_index import IndexWriter, VersionTarget
 from margin.storage import jobs
 from margin.storage.jobs import ClaimedJob
@@ -33,7 +34,15 @@ async def publish_version(
         engine, writer, job, target, target.passage_count, stop=None, crash_hook=None
     )
 
+    # Check missing and set live in the same transaction under the shared collection lock
+    # so no building collection can be registered between the two steps.
     async with locked_doc_tx(engine, job, info.document_id) as conn:
+        remaining = await writer.missing(conn, target)
+        for start in range(0, len(remaining), INDEX_BATCH_SIZE):
+            positions, texts, vecs = await passages_with_vectors(
+                conn, target.version_id, remaining[start : start + INDEX_BATCH_SIZE]
+            )
+            await writer.write(conn, target, texts, vecs, positions=positions)
         await writer.publish(conn, target)
 
     hit_hook(crash_hook, "after_live")

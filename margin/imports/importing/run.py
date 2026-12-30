@@ -23,6 +23,8 @@ from margin.imports.importing.errors import (
     MAX_UNEXPECTED_ATTEMPTS,
     fail_version_and_job,
     handle_import_error,
+    is_document_deleted,
+    record_db_outage,
 )
 from margin.imports.importing.indexing import ensure_indexed
 from margin.imports.importing.publishing import publish_version
@@ -32,6 +34,7 @@ from margin.reading.sandbox import SANDBOX_TIMEOUT_SECONDS
 from margin.services.providers import embed_texts
 from margin.services.search.qdrant_index import IndexWriter, VersionTarget
 from margin.storage import jobs
+from margin.storage.database import is_db_outage
 from margin.storage.jobs import ClaimedJob
 
 logger = logging.getLogger(__name__)
@@ -124,6 +127,30 @@ async def _execute_import(
     await publish_version(engine, writer, job, info, target, crash_hook=crash_hook)
 
 
+async def _end_exhausted_import(
+    engine: Engine, job: ClaimedJob, version_id: UUID, stop: asyncio.Event | None
+) -> None:
+    """End an import that used up its attempts: as deleted if its document is, else as failed."""
+    try:
+        deleted = await is_document_deleted(engine, job.document_id)
+    except Exception as exc:
+        if not is_db_outage(exc):
+            raise
+        await record_db_outage(engine, job, stop)
+        return
+    if deleted:
+        await _cleanup_deleted_import(engine, job, version_id, stop)
+        return
+    await fail_version_and_job(
+        engine,
+        job,
+        version_id,
+        "too_many_attempts",
+        "The import stopped unexpectedly too many times.",
+        stop,
+    )
+
+
 async def run_import(
     engine: Engine,
     job: ClaimedJob,
@@ -136,19 +163,13 @@ async def run_import(
 ) -> None:
     assert job.version_id is not None
     assert engine.writer is not None
+    version_id = job.version_id
 
     if (job.attempts - job.outage_waits) > MAX_UNEXPECTED_ATTEMPTS:
-        await fail_version_and_job(
-            engine,
-            job,
-            job.version_id,
-            "too_many_attempts",
-            "The import stopped unexpectedly too many times.",
-            stop,
-        )
+        await _end_exhausted_import(engine, job, version_id, stop)
         return
 
-    async with renew_lease(engine.pool, job, lease):
+    async with renew_lease(engine.pool, job, lease) as lease_state:
         try:
             await _execute_import(
                 engine,
@@ -160,6 +181,14 @@ async def run_import(
                 read_timeout=read_timeout,
             )
         except DocumentDeleted:
-            await _cleanup_deleted_import(engine, job, job.version_id, stop)
+            await _cleanup_deleted_import(engine, job, version_id, stop)
         except Exception as exc:
-            await handle_import_error(engine, job, job.version_id, exc, stop)
+            await handle_import_error(
+                engine,
+                job,
+                version_id,
+                exc,
+                stop,
+                outage_seen=lease_state.outage_seen,
+                on_deleted=lambda: _cleanup_deleted_import(engine, job, version_id, stop),
+            )

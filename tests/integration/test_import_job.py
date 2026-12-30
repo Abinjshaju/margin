@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import os
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import asyncpg
 import httpx
@@ -15,14 +17,23 @@ import openai
 import pytest
 from qdrant_client import AsyncQdrantClient
 
-from margin.imports.accept import Upload, accept_upload
+from margin.engine import Engine
+from margin.imports import lease as lease_mod
+from margin.imports.accept import Accepted, Upload, accept_upload
 from margin.imports.importing import IMPORT_LEASE, run_import
+from margin.imports.importing import publishing as publishing_mod
+from margin.imports.importing import run as run_mod
+from margin.imports.importing.common import PermanentImportError
+from margin.imports.importing.errors import record_db_outage
 from margin.imports.sweep import sweep
 from margin.scope import LibraryScope, SearchScope
 from margin.services import providers
 from margin.services.providers import ModelEndpoint, ModelUnavailable
-from margin.services.search.qdrant_index import QdrantIndex
+from margin.services.search import collections
+from margin.services.search.qdrant_index import QdrantIndex, point_id
 from margin.storage import documents, jobs, libraries
+from margin.storage.jobs import ClaimedJob
+from margin.storage.locks import version_file_lock_key
 from margin.worker.loop import run_worker
 from tests.integration.conftest import make_engine
 
@@ -895,3 +906,276 @@ async def test_one_passage_finished_import_reports_indexing_total_and_done_equal
     assert row["phase"] == "indexing"
     assert row["total"] == 1
     assert row["done"] == 1
+
+
+async def _claimed_after_four_unexpected_attempts(pool: asyncpg.Pool, job_id: UUID) -> ClaimedJob:
+    await pool.execute("UPDATE jobs SET attempts = 4 WHERE id = $1", job_id)
+    job = await jobs.claim(pool, IMPORT_LEASE)
+    assert job is not None and job.attempts == 5
+    return job
+
+
+async def _expire_lease(pool: asyncpg.Pool, job_id: UUID) -> None:
+    await pool.execute(
+        "UPDATE jobs SET lease_until = clock_timestamp() - interval '1 second' WHERE id = $1",
+        job_id,
+    )
+
+
+async def _soft_delete(pool: asyncpg.Pool, document_id: UUID) -> None:
+    await pool.execute(
+        "UPDATE documents SET deleted_at = clock_timestamp() WHERE id = $1", document_id
+    )
+
+
+async def _job_row(pool: asyncpg.Pool, job_id: UUID) -> asyncpg.Record:
+    row = await pool.fetchrow(
+        "SELECT state, claim, attempts, outage_waits, reason_code, lease_until "
+        "FROM jobs WHERE id = $1",
+        job_id,
+    )
+    assert row is not None
+    return row
+
+
+async def _accepted_import(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    text: bytes,
+) -> tuple[Engine, Accepted, UUID]:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"fix4-{uuid4().hex[:6]}")
+    engine = make_engine(db_pool, client, alias_name, tmp_path)
+    accepted = await accept_upload(engine, LibraryScope(lib_id), Upload(_chunks(text), "f.txt"))
+    return engine, accepted, lib_id
+
+
+async def _finish_queued_import(engine: Engine, job_id: UUID) -> None:
+    await engine.pool.execute(
+        "UPDATE jobs SET run_after = clock_timestamp() - interval '1 second' WHERE id = $1",
+        job_id,
+    )
+    job = await jobs.claim(engine.pool, IMPORT_LEASE)
+    assert job is not None
+    await run_import(engine, job, embed_fn=_ok_embed)
+    assert (await _job_row(engine.pool, job_id))["state"] == "ready"
+
+
+@pytest.mark.asyncio
+async def test_outage_longer_than_the_lease_costs_no_attempt(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine, accepted, _ = await _accepted_import(db_pool, qdrant_env, tmp_path, b"long outage")
+    job = await _claimed_after_four_unexpected_attempts(db_pool, accepted.job_id)
+
+    async def shut_down_after_the_lease(*_args, **_kwargs):
+        await _expire_lease(db_pool, accepted.job_id)
+        raise asyncpg.AdminShutdownError("restart")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(run_mod, "_execute_import", shut_down_after_the_lease)
+        await run_import(engine, job, embed_fn=_ok_embed)
+
+    row = await _job_row(db_pool, accepted.job_id)
+    assert (row["state"], row["outage_waits"]) == ("queued", 1)
+    await _finish_queued_import(engine, accepted.job_id)
+
+
+@pytest.mark.asyncio
+async def test_claim_lost_after_failed_renewals_is_recorded_as_an_outage(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine, accepted, _ = await _accepted_import(db_pool, qdrant_env, tmp_path, b"renewals")
+    job = await _claimed_after_four_unexpected_attempts(db_pool, accepted.job_id)
+    renewal_failed = asyncio.Event()
+
+    async def failing_renew(*_args, **_kwargs):
+        renewal_failed.set()
+        raise asyncpg.PostgresConnectionError("db down")
+
+    async def lose_claim(*_args, **_kwargs):
+        await renewal_failed.wait()
+        await _expire_lease(db_pool, accepted.job_id)
+        raise jobs.LostClaim("lease ran out")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(lease_mod, "LEASE_RENEW_INTERVAL", 0.01)
+        patch.setattr(jobs, "renew", failing_renew)
+        patch.setattr(run_mod, "_execute_import", lose_claim)
+        async with asyncio.timeout(10):
+            await run_import(engine, job, embed_fn=_ok_embed)
+
+    row = await _job_row(db_pool, accepted.job_id)
+    assert (row["state"], row["outage_waits"]) == ("queued", 1)
+    await _finish_queued_import(engine, accepted.job_id)
+
+
+@pytest.mark.asyncio
+async def test_outage_of_a_job_claimed_by_someone_else_changes_nothing(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    engine, accepted, _ = await _accepted_import(db_pool, qdrant_env, tmp_path, b"taken over")
+    old_job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert old_job is not None
+    await _expire_lease(db_pool, accepted.job_id)
+    assert await jobs.claim(db_pool, IMPORT_LEASE) is not None
+    before = dict(await _job_row(db_pool, accepted.job_id))
+
+    with caplog.at_level(logging.INFO, logger="margin.imports.importing.errors"):
+        await record_db_outage(engine, old_job, None)
+
+    assert dict(await _job_row(db_pool, accepted.job_id)) == before
+    assert "Did not record DB outage" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_outage_is_recorded_while_the_worker_is_stopping(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    engine, accepted, _ = await _accepted_import(db_pool, qdrant_env, tmp_path, b"stopping")
+    job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert job is not None
+    stop = asyncio.Event()
+    stop.set()
+
+    await record_db_outage(engine, job, stop)
+
+    row = await _job_row(db_pool, accepted.job_id)
+    assert (row["state"], row["outage_waits"]) == ("queued", 1)
+
+
+@pytest.mark.asyncio
+async def test_deleted_document_out_of_attempts_ends_as_deleted(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    engine, accepted, lib_id = await _accepted_import(db_pool, qdrant_env, tmp_path, b"gone")
+    await _soft_delete(db_pool, accepted.document_id)
+    await db_pool.execute("UPDATE jobs SET attempts = 5 WHERE id = $1", accepted.job_id)
+    job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert job is not None
+
+    await run_import(engine, job, embed_fn=_ok_embed)
+
+    assert (await _job_row(db_pool, accepted.job_id))["state"] == "ready"
+    assert not (tmp_path / "libraries" / str(lib_id) / str(accepted.version_id)).exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error", [RuntimeError("boom"), PermanentImportError("missing_file", "The file is gone.")]
+)
+async def test_error_on_the_last_attempt_of_a_deleted_document_ends_as_deleted(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+) -> None:
+    engine, accepted, _ = await _accepted_import(db_pool, qdrant_env, tmp_path, b"deleted late")
+    job = await _claimed_after_four_unexpected_attempts(db_pool, accepted.job_id)
+
+    async def delete_then_fail(*_args, **_kwargs):
+        await _soft_delete(db_pool, accepted.document_id)
+        raise error
+
+    monkeypatch.setattr(run_mod, "_execute_import", delete_then_fail)
+    await run_import(engine, job, embed_fn=_ok_embed)
+
+    assert (await _job_row(db_pool, accepted.job_id))["state"] == "ready"
+
+
+@pytest.mark.asyncio
+async def test_failing_cleanup_of_a_deleted_document_is_retried_not_failed(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine, accepted, _ = await _accepted_import(db_pool, qdrant_env, tmp_path, b"cleanup")
+    await _soft_delete(db_pool, accepted.document_id)
+    await db_pool.execute("UPDATE jobs SET attempts = 5 WHERE id = $1", accepted.job_id)
+    job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert job is not None
+
+    async def broken_remove(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(engine.writer, "remove", broken_remove)
+    await run_import(engine, job, embed_fn=_ok_embed)
+
+    assert (await _job_row(db_pool, accepted.job_id))["state"] == "queued"
+
+
+@pytest.mark.asyncio
+async def test_collection_that_appears_before_publishing_gets_every_point_live(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    engine, accepted, _ = await _accepted_import(db_pool, qdrant_env, tmp_path, b"late building")
+    building = f"{alias_name}_77"
+    real_ensure = publishing_mod.ensure_indexed
+
+    async def register_building_afterwards(*args, **kwargs):
+        done = await real_ensure(*args, **kwargs)
+        await collections.create_qdrant_collection(client, building)
+        await db_pool.execute(
+            "INSERT INTO index_collections (name, state, profile) "
+            "VALUES ($1, 'building', $2::jsonb)",
+            building,
+            json.dumps(collections.expected_profile("nomic-embed-text:latest")),
+        )
+        return done
+
+    monkeypatch.setattr(publishing_mod, "ensure_indexed", register_building_afterwards)
+    job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert job is not None
+    await run_import(engine, job, embed_fn=_ok_embed)
+
+    points = await client.retrieve(collection_name=building, ids=[point_id(accepted.version_id, 0)])
+    assert [point.payload["live"] for point in points] == [True]
+
+
+@pytest.mark.asyncio
+async def test_upload_holds_the_version_file_lock_while_it_keeps_the_file(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"lock-{uuid4().hex[:6]}")
+    engine = make_engine(db_pool, client, alias_name, tmp_path)
+    real_keep = engine.files.keep
+    obtained: list[bool] = []
+
+    async def keep_and_probe(staged, library_id, version_id):
+        async with db_pool.acquire() as conn, conn.transaction():
+            obtained.append(
+                await conn.fetchval(
+                    "SELECT pg_try_advisory_xact_lock($1)",
+                    version_file_lock_key(library_id, version_id),
+                )
+            )
+        return await real_keep(staged, library_id, version_id)
+
+    monkeypatch.setattr(engine.files, "keep", keep_and_probe)
+    await accept_upload(engine, LibraryScope(lib_id), Upload(_chunks(b"locked"), "l.txt"))
+
+    assert obtained == [False]

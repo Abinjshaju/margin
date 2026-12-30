@@ -203,11 +203,14 @@ async def test_bulk_import_file_read_os_error_fails_file_instead_of_waiting(
         folder.mkdir()
         (folder / "bad.txt").write_text("unreadable later", encoding="utf-8")
 
-        async def broken_chunks(_path: Path):
-            raise bulk_mod.BulkFileError("I/O error")
-            yield b""
+        real_check = bulk_mod._check_entry
 
-        monkeypatch.setattr(bulk_mod, "_file_chunks", broken_chunks)
+        def check_then_remove(root: Path, path: Path, rel_posix: str):
+            checked = real_check(root, path, rel_posix)
+            path.unlink()  # so the real open in the upload fails
+            return checked
+
+        monkeypatch.setattr(bulk_mod, "_check_entry", check_then_remove)
         res = await import_folder(engine, lib_name, folder)
         assert res.failed == 1
         assert res.imported == 0

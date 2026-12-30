@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -12,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from margin.reading.pdf import PdfLimits, UnreadableDocument
-from margin.reading.sandbox import SandboxStopped, read_document
+from margin.reading.sandbox import SandboxStopped, _run_child, read_document
 from margin.reading.text import read_text
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -85,45 +86,74 @@ def test_sandbox_env_excludes_secrets(tmp_path: Path, monkeypatch: pytest.Monkey
     assert captured["start_new_session"] is True
 
 
+def test_reader_child_needs_the_parent_and_time_limit(tmp_path: Path) -> None:
+    sample = tmp_path / "in.txt"
+    sample.write_text("hello", encoding="utf-8")
+    output = tmp_path / "out.jsonl"
+
+    assert _run_child([str(sample), str(output), "text/plain", "10", "1000"]) == 1
+    assert not output.exists()
+
+
+def _is_running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 def test_child_exits_when_parent_is_killed(tmp_path: Path) -> None:
+    # A FIFO with no writer keeps a real reader child blocked while it opens its input.
+    blocked_input = tmp_path / "never.txt"
+    os.mkfifo(blocked_input)
     pid_file = tmp_path / "child.pid"
     parent_script = (
-        "import os, subprocess, sys, time\n"
+        "import asyncio\n"
         "from pathlib import Path\n"
-        "code = ("
-        "'import sys, time; "
-        "from margin.reading.sandbox import _start_child_watchdog; "
-        "_start_child_watchdog(int(sys.argv[1]), 30.0); "
-        "time.sleep(30)'"
-        ")\n"
-        "p = subprocess.Popen([sys.executable, '-c', code, str(os.getpid())])\n"
-        f"Path({str(pid_file)!r}).write_text(str(p.pid), encoding='utf-8')\n"
-        "time.sleep(30)\n"
+        "from margin.reading.sandbox import read_document\n"
+        "async def main():\n"
+        "    real_exec = asyncio.create_subprocess_exec\n"
+        "    async def recording_exec(*args, **kwargs):\n"
+        "        proc = await real_exec(*args, **kwargs)\n"
+        f"        Path({str(pid_file) + '.part'!r}).write_text(str(proc.pid))\n"
+        f"        Path({str(pid_file) + '.part'!r}).rename({str(pid_file)!r})\n"
+        "        return proc\n"
+        "    asyncio.create_subprocess_exec = recording_exec\n"
+        f"    await read_document(Path({str(blocked_input)!r}), 'text/plain', timeout_seconds=30)\n"
+        "asyncio.run(main())\n"
     )
     parent = subprocess.Popen(
         [sys.executable, "-c", parent_script],
         cwd=ROOT,
-        env={**os.environ, "PYTHON_DOTENV_DISABLED": "1", "PYTHONPATH": str(ROOT)},
+        env={
+            **os.environ,
+            "PYTHON_DOTENV_DISABLED": "1",
+            "PYTHONPATH": str(ROOT),
+            "TMPDIR": str(tmp_path),
+        },
     )
-    deadline = time.monotonic() + 5.0
-    while not pid_file.exists() and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert pid_file.exists()
-    child_pid = int(pid_file.read_text(encoding="utf-8"))
-
-    parent.kill()
-    parent.wait(timeout=5)
-
-    exit_deadline = time.monotonic() + 3.0
-    alive = True
-    while time.monotonic() < exit_deadline:
-        try:
-            os.kill(child_pid, 0)
+    child_pid = None
+    try:
+        deadline = time.monotonic() + 10.0
+        while not pid_file.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
-        except ProcessLookupError:
-            alive = False
-            break
-    assert not alive
+        child_pid = int(pid_file.read_text(encoding="utf-8"))
+        time.sleep(1.0)
+        assert _is_running(child_pid)
+
+        parent.kill()
+        parent.wait(timeout=5)
+
+        exit_deadline = time.monotonic() + 3.0
+        while _is_running(child_pid) and time.monotonic() < exit_deadline:
+            time.sleep(0.05)
+        assert not _is_running(child_pid)
+    finally:
+        parent.kill()
+        parent.wait(timeout=5)
+        if child_pid is not None and _is_running(child_pid):
+            os.kill(child_pid, signal.SIGKILL)
 
 
 def test_group_signal_does_not_kill_sandbox_child(tmp_path: Path) -> None:

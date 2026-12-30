@@ -126,6 +126,7 @@ async def retry_later(
     reason: str,
     *,
     count_outage: bool = False,
+    require_lease: bool = True,
 ) -> bool:
     step = (job.outage_waits + 1) if count_outage else max(1, job.attempts - job.outage_waits)
     delay = retry_delay(step)
@@ -141,7 +142,7 @@ async def retry_later(
         WHERE id = $1
           AND claim = $2
           AND state = 'processing'
-          AND lease_until > clock_timestamp()
+          AND (NOT $7 OR lease_until > clock_timestamp())
         RETURNING id
         """,
         job.id,
@@ -150,6 +151,7 @@ async def retry_later(
         reason,
         delay,
         count_outage,
+        require_lease,
     )
     return row is not None
 

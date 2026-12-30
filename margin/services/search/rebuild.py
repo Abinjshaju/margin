@@ -142,7 +142,7 @@ async def _prepare_building_collection(
             await conn.execute(
                 "UPDATE index_collections SET state = 'retired' WHERE name = $1", b_name
             )
-            if exists and b_name != alias_target:
+            if exists:
                 async with qdrant_call():
                     await client.delete_collection(b_name)
 
