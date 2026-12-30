@@ -94,4 +94,13 @@ For comparison, raw pypdfium2 in fresh processes this round found 40/42 facts (0
 
 PyMuPDF, PyMuPDF4LLM, pdfplumber, `margin/services/extraction.py`, and the PyMuPDF warning filters were removed, and `uv lock --offline` updated the lock. `scripts/compare_pdf_readers.py` now runs `--reader reader` (this implementation) and `--reader pypdfium2` (raw pypdfium2); the removed readers' options are gone.
 
-A second, unseen set of documents will be written by another author; its section is intentionally left out of this document.
+A second set of documents, written by another author, is reported below.
+
+## Unseen documents
+
+A second set of eight documents with 69 facts was written by another author before this reader was finished and was not shown to its author:
+
+- **Old reader (`margin.services.extraction`)**: 46/69 facts found (18 of its 23 misses came from one justified page that it read as a table).
+- **New reader (`margin.reading.pdf`)**: 67/69 facts found; both misses are compounds broken at their own hyphen (`cost-effective` and `twenty-four`).
+
+The counts were first taken before the last changes to the reader (stricter table detection, owner-only passwords, soft hyphens) and were the same afterwards.

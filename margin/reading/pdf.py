@@ -28,7 +28,8 @@ _LIGATURE_TABLE = str.maketrans(
     {chr(code): unicodedata.normalize("NFKC", chr(code)) for code in range(0xFB00, 0xFB07)}
 )
 _CONTROL_CATEGORIES = {"Cc", "Cf"}
-_COLUMN_ALIGNMENT_TOLERANCE = 8.0
+_COLUMN_ALIGNMENT_TOLERANCE = 2.0
+_MIN_TABLE_ROWS = 3
 _MIN_CELL_GAP_RATIO = 1.5
 _MIN_CELL_GAP = 6.0
 
@@ -76,6 +77,8 @@ def _replace_plain_hyphen_break(match: re.Match[str]) -> str:
 def _normalize_page_text(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = text.translate(_LIGATURE_TABLE)
+    text = text.replace(_PDFIUM_HYPHEN_BREAK + "\n", "").replace(_PDFIUM_HYPHEN_BREAK, "")
+    text = text.replace("\u00ad\n", "").replace("\u00ad", "")
     text = "".join(
         " " if character == "\t" else character
         for character in text
@@ -83,7 +86,6 @@ def _normalize_page_text(text: str) -> str:
         or character == "\t"
         or unicodedata.category(character) not in _CONTROL_CATEGORIES
     )
-    text = text.replace(_PDFIUM_HYPHEN_BREAK + "\n", "").replace(_PDFIUM_HYPHEN_BREAK, "")
     # PDFium converts most trailing hyphens to U+FFFE. Some PDFs still produce a
     # plain hyphen at a line break; join it only before a lowercase continuation.
     # A genuine compound broken at its hyphen (for example "well-\nknown") loses
@@ -166,16 +168,16 @@ def _text_lines(text_page: Any, raw_text: str) -> list[_Line]:
     return lines
 
 
-def _line_has_same_columns(reference: _Line, candidate: _Line) -> bool:
-    if len(reference.cells) < 2 or len(candidate.cells) != len(reference.cells):
-        return False
-    for left_cell, right_cell in zip(reference.cells, candidate.cells, strict=True):
-        left_center = (left_cell.left + left_cell.right) / 2
-        right_center = (right_cell.left + right_cell.right) / 2
-        if not (
-            abs(left_cell.left - right_cell.left) <= _COLUMN_ALIGNMENT_TOLERANCE
-            or abs(left_cell.right - right_cell.right) <= _COLUMN_ALIGNMENT_TOLERANCE
-            or abs(left_center - right_center) <= _COLUMN_ALIGNMENT_TOLERANCE
+def _columns_aligned(block: list[_Line]) -> bool:
+    num_cols = len(block[0].cells)
+    for col in range(num_cols):
+        lefts = [row.cells[col].left for row in block]
+        rights = [row.cells[col].right for row in block]
+        centers = [(row.cells[col].left + row.cells[col].right) / 2.0 for row in block]
+        if (
+            max(lefts) - min(lefts) > _COLUMN_ALIGNMENT_TOLERANCE
+            and max(rights) - min(rights) > _COLUMN_ALIGNMENT_TOLERANCE
+            and max(centers) - min(centers) > _COLUMN_ALIGNMENT_TOLERANCE
         ):
             return False
     return True
@@ -187,10 +189,14 @@ def _table_lines_at(lines: list[_Line], start: int) -> tuple[list[_Line], int] |
         return None
     block = [first]
     index = start + 1
-    while index < len(lines) and _line_has_same_columns(first, lines[index]):
+    while (
+        index < len(lines)
+        and len(lines[index].cells) == len(first.cells)
+        and _columns_aligned([*block, lines[index]])
+    ):
         block.append(lines[index])
         index += 1
-    if len(block) < 2:
+    if len(block) < _MIN_TABLE_ROWS:
         return None
     return block, index
 
@@ -214,8 +220,9 @@ def _render_lines(lines: list[_Line]) -> str:
             output.extend(_markdown_table_lines(block))
             index = next_index
             continue
-        if lines[index].text.strip():
-            output.append(lines[index].text)
+        plain = re.sub(r"[ \t]+", " ", lines[index].text).strip()
+        if plain:
+            output.append(plain)
         index += 1
     return "\n".join(output)
 
@@ -270,8 +277,6 @@ def read_pdf(contents: bytes, limits: PdfLimits) -> list[Page]:
         raise UnreadableDocument(_DAMAGED_REASON) from exc
 
     try:
-        if pdfium.raw.FPDF_GetSecurityHandlerRevision(document.raw) != -1:
-            raise UnreadableDocument(_ENCRYPTED_REASON)
         return _read_pages(document, limits)
     except UnreadableDocument:
         raise

@@ -229,3 +229,118 @@ print(json.dumps({"peak_mib": round(peak_mib, 1)}))
     peak_mib = json.loads(completed.stdout.strip().splitlines()[-1])["peak_mib"]
 
     assert peak_mib < 150, f"reading fixtures peaked at {peak_mib} MiB"
+
+
+def test_pdf_that_only_forbids_printing_is_read() -> None:
+    buffer = BytesIO()
+    encryption = StandardEncryption(
+        "",
+        ownerPassword="owner-secret",
+        canPrint=0,
+        canCopy=0,
+        canModify=0,
+        canAnnotate=0,
+    )
+    c = Canvas(buffer, encrypt=encryption)
+    c.drawString(72, 720, "Owner-only restricted text")
+    c.showPage()
+    c.save()
+
+    pages = read_pdf(buffer.getvalue(), PdfLimits())
+    assert len(pages) == 1
+    assert "Owner-only restricted text" in pages[0]["text"]
+
+
+def test_pdf_that_needs_a_password_is_rejected() -> None:
+    with pytest.raises(UnreadableDocument) as error:
+        read_pdf(_encrypted_pdf(), PdfLimits())
+    assert "encrypted" in error.value.reason.lower()
+
+
+def test_justified_prose_is_not_a_table() -> None:
+    buffer = BytesIO()
+    c = Canvas(buffer, pagesize=(612, 792))
+    c.setFont("Helvetica", 10)
+    rows = [
+        [
+            (72, "ambient"),
+            (135, "ventilation"),
+            (215, "rates"),
+            (265, "above"),
+            (315, "12"),
+            (350, "ACH"),
+        ],
+        [
+            (72, "reduced"),
+            (142, "peak"),
+            (198, "particulate"),
+            (280, "load"),
+            (322, "by"),
+            (355, "38%."),
+        ],
+        [
+            (72, "ambient"),
+            (132, "filtering"),
+            (212, "lowered"),
+            (268, "ozone"),
+            (318, "by"),
+            (348, "19%."),
+        ],
+        [
+            (72, "exhaust"),
+            (140, "airflow"),
+            (208, "exceeded"),
+            (272, "target"),
+            (325, "in"),
+            (352, "tests."),
+        ],
+    ]
+    for idx, words in enumerate(rows):
+        y = 700 - idx * 16
+        for x, word in words:
+            c.drawString(x, y, word)
+    c.showPage()
+    c.save()
+
+    pages = read_pdf(buffer.getvalue(), PdfLimits())
+    text = pages[0]["text"]
+    assert "|" not in text
+    assert "ambient ventilation rates above 12 ACH" in text
+    assert "reduced peak particulate load by 38%." in text
+
+
+def test_table_with_right_aligned_numbers_is_kept() -> None:
+    buffer = BytesIO()
+    c = Canvas(buffer, pagesize=(612, 792))
+    c.setFont("Helvetica", 10)
+    rows = [
+        ("Region", "Revenue", "Units"),
+        ("North America", "4,820", "118"),
+        ("Europe", "3,140", "94"),
+        ("Asia Pacific", "2,650", "81"),
+    ]
+    for idx, (col1, col2, col3) in enumerate(rows):
+        y = 700 - idx * 16
+        c.drawString(72, y, col1)
+        c.drawRightString(280, y, col2)
+        c.drawRightString(360, y, col3)
+    c.showPage()
+    c.save()
+
+    pages = read_pdf(buffer.getvalue(), PdfLimits())
+    lines = [line.strip() for line in pages[0]["text"].splitlines() if line.strip()]
+    assert any(_markdown_cells(line) == ["North America", "4,820", "118"] for line in lines)
+
+
+def test_soft_hyphen_at_line_end_joins_and_drops_elsewhere() -> None:
+    from margin.reading.pdf import _normalize_page_text
+
+    assert (
+        _normalize_page_text("inter\u00ad\nnational co\u00adoperation")
+        == "international cooperation"
+    )
+    pages = read_pdf(
+        _pdf_with_lines("inter\u00ad", "national co\u00adoperation", font=TEST_FONT),
+        PdfLimits(),
+    )
+    assert "international cooperation" in pages[0]["text"]
