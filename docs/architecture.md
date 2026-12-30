@@ -37,30 +37,26 @@ Routes translate HTTP but delegate domain work to `imports/`, `services/` and `s
 - `chunking.py`: page-local character baseline and optional token-bounded chunks.
 - `tokens.py`: cloned untruncated tokenizer, counts and exact prefixes.
 - `ranker.py`: shared FlashRank model lifecycle.
-- `records.py`: typed page, indexed chunk and candidate contracts shared by services.
+- `records.py`: typed page, candidate and citation contracts shared by services.
 - `search/config.py`: frozen retrieval switches, `RetrievalConfig.baseline()`, and `RetrievalConfig.app_default()` (`chars-4000`, `whitespace`).
-- `search/index.py`: `SearchIndex` and the `ChromaBm25Index` adapter for storage and candidate searches.
-- `search/bm25_cache.py`: process-wide LRU cache (8 scopes) for BM25 indexes, invalidated on add/delete or all-documents count changes.
-- `search/keywords.py`: whitespace baseline and optional normalized keyword tokenization.
+- `search/index.py`: the `SearchIndex` protocol; `search/qdrant_index.py` implements it with Qdrant and Postgres.
+- `search/collections.py`, `rebuild.py`, `index_check.py`: the Qdrant collection, its rebuild and its check.
+- `search/keywords.py`, `sparse.py`: word splitting and BM25 word weights.
 - `search/fusion.py`: pure reciprocal rank fusion.
 - `search/reranking.py`: FlashRank scoring and existing fused-order fallback.
 - `search/pipeline.py`: search coordination, reranking status and stage timings.
 - `retrieval.py`: `retrieve` returns search items/status/timings for the answers route.
 - `generation.py`: prompt construction, citation metadata, LLM generation, and SSE formatting.
 
-The public search contracts (`RetrievalConfig`, `SearchIndex`, `ChromaBm25Index`,
+The public search contracts (`RetrievalConfig`, `SearchIndex`,
 `SearchResult`, `search`) are exported from `margin.services.search`. Callers that
 need explicit configuration use `search`, as the search route does. Chunking uses `chunk_text` in `chunking.py`; the app defaults to `chars-4000` via `RetrievalConfig.app_default()`.
 
-Ingestion builds chunk records with text, document ID, filename, 1-indexed page
-and chunk ID, then writes them through the index adapter. The adapter depends on
-its supplied Chroma collection, keeping storage queries separate from search
-orchestration without importing ingestion or retrieval. Retrieval depends on the
-vector store rather than ingestion; fusion has no provider or storage imports.
+Every index call takes a `SearchScope` (library, access groups and optional documents), so a
+search can't leave its library. Fusion has no provider or storage imports.
 
 Search can run keyword-only or dense-only, or accept a precomputed query vector.
-Keyword-only search does not embed questions, and dense-only search does not
-construct BM25. The application uses `RetrievalConfig.app_default()` (`chars-4000` chunking, `whitespace` keyword tokenization, `steps=True`, `expand=True`, and `DEFAULT_PASSAGES=8` matching places by default; `RetrievalConfig.baseline()` keeps the original Stage 1 pipeline with `steps=False` and `expand=False`). Token chunking and normalized keyword options remain available but did not improve answers in our tests (see `docs/evaluation/stage-1.md`). Internal
+Keyword-only search does not embed questions. The application uses `RetrievalConfig.app_default()` (`chars-4000` chunking, `steps=True`, `expand=True`, and `DEFAULT_PASSAGES=8` matching places by default; `RetrievalConfig.baseline()` keeps the original Stage 1 pipeline with `steps=False` and `expand=False`). Token chunking remains available but did not improve answers in our tests (see `docs/evaluation/stage-1.md`). Internal
 `reranked` is `True` on reranking success, `False` on reranking failure with the
 existing fused-order fallback, and `None` when reranking is off or unnecessary.
 Timings are internal milliseconds for embedding, dense search, keyword search,
@@ -97,17 +93,11 @@ time and clients are cached per resolved endpoint. See
 
 The API keeps libraries, keys, documents, versions, jobs and passages in Postgres, vectors in Qdrant, and original files under `MARGIN_DATA_DIR`. There is no user table or conversation store.
 
-Evaluation still uses a Chroma index under `data/chroma` (`evals/chroma/`). The default embedding model (`text-embedding-3-small`) retains the
-`margin_documents` collection, and `nomic-embed-text:latest` aliases
-`nomic-embed-text`. Plain lowercase alphanumeric/single-hyphen model IDs (up to
-46 characters) use `margin_documents_<model>`. Any other model ID uses
-`margin_documents_<slug>_<hash8>`, combining a bounded lowercase slug, an
-underscore separator that plain names cannot contain, and an 8-character SHA-256
-prefix of the full ID (or `margin_documents__<hash12>` when the slug is empty), so
-punctuation- or case-distinct IDs cannot collide. Switching embedding models
-selects a separate collection; upload documents again to index them with the new
-model. Switching back restores access to the previous model's index. Opening a
-collection resolves only the model name and requires no API credentials.
+The Qdrant collection (`margin_passages_<n>`, reached through the alias `margin_passages`)
+records its embedding model. Changing the model means importing the documents again.
+
+Evaluation fills its own library of the same engine, in a separate database; see
+[Testing and evaluation](testing.md#retrieval-runner).
 
 The browser holds:
 

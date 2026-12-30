@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-import math
-from collections import Counter
-
-from rank_bm25 import BM25Okapi
+import pytest
 
 from margin.services.search import sparse
-from margin.services.search.keywords import keyword_tokens
 from margin.services.search.sparse import sparse_document, sparse_query, term_id
 
 
@@ -18,42 +14,23 @@ def test_term_ids_are_stable() -> None:
     assert term_id("margin") == 1052539432
 
 
-def test_sparse_scores_match_bm25_order_on_a_small_corpus() -> None:
-    docs = [
-        "revenue revenue margin grew strongly in north america",
-        "revenue fell slightly in europe",
-        "operating margin stabilized",
-        "factory equipment maintenance schedule",
-        "warehouse logistics and safety checklist",
-    ]
-    question = "revenue margin"
+def test_weights_are_bm25_term_weights_with_a_fixed_average_length() -> None:
+    tokens = ["revenue", "revenue", "margin", "grew", "strongly", "in", "north", "america"]
+    vector = sparse_document(" ".join(tokens))
+    weights = dict(zip(vector.indices, vector.values, strict=True))
 
-    tokenized = [keyword_tokens(doc, "whitespace") for doc in docs]
-    bm25 = BM25Okapi(tokenized)
-    bm25_scores = bm25.get_scores(keyword_tokens(question, "whitespace"))
-    bm25_order = sorted(range(len(docs)), key=lambda i: bm25_scores[i], reverse=True)
+    length_factor = 1.5 * (1 - 0.75 + 0.75 * len(tokens) / 345)
+    assert weights[term_id("revenue")] == pytest.approx(2 * 2.5 / (2 + length_factor))
+    assert weights[term_id("margin")] == pytest.approx(1 * 2.5 / (1 + length_factor))
+    assert vector.indices == sorted(vector.indices)
 
-    # Simulate Qdrant IDF over the same corpus: ln((N - df + 0.5) / (df + 0.5) + 1)
-    n_docs = len(docs)
-    df: Counter[int] = Counter()
-    doc_vecs = [sparse_document(doc) for doc in docs]
-    for vec in doc_vecs:
-        for idx in vec.indices:
-            df[idx] += 1
 
-    q_vec = sparse_query(question)
-    q_map = dict(zip(q_vec.indices, q_vec.values, strict=True))
-    sparse_scores = []
-    for vec in doc_vecs:
-        score = 0.0
-        for idx, val in zip(vec.indices, vec.values, strict=True):
-            if idx in q_map:
-                idf = math.log((n_docs - df[idx] + 0.5) / (df[idx] + 0.5) + 1.0)
-                score += val * q_map[idx] * idf
-        sparse_scores.append(score)
-
-    sparse_order = sorted(range(len(docs)), key=lambda i: sparse_scores[i], reverse=True)
-    assert sparse_order[:3] == bm25_order[:3]
+def test_a_repeated_question_word_counts_twice() -> None:
+    query = sparse_query("Revenue revenue margin")
+    assert dict(zip(query.indices, query.values, strict=True)) == {
+        term_id("revenue"): 2.0,
+        term_id("margin"): 1.0,
+    }
 
 
 def test_empty_and_colliding_term_ids(monkeypatch) -> None:

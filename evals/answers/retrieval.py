@@ -10,7 +10,6 @@ from evals.options import RunOptions
 from evals.records import Question
 from evals.search.embed_cache import EmbeddingCache, ModelUnavailable
 from evals.search.indexing import BuiltIndex
-from evals.search.remembering import EVAL_SCOPE
 from evals.search.scoring import validate_reranking
 from margin.services.generation import prompt_fits_budget
 from margin.services.planning import (
@@ -86,7 +85,7 @@ async def _retrieve_one_question(
     prompt_budget: int | None,
     plan_fn: PlanFn,
 ) -> list[Candidate]:
-    has_passages = await built.index.has_passages(EVAL_SCOPE)
+    has_passages = await built.index.has_passages(built.scope)
     planned_queries, plan_failed = await _get_or_create_plan(
         question, options, 1 if has_passages else 0, saved_plans, log, plan_fn
     )
@@ -99,7 +98,7 @@ async def _retrieve_one_question(
             question.text,
             planned_queries,
             search_k,
-            EVAL_SCOPE,
+            built.scope,
             options.retrieval_config,
             built.index,
             query_vectors=vectors,
@@ -108,7 +107,7 @@ async def _retrieve_one_question(
         result = await search(
             question.text,
             search_k,
-            EVAL_SCOPE,
+            built.scope,
             options.retrieval_config,
             built.index,
             vectors.get(question.text),
@@ -119,7 +118,7 @@ async def _retrieve_one_question(
         assert prompt_budget is not None
         items = await expand_matches(
             items,
-            EVAL_SCOPE,
+            built.scope,
             built.index,
             fits=partial(prompt_fits_budget, question.text, max_tokens=prompt_budget),
             max_matches=options.passages,

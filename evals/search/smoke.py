@@ -1,4 +1,4 @@
-"""Tiny invented data through real chunking, Chroma/BM25, fusion and scoring."""
+"""Tiny invented data through real chunking, fusion and scoring."""
 
 import asyncio
 import json
@@ -16,9 +16,9 @@ from evals.records import Document, Question
 from evals.results import RunLog
 from evals.search.embed_cache import EmbeddingCache
 from evals.search.execution import Execution, execute
-from evals.search.indexing import IndexBuild, build_index
+from evals.search.indexing import build_index
+from evals.search.store import MemoryStore
 from margin.services.providers import ModelEndpoint
-from margin.services.search.config import TokenizerMode
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "smoke.json"
 
@@ -65,17 +65,16 @@ async def _smoke(data_dir: Path, fixture: dict[str, Any], options: RunOptions) -
         patch("margin.services.search.reranking.get_flashrank_ranker", return_value=FakeRanker()),
         EmbeddingCache(data_dir / "vectors.sqlite3") as cache,
     ):
-        built = await build_index(documents, IndexBuild(options, endpoint, cache, identity, None))
+        store = MemoryStore(cache.document_embedder(endpoint, options.max_cost))
+        built = await build_index(documents, options, endpoint.model, store, None)
         log = RunLog(data_dir / "raw.jsonl", identity)
         return await execute(Execution(built, questions, options, endpoint, cache, log))
 
 
-def run_smoke(
-    *, chunking: str = "chars-4000", tokenizer: TokenizerMode = "whitespace"
-) -> dict[str, Any]:
+def run_smoke(*, chunking: str = "chars-4000") -> dict[str, Any]:
     fixture = json.loads(FIXTURE.read_text())
     with tempfile.TemporaryDirectory(prefix="margin-smoke-", dir=Path.cwd()) as directory:
-        options = RunOptions(data_dir=Path(directory), chunking=chunking, tokenizer=tokenizer)
+        options = RunOptions(data_dir=Path(directory), chunking=chunking)
         summary = asyncio.run(_smoke(Path(directory), fixture, options))
     for setup in summary["setups"].values():
         if setup["means"]["recall@5"] != 1.0 or setup["means"]["mrr@10"] != 1.0:

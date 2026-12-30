@@ -1,7 +1,6 @@
 import pytest
 from pydantic import ValidationError
 
-from evals.chroma.ingestion import _validated_pdf_filename
 from margin.api.schemas import SearchRequest
 from margin.errors import UnsupportedType
 from margin.reading.formats import detect_format
@@ -28,8 +27,3 @@ def test_default_cors_origins_are_local(monkeypatch: pytest.MonkeyPatch) -> None
 def test_pdf_extension_without_pdf_signature_is_rejected() -> None:
     with pytest.raises(UnsupportedType, match="valid PDF"):
         detect_format("untrusted.pdf", b"not actually a pdf")
-
-
-def test_evaluation_upload_rejects_a_false_pdf() -> None:
-    with pytest.raises(Exception, match="valid PDF"):
-        _validated_pdf_filename("untrusted.pdf", b"not actually a pdf")

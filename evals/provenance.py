@@ -60,7 +60,7 @@ def provider_fingerprint(base_url: str | None) -> str:
 
 
 def provider_dir(data_dir: Path, base_url: str | None) -> Path:
-    """Isolate cached embeddings and Chroma indexes per provider endpoint."""
+    """Isolate cached embeddings per provider endpoint."""
     return data_dir / "providers" / provider_fingerprint(base_url)[:16]
 
 
@@ -90,10 +90,9 @@ def provenance(
         "libraries": {
             name: version(name)
             for name in (
-                "chromadb",
                 "flashrank",
                 "openai",
-                "rank-bm25",
+                "qdrant-client",
                 "pypdfium2",
                 "pyarrow",
                 "tokenizers",

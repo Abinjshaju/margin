@@ -3,15 +3,14 @@ from __future__ import annotations
 import asyncio
 from uuid import UUID
 
-import chromadb
 import pytest
 
+from evals.search.store import MemoryIndex
 from margin.scope import LibraryScope, SearchScope
 from margin.services import generation, retrieval
-from margin.services.records import Candidate, IndexedChunk
+from margin.services.records import Candidate
 from margin.services.search.config import RetrievalConfig
 from margin.services.search.expansion import expand_matches
-from margin.services.search.index import ChromaBm25Index
 
 _SCOPE = SearchScope(library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000000")))
 
@@ -246,20 +245,18 @@ def test_prompt_budget_shrink_and_stop_always_returns_first_match(tokenizer) -> 
     assert selected[1]["text"] == "d1 match"
 
 
-def test_one_document_scope_never_reads_another_document(tmp_path) -> None:
-    client = chromadb.PersistentClient(path=str(tmp_path / "chroma"))
-    collection = client.get_or_create_collection(name="doc_chunks_scope_test")
-    index = ChromaBm25Index(collection, tokenizer="whitespace")
-    chunks: list[IndexedChunk] = [
-        {"document_id": "doc-a", "filename": "a.pdf", "page": 1, "chunk_id": 2, "text": "A2"},
-        {"document_id": "doc-a", "filename": "a.pdf", "page": 1, "chunk_id": 0, "text": "A0"},
-        {"document_id": "doc-b", "filename": "b.pdf", "page": 1, "chunk_id": 0, "text": "B0"},
-    ]
-    index.add(chunks, [[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+def test_one_document_scope_never_reads_another_document() -> None:
+    allowed, other = UUID(int=1), UUID(int=2)
+    index = MemoryIndex()
+    index.add(
+        [_cand(str(allowed), 2, "A2"), _cand(str(allowed), 0, "A0"), _cand(str(other), 0, "B0")],
+        [[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+    )
+    scope = SearchScope(library=_SCOPE.library, document_ids=(allowed,))
 
-    got = asyncio.run(index.document_chunks(_SCOPE, "doc-a"))
+    got = asyncio.run(index.document_chunks(scope, str(allowed)))
     assert [c["chunk_id"] for c in got] == [0, 2]
-    assert all(c["document_id"] == "doc-a" for c in got)
+    assert asyncio.run(index.document_chunks(scope, str(other))) == []
 
 
 def test_citation_numbers_equal_source_order(tokenizer) -> None:

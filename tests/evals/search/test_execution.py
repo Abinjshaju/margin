@@ -14,10 +14,12 @@ from evals.results import RunLog
 from evals.search import embed_cache, execution, indexing, preparation, runner
 from evals.search.embed_cache import EmbeddingCache
 from evals.search.indexing import BuiltIndex
+from evals.search.remembering import OFFLINE_SCOPE
 from evals.search.smoke import FakeRanker
 from evals.setups import SETUPS
 from margin.services.providers import ModelEndpoint
 from margin.services.search import pipeline, reranking
+from tests.evals.offline import use_memory_library
 
 
 @pytest.fixture
@@ -45,6 +47,7 @@ def offline_run(tmp_path, monkeypatch):
         sample_ids_sha256=ids_hash(["a", "b"]),
         source_counts={"wiki": 2},
     )
+    use_memory_library(monkeypatch, runner)
     monkeypatch.setattr(preparation, "load_manifest", lambda: description)
     monkeypatch.setattr(runner, "load_manifest", lambda: description)
     monkeypatch.setattr(runner, "load_questions", lambda *args: questions)
@@ -209,7 +212,7 @@ def test_speed_pass_runs_first_30_questions_without_candidate_or_embedding_cache
         dense_search=AsyncMock(return_value=items),
         keyword_search=AsyncMock(return_value=[]),
     )
-    built = BuiltIndex(index, 2, 0, tmp_path / "complete.json")
+    built = BuiltIndex(index, OFFLINE_SCOPE, 2, 0)
     questions = [Question(f"q{i}", "unscorable", f"question{i}", (), "", ()) for i in range(35)]
     live = AsyncMock(return_value=[[0.1]])
     monkeypatch.setattr(pipeline, "embed_texts", live)
@@ -302,6 +305,7 @@ def test_chunking_reaches_every_setup_and_isolates_index_and_run_identity(
     tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
     monkeypatch.setattr(tokens, "load_tokenizer", lambda: tokenizer)
     directory, _, _ = offline_run
+    opened = use_memory_library(monkeypatch, runner)
     original = execution.search
     seen = []
 
@@ -330,47 +334,7 @@ def test_chunking_reaches_every_setup_and_isolates_index_and_run_identity(
     assert settings["chunking"] == chunking
     assert all(config["chunking"] == chunking for config in settings["setups"].values())
     assert results.fingerprint(summary["provenance"]) != before
-    assert len(list((directory / "providers").glob("*/indices/*/complete.json"))) == 2
-
-
-def test_tokenizer_changes_run_identity_and_search_without_rebuilding_storage(
-    offline_run, monkeypatch
-) -> None:
-    from dataclasses import replace
-
-    from margin.services.search import ChromaBm25Index
-
-    directory, cached, _ = offline_run
-    options = RunOptions(data_dir=directory, variant="keyword-baseline")
-    baseline = json.loads(runner.run(options).read_text())
-    marker = next((directory / "providers").glob("*/indices/*/complete.json"))
-    stored_marker = (marker.read_bytes(), marker.stat().st_mtime_ns)
-    cached.reset_mock()
-    add = Mock(side_effect=AssertionError("Tokenizer mode must not rebuild stored chunks"))
-    monkeypatch.setattr(ChromaBm25Index, "add", add)
-    normalized = replace(options, tokenizer="normalized")
-    with pytest.raises(ValueError, match="fingerprint"):
-        runner.run(normalized)
-    seen = []
-    original = execution.search
-
-    async def capture(question, k, document_id, config, index, query_vector=None):
-        base = getattr(index, "index", index)
-        seen.append((config.tokenizer, base.tokenizer))
-        return await original(question, k, document_id, config, index, query_vector)
-
-    monkeypatch.setattr(execution, "search", capture)
-    result = runner.run(replace(normalized, variant="keyword-normalized"))
-    summary = json.loads(result.read_text())
-    settings = summary["provenance"]["settings"]
-    assert baseline["provenance"]["settings"]["tokenizer"] == "whitespace"
-    assert settings["tokenizer"] == "normalized"
-    assert all(config["tokenizer"] == "normalized" for config in settings["setups"].values())
-    assert len(seen) == 12 and set(seen) == {("normalized", "normalized")}
-    assert list((directory / "providers").glob("*/indices/*/complete.json")) == [marker]
-    assert (marker.read_bytes(), marker.stat().st_mtime_ns) == stored_marker
-    add.assert_not_called()
-    cached.assert_not_awaited()
+    assert len(set(opened)) == 2
 
 
 def test_run_options_are_frozen_and_keep_baseline_defaults() -> None:

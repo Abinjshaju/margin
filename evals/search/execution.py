@@ -11,7 +11,7 @@ from evals.records import Question
 from evals.results import RunLog, summarize
 from evals.search.embed_cache import EmbeddingCache, model_call
 from evals.search.indexing import BuiltIndex
-from evals.search.remembering import EVAL_SCOPE, RememberingIndex
+from evals.search.remembering import RememberingIndex
 from evals.search.scoring import score_question, validate_reranking
 from evals.setups import configured_setups
 from margin.services.providers import ModelEndpoint
@@ -31,6 +31,7 @@ class Execution:
 async def _quality(context: Execution) -> None:
     setups = configured_setups(context.options.retrieval_config)
     remembered = RememberingIndex(context.built.index)
+    scope = context.built.scope
     for question in context.questions:
         if not question.expected_doc_ids:
             continue
@@ -39,13 +40,13 @@ async def _quality(context: Execution) -> None:
         for name in context.options.setups:
             if (question.id, name) in context.log.finished:
                 continue
-            if setups[name].dense and vector is None and await remembered.has_passages(EVAL_SCOPE):
+            if setups[name].dense and vector is None and await remembered.has_passages(scope):
                 vector = (
                     await context.cache.embed(
                         [question.text], "query", context.endpoint, context.options.max_cost
                     )
                 )[0]
-            result = await search(question.text, 25, EVAL_SCOPE, setups[name], remembered, vector)
+            result = await search(question.text, 25, scope, setups[name], remembered, vector)
             context.log.append(score_question(question, name, result))
 
 
@@ -55,7 +56,7 @@ async def _timed_search(context: Execution, question: Question) -> SearchResult:
         lambda: search(
             question.text,
             25,
-            EVAL_SCOPE,
+            context.built.scope,
             configured_setups(context.options.retrieval_config)["hybrid-rerank"],
             context.built.index,
         )

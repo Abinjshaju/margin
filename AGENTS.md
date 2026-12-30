@@ -20,24 +20,20 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `margin/imports/`, `margin/worker/`, `margin/storage/`: upload acceptance, background import and deletion, and Postgres and file storage.
 - `tests/test_api_contract.py`, `tests/integration/test_api_*.py`, `test_isolation.py`: API rules without and with the test databases; every new route must be added to `test_isolation.py`.
 - `margin/services/providers.py`: model settings, clients and embeddings.
-- `evals/chroma/`: the earlier single-library Chroma ingestion and retrieval, used only by evaluation.
+- `evals/search/library.py`: the benchmark as a library of the real engine; `store.py` holds the offline stand-in; `evals/live.py` asks a running Margin over its API.
 - `margin/reading/pdf.py`: page-preserving pypdfium2 PDF extraction with line-end word joins, ligature normalisation, and Markdown tables.
 - `margin/services/chunking.py`: `chunk_text` character baseline and token options; app defaults to `chars-4000` via `RetrievalConfig.app_default()`.
 - `margin/services/tokens.py`, `ranker.py`: cloned untruncated tokenizer and shared FlashRank lifecycle.
 - `tests/test_chunking.py`: offline token limits, Unicode, tables and reranking budgets.
-- `margin/services/search/`: configuration, index adapter, BM25 cache, keyword tokens, fusion, reranking and pipeline; `rebuild.py` and `index_check.py` rebuild and check the Qdrant collection.
+- `margin/services/search/`: configuration, Qdrant index, keyword weights, fusion, reranking and pipeline; `rebuild.py` and `index_check.py` rebuild and check the Qdrant collection.
 - `margin/cli/`: the `margin` command; `margin/imports/bulk.py` holds the folder import.
-- `margin/services/search/bm25_cache.py`: process-wide LRU cache (8 scopes) for BM25 indexes.
-- `tests/test_bm25_cache.py`: offline BM25 cache reuse, invalidation, eviction and concurrency tests.
-- `margin/services/search/keywords.py`: whitespace baseline and optional normalized keyword matching (app defaults to `whitespace` via `RetrievalConfig.app_default()`).
-- `tests/test_keyword_tokens.py`: offline keyword rules, empty inputs and index matching.
 - `margin/services/retrieval.py`: `retrieve` returns search results for the answers route.
-- `margin/services/records.py`: typed page, indexed chunk and candidate contracts.
+- `margin/services/records.py`: typed page, candidate and citation contracts.
 - `frontend/`: independent React application; communicate through `frontend/src/api.ts`.
 - `evals/`: pinned dataset preparation, document metrics, resumable search runner, answer generation and offline smoke.
 - `evals/answers/generation.py`, `evals/grading/judge.py`, `evals/grading/labels.py`, `evals/Modelfile`: two-phase held-out answer generation, blinded rate-limited judging, human-agreement labels, and 16K-context Ollama model definition.
-- `evals/search/compare.py`, `evals/report/{pricing,expected_files,inputs,schemas,build}.py`: paired run comparison, named price table, Pydantic summary validation, and deterministic `docs/evaluation/stage-1.{md,json}` report generation.
-- `evals/options.py`: frozen `RunOptions` shared by CLI, runner, index building and execution; keyword mode changes run identity without rebuilding stored text or embeddings.
+- `evals/search/compare.py`, `evals/report/{pricing,expected_files,inputs,schemas,build}.py`: paired run comparison, named price table, Pydantic summary validation, and deterministic `docs/evaluation/stage-1.{md,json}` report generation; `evals/report/stage2.py` holds the fixed Stage 2 pass or fail rule.
+- `evals/options.py`: frozen `RunOptions` shared by CLI, runner, index building and execution.
 - `evals/results/`: second-build summaries, `baseline-answers.json`, and tuning answers; `evals/results/first-build/`: first-build summaries including the 5-passage `final-answers.json` and `baseline-cached-tuning.json`. Raw logs, embeddings and indexes stay in ignored data folders.
 - `.github/workflows/checks.yml`: offline backend, smoke and frontend checks.
 - `tests/evals/`: offline Parquet fixture, sampling, verification and metric regressions.
@@ -45,7 +41,7 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `tests/test_core_behaviors.py`: deterministic ingestion, citation, packaging, and configuration regressions.
 - `tests/test_providers.py`, `tests/test_retrieval_steps.py`: offline provider and search regressions.
 - `tests/test_reranker_failure.py`: reranker fallback, warnings and API/SSE status regressions.
-- `tests/test_rag_benchmark.py`: live OpenAI benchmark; it spends API credits.
+- `tests/test_rag_benchmark.py`: live benchmark against a running Margin; it spends API credits.
 - `data/`, `.env`, and `private-docs/`: local and intentionally ignored.
 
 Evaluation code may import `margin/`; application code must never import `evals/`.
@@ -77,10 +73,9 @@ Do not move frontend rendering or state into FastAPI. Do not serve the React sou
 
 ## Known architectural constraints
 
-- Chroma is embedded and single-instance.
-- BM25 is cached in memory (up to 8 scopes) for one process; another process replacing text without changing `collection.count()` is not detected.
+- Postgres and Qdrant each run as a single instance.
 - FlashRank initializes per process and may download on first use.
-- There is no user identity or document ownership layer.
+- Keys separate libraries; there are no users within a library.
 - Highlighting is text matching, not persisted geometry.
 
 Use `docs/roadmap.md` rather than inventing an incompatible scaling path.

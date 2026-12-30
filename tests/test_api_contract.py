@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import asyncio
 import logging
 from collections.abc import AsyncIterator
@@ -332,19 +331,3 @@ def test_the_chat_stream_is_closed_when_the_reader_leaves(
 
     asyncio.run(read_until_first_delta())
     assert Stream.closed
-
-
-def test_only_the_old_keyword_index_imports_chromadb() -> None:
-    allowed = {"margin/services/search/index.py", "margin/services/search/bm25_cache.py"}
-    found = set()
-    for path in (ROOT / "margin").rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                names = [node.module or ""]
-            else:
-                continue
-            if any(name.split(".")[0] == "chromadb" for name in names):
-                found.add(path.relative_to(ROOT).as_posix())
-    assert found <= allowed

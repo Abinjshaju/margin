@@ -1,7 +1,6 @@
 import tomllib
 from pathlib import Path
 
-from evals.chroma.store import get_chroma_path
 from margin.services.chunking import chunk_text
 from margin.services.generation import _evidence_snippet, _prepare_grounded_request
 
@@ -72,9 +71,3 @@ def test_nginx_serves_pdf_worker_modules_as_javascript() -> None:
 
     assert "location ~ \\.mjs$" in nginx_configuration
     assert "default_type application/javascript;" in nginx_configuration
-
-
-def test_chroma_path_uses_runtime_data_directory(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("MARGIN_DATA_DIR", str(tmp_path))
-
-    assert get_chroma_path() == tmp_path / "chroma"

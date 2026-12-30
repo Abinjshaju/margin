@@ -9,7 +9,6 @@ Evaluates 4 levels of retrieval and generation accuracy on a fictional document:
 - Level 4: Dense Technical Summarization
 """
 
-import asyncio
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -17,10 +16,8 @@ from pathlib import Path
 from typing import TypedDict
 
 from dotenv import load_dotenv
-from fastapi import UploadFile
 
-from evals.chroma.chat import chat
-from evals.chroma.ingestion import process_document
+from evals.live import LiveMargin
 from margin.services.records import CitationReference
 
 load_dotenv()
@@ -140,18 +137,6 @@ def score_benchmark_case(
     )
 
 
-async def _index_benchmark_pdf(pdf_path: Path) -> str:
-    print(f"📄 Checking/Indexing document: {pdf_path.name}...")
-    with pdf_path.open("rb") as f:
-        upload = UploadFile(file=f, filename=pdf_path.name)
-        doc_res = await process_document(upload)
-    print(
-        f"✅ Indexed {doc_res.pages_processed} pages, {doc_res.chunks} chunks "
-        f"(Doc ID: {doc_res.document_id[:8]}...)\n"
-    )
-    return doc_res.document_id
-
-
 def _print_case_result(
     idx: int, total: int, case: BenchmarkCase, answer: str, outcome: BenchmarkOutcome
 ) -> None:
@@ -165,8 +150,8 @@ def _print_case_result(
     print("-" * 80)
 
 
-async def run_evaluation() -> None:
-    """Run the live RAG benchmark suite against the synthetic PDF fixture."""
+def run_evaluation() -> None:
+    """Run the live RAG benchmark against a running Margin, with the synthetic PDF fixture."""
     print("=" * 80)
     print("🚀 Starting Grounded RAG Benchmark Evaluation Suite")
     print("=" * 80)
@@ -175,16 +160,18 @@ async def run_evaluation() -> None:
         print(f"❌ Error: Benchmark PDF not found at {TEST_PDF}")
         return
 
-    document_id = await _index_benchmark_pdf(TEST_PDF)
     passed_count = 0
     total_count = len(BENCHMARK_CASES)
 
-    for idx, case in enumerate(BENCHMARK_CASES, start=1):
-        res = await chat(case["question"], 5, document_id)
-        outcome = score_benchmark_case(case, res.answer, res.citations)
-        if outcome.passed:
-            passed_count += 1
-        _print_case_result(idx, total_count, case, res.answer, outcome)
+    with LiveMargin.from_env() as margin:
+        print(f"📄 Importing document: {TEST_PDF.name}...")
+        document_id = margin.upload(TEST_PDF)
+        for idx, case in enumerate(BENCHMARK_CASES, start=1):
+            res = margin.ask(case["question"], document_id)
+            outcome = score_benchmark_case(case, res.answer, res.citations)
+            if outcome.passed:
+                passed_count += 1
+            _print_case_result(idx, total_count, case, res.answer, outcome)
 
     score_pct = (passed_count / total_count) * 100
     print("\n" + "=" * 80)
@@ -193,4 +180,4 @@ async def run_evaluation() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(run_evaluation())
+    run_evaluation()

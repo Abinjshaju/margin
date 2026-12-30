@@ -6,7 +6,8 @@ from margin.scope import LibraryScope, SearchScope
 from margin.services.records import Candidate
 from margin.services.search import SearchIndex
 
-EVAL_SCOPE = SearchScope(
+# Offline runs have no library; every real run is scoped to its own benchmark library.
+OFFLINE_SCOPE = SearchScope(
     library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000001"))
 )
 

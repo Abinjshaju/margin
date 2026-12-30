@@ -8,7 +8,6 @@ from typing import Any, Literal
 from evals.config import DEFAULT_DATA_DIR
 from evals.setups import SETUPS
 from margin.services.search import RetrievalConfig
-from margin.services.search.config import TokenizerMode
 
 
 @dataclass(frozen=True)
@@ -21,7 +20,7 @@ class RunOptions:
     limit_documents: int | None = None
     limit_questions: int | None = None
     chunking: str = "chars-4000"
-    tokenizer: TokenizerMode = "whitespace"
+    tokenizer: str = "whitespace"
     passages: int = 5
     expand: bool = False
     steps: bool = False

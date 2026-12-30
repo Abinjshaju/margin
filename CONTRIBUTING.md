@@ -6,7 +6,7 @@ Margin is licensed under the [Apache License 2.0](LICENSE), and this file is the
 
 - Read the [architecture](docs/architecture.md), [security model](docs/security.md), and [testing guide](docs/testing.md).
 - Keep changes focused. Separate retrieval experiments, UI changes, infrastructure changes, and documentation changes when practical.
-- Do not include real API keys, private PDFs, generated Chroma databases, model caches, or local `.env` files.
+- Do not include real API keys, private PDFs, database files, model caches, or local `.env` files.
 
 ## Local workflow
 

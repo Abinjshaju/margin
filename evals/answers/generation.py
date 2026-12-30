@@ -25,7 +25,8 @@ from evals.options import RunOptions
 from evals.provenance import provenance, provider_dir, provider_fingerprint, require_clean_checkout
 from evals.records import Question
 from evals.search.embed_cache import EmbeddingCache, model_call
-from evals.search.indexing import IndexBuild, build_index
+from evals.search.indexing import build_index
+from evals.search.library import open_library
 from evals.search.preparation import build_index_identity, checked_counter, validate_sample
 from margin.services.generation import (
     GeneratedAnswer,
@@ -108,7 +109,7 @@ def _prepare_answers(options: RunOptions) -> PreparedAnswers:
     split_tag = "-tuning" if options.split == "tuning" else ""
     stem = f"{options.variant}{split_tag}-answers" + ("-partial" if options.partial else "")
     log = results.RunLog(options.data_dir / "runs" / f"{stem}.jsonl", identity)
-    idx_identity = build_index_identity(commit, embed_ep.model, options.chunking, text_hash)
+    idx_identity = build_index_identity(commit, embed_ep, options.chunking, text_hash)
     return PreparedAnswers(questions, embed_ep, chat_ep, log, idx_identity, stem, prompt_budget)
 
 
@@ -199,24 +200,21 @@ async def _run_answers(options: RunOptions) -> Path:
     )
     try:
         with EmbeddingCache(cache_path) as cache:
-            build = IndexBuild(
-                options,
-                prepared.embed_endpoint,
-                cache,
-                prepared.index_identity,
-                checked_counter(),
-            )
-            built = await build_index(documents, build)
-            retrieved = await retrieve_phase(
-                options,
-                prepared.questions,
-                built,
-                prepared.embed_endpoint,
-                cache,
-                prepared.log,
-                prepared.prompt_budget,
-                plan_fn=request_search_plan,
-            )
+            endpoint = prepared.embed_endpoint
+            counter = checked_counter()
+            embed = cache.document_embedder(endpoint, options.max_cost)
+            async with open_library(prepared.index_identity, options.data_dir, embed) as store:
+                built = await build_index(documents, options, endpoint.model, store, counter)
+                retrieved = await retrieve_phase(
+                    options,
+                    prepared.questions,
+                    built,
+                    endpoint,
+                    cache,
+                    prepared.log,
+                    prepared.prompt_budget,
+                    plan_fn=request_search_plan,
+                )
         await _generate_phase(
             prepared.questions, retrieved, prepared.chat_endpoint, options.max_cost, prepared.log
         )

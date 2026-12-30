@@ -5,16 +5,13 @@ import pytest
 from tokenizers import Tokenizer, models, normalizers, pre_tokenizers, processors
 
 from margin.services import tokens
-from margin.services.search.bm25_cache import clear_bm25_cache
 
 
 @pytest.fixture(autouse=True)
 def reset_caches() -> Iterator[None]:
-    clear_bm25_cache()
     tokens.load_tokenizer.cache_clear()
     tokens._optional_tokenizer.cache_clear()
     yield
-    clear_bm25_cache()
     tokens.load_tokenizer.cache_clear()
     tokens._optional_tokenizer.cache_clear()
 

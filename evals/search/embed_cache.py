@@ -65,6 +65,11 @@ class EmbeddingCache:
         raw: bytes = row[0]
         return list(struct.unpack(f"<{len(raw) // 4}f", raw))
 
+    def document_embedder(
+        self, endpoint: ModelEndpoint, max_cost: float
+    ) -> Callable[[list[str]], Awaitable[list[list[float]]]]:
+        return lambda texts: self.embed(texts, "document", endpoint, max_cost)
+
     async def embed(
         self,
         texts: list[str],

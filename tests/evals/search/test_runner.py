@@ -11,9 +11,9 @@ from evals.budget import PaidProviderRefused, check_budget
 from evals.errors import InvalidRun
 from evals.options import RunOptions
 from evals.results import RunLog, summarize
-from evals.search import embed_cache, indexing
+from evals.search import embed_cache
 from evals.search.embed_cache import EmbeddingCache, ModelUnavailable
-from evals.search.remembering import EVAL_SCOPE, RememberingIndex
+from evals.search.remembering import OFFLINE_SCOPE, RememberingIndex
 from evals.search.scoring import score_question
 from evals.search.smoke import run_smoke
 from evals.setups import SETUPS
@@ -41,6 +41,15 @@ def test_budget_refuses_paid_hosts_without_exposing_keys(url) -> None:
         check_budget(ModelEndpoint(url, "never-print-this-key", "model"), 0)
     assert "never-print-this-key" not in str(error.value)
     assert ("api.openai.com" if url is None else url.split("/")[2]) in str(error.value)
+
+
+def test_a_tailscale_address_is_free_only_when_listed(monkeypatch) -> None:
+    endpoint = ModelEndpoint("http://100.64.0.7:11434/v1", "test-key", "model")
+    monkeypatch.delenv("MARGIN_FREE_MODEL_HOSTS", raising=False)
+    with pytest.raises(PaidProviderRefused):
+        check_budget(endpoint, 0)
+    monkeypatch.setenv("MARGIN_FREE_MODEL_HOSTS", "100.64.0.8, 100.64.0.7")
+    check_budget(endpoint, 0)
 
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "[::1]", "api.groq.com"])
@@ -131,18 +140,18 @@ def test_remembered_candidates_match_independent_setups_and_are_not_mutated(monk
     remembered = RememberingIndex(base)
     remembered.begin_question()
     for config in SETUPS.values():
-        expected = asyncio.run(search("question", 25, EVAL_SCOPE, config, base, [0.1]))
-        actual = asyncio.run(search("question", 25, EVAL_SCOPE, config, remembered, [0.1]))
+        expected = asyncio.run(search("question", 25, OFFLINE_SCOPE, config, base, [0.1]))
+        actual = asyncio.run(search("question", 25, OFFLINE_SCOPE, config, remembered, [0.1]))
         assert actual.items == expected.items and actual.reranked == expected.reranked
     base.dense_search.reset_mock()
     base.keyword_search.reset_mock()
     remembered.begin_question()
     for config in SETUPS.values():
-        asyncio.run(search("next", 25, EVAL_SCOPE, config, remembered, [0.1]))
+        asyncio.run(search("next", 25, OFFLINE_SCOPE, config, remembered, [0.1]))
     assert base.dense_search.call_count == base.keyword_search.call_count == 1
-    rows = asyncio.run(remembered.dense_search(EVAL_SCOPE, [0.1], 3))
+    rows = asyncio.run(remembered.dense_search(OFFLINE_SCOPE, [0.1], 3))
     rows[0]["text"] = "changed"
-    assert asyncio.run(remembered.dense_search(EVAL_SCOPE, [0.1], 3))[0]["text"] == "a"
+    assert asyncio.run(remembered.dense_search(OFFLINE_SCOPE, [0.1], 3))[0]["text"] == "a"
 
 
 def test_document_scoring_collapses_chunks_at_best_rank() -> None:
@@ -211,57 +220,6 @@ def test_run_log_resumes_finished_rows_and_truncates_a_torn_last_line(tmp_path) 
         RunLog(path, {**identity, "commit": "different"})
 
 
-def test_half_built_index_rebuilds_from_cache_and_obeys_add_limit(tmp_path, monkeypatch) -> None:
-    from evals.records import Document
-
-    collection = Mock()
-    collection.count.return_value = 2
-    client = Mock()
-    client.list_collections.return_value = [SimpleNamespace(name="evaluation_chunks")]
-    client.get_or_create_collection.return_value = collection
-    client.get_max_batch_size.return_value = 1
-    monkeypatch.setattr(indexing, "PersistentClient", Mock(return_value=client))
-    docs = [Document("a", "wiki", "Title A", "one"), Document("b", "wiki", "Title B", "two")]
-    calls = AsyncMock(return_value=[[0.5]])
-    monkeypatch.setattr(embed_cache, "embed_texts", calls)
-    endpoint = ModelEndpoint("http://localhost", "ollama", "nomic-embed-text")
-    counter = Mock(return_value=2049)
-    with EmbeddingCache(tmp_path / "vectors.sqlite3") as cache:
-        first = asyncio.run(
-            indexing.build_index(
-                docs,
-                indexing.IndexBuild(
-                    RunOptions(data_dir=tmp_path), endpoint, cache, {"sample": "one"}, counter
-                ),
-            )
-        )
-        assert first.chunk_count == first.over_limit_chunks == 2
-        assert collection.add.call_count == 2
-        assert [call.args[0] for call in counter.call_args_list] == [
-            "search_document: one",
-            "search_document: two",
-        ]
-        metadata = collection.add.call_args_list[0].kwargs["metadatas"]
-        assert metadata == [{"document_id": "a", "filename": "Title A", "page": 1, "chunk_id": 0}]
-        first.marker.unlink()
-        calls.reset_mock()
-        asyncio.run(
-            indexing.build_index(
-                docs,
-                indexing.IndexBuild(
-                    RunOptions(data_dir=tmp_path),
-                    endpoint,
-                    cache,
-                    {"sample": "one"},
-                    lambda text: 2049,
-                ),
-            )
-        )
-        calls.assert_not_awaited()
-        assert client.delete_collection.call_count == 2
-        assert first.marker.exists()
-
-
 def test_smoke_is_offline_complete_and_has_portable_provenance() -> None:
     summary = run_smoke()
     assert summary["status"] == "complete"
@@ -307,8 +265,6 @@ def test_cli_prints_missing_key_detail_without_a_traceback(monkeypatch, capsys, 
             "test",
             "--chunking",
             "tokens-384",
-            "--tokenizer",
-            "normalized",
         ],
     )
     run = Mock(side_effect=HTTPException(status_code=500, detail=detail))
@@ -319,4 +275,3 @@ def test_cli_prints_missing_key_detail_without_a_traceback(monkeypatch, capsys, 
     assert capsys.readouterr().err == f"Evaluation stopped: {detail}\n"
     assert run.call_args.args[0].chunking == "tokens-384"
     assert isinstance(run.call_args.args[0], RunOptions)
-    assert run.call_args.args[0].tokenizer == "normalized"

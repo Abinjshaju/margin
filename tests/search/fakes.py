@@ -85,12 +85,12 @@ class FakeSearchIndex:
         self, scope: SearchScope, question: str, limit: int
     ) -> list[Candidate]:
         self.calls.append(("keyword_search", scope))
-        q_tokens = set(keyword_tokens(question, "whitespace"))
+        q_tokens = set(keyword_tokens(question))
         if not q_tokens:
             return []
         scored: list[tuple[StoredPassage, float]] = []
         for passage in self._matching(scope):
-            p_tokens = keyword_tokens(passage.text, "whitespace")
+            p_tokens = keyword_tokens(passage.text)
             overlap = sum(1 for token in p_tokens if token in q_tokens)
             if overlap > 0:
                 scored.append((passage, float(overlap)))

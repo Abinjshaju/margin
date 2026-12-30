@@ -17,6 +17,7 @@ from evals.search import preparation
 from evals.search.smoke import FakeRanker
 from margin.services import generation, providers
 from margin.services.search import pipeline, reranking
+from tests.evals.offline import use_memory_library
 
 
 def write_answer_logs(
@@ -52,6 +53,7 @@ def write_answer_logs(
         sample_ids_sha256=ids_hash(["doc-a"]),
         source_counts={"wiki": 1},
     )
+    use_memory_library(monkeypatch, answers)
     monkeypatch.setattr(preparation, "load_manifest", lambda: manifest)
     monkeypatch.setattr(answers, "load_manifest", lambda: manifest)
     monkeypatch.setattr(answers, "load_questions", lambda *args: questions)

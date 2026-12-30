@@ -1,18 +1,13 @@
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import FrozenInstanceError
-from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from fastapi import HTTPException, UploadFile
+from fastapi import HTTPException
 
-from evals.chroma import app as chroma_app
-from evals.chroma import ingestion
-from evals.chroma import store as vector_store
 from margin.services import generation, providers
-from margin.services.search import RetrievalConfig, pipeline
 
 
 @pytest.fixture(autouse=True)
@@ -194,56 +189,6 @@ def test_endpoint_is_frozen_and_clients_are_cached_per_endpoint(monkeypatch):
     assert factory.call_count == 4
 
 
-def test_collection_names_preserve_default_and_slug_other_models():
-    assert vector_store.collection_name("text-embedding-3-small") == "margin_documents"
-    assert vector_store.collection_name("nomic-embed-text") == "margin_documents_nomic-embed-text"
-    name = vector_store.collection_name("org/model:latest")
-    assert name.startswith("margin_documents_")
-    assert "/" not in name and ":" not in name
-
-
-def test_nomic_latest_alias_shares_collection_but_version_tags_do_not():
-    base = vector_store.collection_name("nomic-embed-text")
-    assert vector_store.collection_name("nomic-embed-text:latest") == base
-    assert vector_store.collection_name("nomic-embed-text:v1.5") != base
-    assert vector_store.collection_name("nomic-embed-text:v1.5") != vector_store.collection_name(
-        "nomic-embed-text:v1.0"
-    )
-    empty_a = vector_store.collection_name("---")
-    empty_b = vector_store.collection_name("???")
-    empty_c = vector_store.collection_name("中文")
-    assert len({empty_a, empty_b, empty_c}) == 3
-    for generated in (empty_a, empty_b, empty_c):
-        assert 3 <= len(generated) <= 63
-        assert generated[0].isalnum() and generated[-1].isalnum()
-
-
-def test_collection_names_separate_colliding_and_case_distinct_models(tmp_path, monkeypatch):
-    import chromadb
-
-    collection_name = vector_store.collection_name
-    assert collection_name("org-model") == "margin_documents_org-model"
-    assert collection_name("org/model") != collection_name("org-model")
-    assert collection_name("embed:v1.5") != collection_name("embed-v1-5")
-    assert collection_name("Model") != collection_name("model")
-
-    for model_id in ("org/model", "org-model", "embed:v1.5", "embed-v1-5", "Model", "model"):
-        name = collection_name(model_id)
-        assert 3 <= len(name) <= 63
-        assert name[0].isalnum() and name[-1].isalnum()
-
-    client = chromadb.PersistentClient(path=str(tmp_path / "chroma"))
-    monkeypatch.setattr(vector_store, "_chroma_client", client)
-
-    monkeypatch.setattr(vector_store, "get_model_name", lambda _role: "org/model")
-    col_slash = vector_store.get_chroma_collection()
-    col_slash.add(ids=["c1"], documents=["from slash model"], embeddings=[[1.0, 0.0]])
-
-    monkeypatch.setattr(vector_store, "get_model_name", lambda _role: "org-model")
-    col_dash = vector_store.get_chroma_collection()
-    assert col_dash.count() == 0
-
-
 @pytest.mark.parametrize(
     "model",
     [
@@ -279,82 +224,6 @@ def test_embedding_prefixes_batching_and_order(monkeypatch, model, kind):
     assert create.call_args_list[1].kwargs["input"] == [prefix + texts[100]]
     assert result == [[float(i)] for i in range(100)] + [[0.0]]
     assert texts[0] == "text 0"
-
-
-def test_ingestion_and_search_use_correct_embedding_kind(monkeypatch):
-    embed = AsyncMock(return_value=[[0.5]])
-    monkeypatch.setattr(ingestion, "embed_texts", embed)
-    monkeypatch.setattr(pipeline, "embed_texts", embed)
-    from uuid import UUID
-
-    from margin.scope import LibraryScope, SearchScope
-
-    index = Mock()
-    index.has_passages = AsyncMock(return_value=True)
-    index.dense_search = AsyncMock(
-        return_value=[
-            {
-                "text": "document",
-                "document": "test.pdf",
-                "document_id": "doc-1",
-                "version_id": "doc-1",
-                "source_url": None,
-                "chunk_id": 0,
-                "page": 1,
-                "score": 0.5,
-            }
-        ]
-    )
-    index.keyword_search = AsyncMock(return_value=[])
-    monkeypatch.setattr(
-        ingestion, "read_pdf", lambda contents, limits: [{"text": "document", "page": 1}]
-    )
-    monkeypatch.setattr(ingestion, "get_chroma_collection", lambda: None)
-    monkeypatch.setattr(ingestion, "ChromaBm25Index", lambda collection, tokenizer: index)
-    upload = UploadFile(filename="test.pdf", file=BytesIO(b"%PDF-test"))
-    asyncio.run(ingestion.process_document(upload))
-    assert index.add.call_args.args[1] == [[0.5]]
-    embed.assert_awaited_with(["document"], kind="document")
-    scope = SearchScope(
-        library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000000"))
-    )
-    asyncio.run(pipeline.search("question", 1, scope, RetrievalConfig.baseline(), index))
-    assert index.dense_search.call_args.args[1] == [0.5]
-    embed.assert_awaited_with(["question"], kind="query")
-
-
-def test_switching_embedding_model_isolates_indexed_chunks(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-    collections = {}
-
-    def get_collection(name, metadata):
-        if name not in collections:
-            rows = []
-            collections[name] = SimpleNamespace(
-                add=lambda **kwargs: rows.extend(kwargs["documents"]), count=lambda: len(rows)
-            )
-        return collections[name]
-
-    monkeypatch.setattr(
-        vector_store, "_chroma_client", SimpleNamespace(get_or_create_collection=get_collection)
-    )
-    monkeypatch.setattr(
-        ingestion, "read_pdf", lambda contents, limits: [{"page": 1, "text": "old evidence"}]
-    )
-    monkeypatch.setattr(ingestion, "embed_texts", AsyncMock(return_value=[[0.1, 0.2]]))
-    upload = UploadFile(filename="test.pdf", file=BytesIO(b"%PDF-test"))
-    result = asyncio.run(ingestion.process_document(upload))
-    assert result.chunks == 1
-    assert vector_store.get_chroma_collection().count() == 1
-    monkeypatch.setenv("MARGIN_EMBEDDING_MODEL", "nomic-embed-text")
-    query = AsyncMock(side_effect=AssertionError("empty collection must not embed"))
-    monkeypatch.setattr(pipeline, "embed_texts", query)
-    found = chroma_app.retrieve_context("question", document_id=result.document_id)
-    assert asyncio.run(found) == []
-    query.assert_not_awaited()
-    assert vector_store.get_chroma_collection().count() == 0
-    monkeypatch.delenv("MARGIN_EMBEDDING_MODEL")
-    assert vector_store.get_chroma_collection().count() == 1
 
 
 @pytest.mark.parametrize("streaming", [False, True])
@@ -401,11 +270,3 @@ def test_generation_uses_chat_endpoint_for_both_modes(monkeypatch, streaming):
         providers.ModelEndpoint("http://localhost:11434/v1", "ollama", "local-chat")
     ]
     assert create.call_args.kwargs["model"] == "local-chat"
-
-
-def test_collection_name_for_symbol_only_model_cannot_match_a_plain_name():
-    symbols = vector_store.collection_name("___")
-    digest = symbols.rsplit("_", 1)[-1]
-
-    assert vector_store.collection_name(digest) == f"margin_documents_{digest}"
-    assert symbols != vector_store.collection_name(digest)

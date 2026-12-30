@@ -9,7 +9,9 @@ from evals.dataset.download import file_hash
 from evals.dataset.loading import iter_documents
 from evals.dataset.manifest import ids_hash, load_manifest
 from evals.errors import InvalidRun
+from evals.provenance import provider_fingerprint
 from evals.search.indexing import token_counter
+from margin.services.providers import ModelEndpoint
 
 
 def validate_sample(data_dir: Path) -> str:
@@ -35,14 +37,15 @@ def checked_counter() -> Callable[[str], int]:
 
 def build_index_identity(
     commit: str,
-    model: str,
+    endpoint: ModelEndpoint,
     chunking: str,
     sample_hash: str,
     limit_documents: int | None = None,
 ) -> dict[str, Any]:
     return {
         "commit": commit,
-        "model": model,
+        "model": endpoint.model,
+        "provider": provider_fingerprint(endpoint.base_url),
         "chunking": chunking,
         "sample": sample_hash,
         "limit_documents": limit_documents,

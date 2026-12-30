@@ -22,7 +22,7 @@ def term_id(token: str) -> int:
 
 def sparse_document(text: str) -> SparseVector:
     """Compute BM25 document-side TF weights with fixed average length."""
-    tokens = keyword_tokens(text, "whitespace")
+    tokens = keyword_tokens(text)
     if not tokens:
         return SparseVector(indices=[], values=[])
 
@@ -44,7 +44,7 @@ def sparse_document(text: str) -> SparseVector:
 
 def sparse_query(text: str) -> SparseVector:
     """Compute query-side term counts matching rank_bm25."""
-    tokens = keyword_tokens(text, "whitespace")
+    tokens = keyword_tokens(text)
     if not tokens:
         return SparseVector(indices=[], values=[])
 

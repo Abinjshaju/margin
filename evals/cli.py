@@ -39,9 +39,6 @@ def _build_parser() -> argparse.ArgumentParser:
     run_cmd.add_argument(
         "--chunking", choices=RetrievalConfig.CHUNKING_OPTIONS, default="chars-4000"
     )
-    run_cmd.add_argument(
-        "--tokenizer", choices=RetrievalConfig.TOKENIZER_OPTIONS, default="whitespace"
-    )
     run_cmd.add_argument("--split", choices=("tuning", "heldout"))
     run_cmd.add_argument("--variant")
     run_cmd.add_argument("--setups", default="all")
@@ -58,7 +55,6 @@ def _build_parser() -> argparse.ArgumentParser:
     ans.add_argument("--expand", action="store_true")
     ans.add_argument("--steps", action="store_true")
     ans.add_argument("--chunking", choices=RetrievalConfig.CHUNKING_OPTIONS, default="chars-4000")
-    ans.add_argument("--tokenizer", choices=RetrievalConfig.TOKENIZER_OPTIONS, default="whitespace")
     ans.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     ans.add_argument("--max-cost", type=float, default=0.0)
     ans.add_argument("--limit-questions", type=int)
@@ -83,6 +79,9 @@ def _build_parser() -> argparse.ArgumentParser:
     cmp_cmd.add_argument("--split", choices=("tuning", "heldout"), required=True)
     cmp_cmd.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
 
+    gate = commands.add_parser("gate", help="Check a stage's fixed pass or fail rule")
+    gate.add_argument("stage", choices=("stage2",))
+
     commands.add_parser("report", help="Generate docs/evaluation/stage-1.{md,json} from results")
     return parser
 
@@ -106,7 +105,7 @@ def _handle_run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> No
 
     def execute() -> None:
         if args.smoke:
-            summary = run_smoke(chunking=args.chunking, tokenizer=args.tokenizer)
+            summary = run_smoke(chunking=args.chunking)
             print(
                 f"Smoke passed: {len(summary['setups'])} setups, "
                 f"{summary['question_count']} scored questions, {summary['skipped_count']} skipped"
@@ -123,7 +122,6 @@ def _handle_run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> No
             limit_documents=args.limit_documents,
             limit_questions=args.limit_questions,
             chunking=args.chunking,
-            tokenizer=args.tokenizer,
         )
         path = run(options)
         label = "Partial run" if args.limit_documents or args.limit_questions else "Run"
@@ -144,7 +142,6 @@ def _handle_answers(parser: argparse.ArgumentParser, args: argparse.Namespace) -
             data_dir=args.data_dir,
             limit_questions=args.limit_questions,
             chunking=args.chunking,
-            tokenizer=args.tokenizer,
             passages=args.passages,
             questions=args.questions,
             expand=args.expand,
@@ -211,6 +208,22 @@ def _handle_report(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     _run_cli(parser, execute)
 
 
+def _handle_gate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    from evals.report.stage2 import check_gate
+
+    del args
+
+    def execute() -> None:
+        gate = check_gate()
+        for name, row in gate["metrics"].items():
+            print(f"{name}: {row['before']:.4f} before, {row['after']:.4f} after")
+        if not gate["passed"]:
+            parser.exit(1, f"FAIL: a measure dropped by more than {gate['max_drop']}\n")
+        print("PASS")
+
+    _run_cli(parser, execute)
+
+
 def main() -> None:
     parser = _build_parser()
     args = parser.parse_args()
@@ -222,6 +235,7 @@ def main() -> None:
         "label": _handle_label,
         "agreement": _handle_agreement,
         "compare": _handle_compare,
+        "gate": _handle_gate,
         "report": _handle_report,
     }
     handlers[args.command](parser, args)

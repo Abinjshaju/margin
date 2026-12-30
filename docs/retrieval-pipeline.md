@@ -5,17 +5,15 @@
 Margin prioritizes evidence recall and citation traceability across prose, tables, exact entities, and multi-fact questions. Each stage addresses a different failure mode.
 
 The pipeline is orchestrated by `search` in `search/pipeline.py`, using the `SearchIndex`
-protocol from `search/index.py`. `ChromaBm25Index` owns Chroma queries and cached
-in-memory BM25 indexes (via `search/bm25_cache.py`). `RetrievalConfig.app_default()` selects the application's
-dense + keyword + reranking behavior with 25 candidates, `chars-4000` chunking
-and `whitespace` keyword tokenization, matching `RetrievalConfig.baseline()`. Chunking also accepts `tokens-256` and `tokens-384`;
-keyword tokenization also accepts `normalized`. Unsupported values
+protocol from `search/index.py`. `QdrantIndex` in `search/qdrant_index.py` searches the
+vectors and reads passage text from Postgres. `RetrievalConfig.app_default()` selects the application's
+dense + keyword + reranking behavior with 25 candidates and `chars-4000` chunking,
+matching `RetrievalConfig.baseline()`. Chunking also accepts `tokens-256` and `tokens-384`;
+unsupported values
 raise `ValueError`. Retrieval switches also allow isolated
-keyword-only and dense-only runs. The public `retrieve_context` wrapper retains
-its list return value and existing application behavior.
+keyword-only and dense-only runs.
 Fusion lives in `search/fusion.py`, FlashRank lifecycle in `ranker.py`, and scoring
-and fallback in `search/reranking.py`. Explicitly configured searches use `margin.services.search`;
-`retrieve_context` keeps its original four parameters.
+and fallback in `search/reranking.py`. Explicitly configured searches use `margin.services.search`.
 
 ## 1. Page-preserving extraction
 
@@ -52,44 +50,39 @@ Trade-off: character counts are not model token counts, and larger chunks can re
 
 ## 3. Dense retrieval
 
-Embeddings from the configured OpenAI-compatible embedding provider represent semantic similarity. Chroma searches up to 25 candidates and can filter by `document_id`.
+Embeddings from the configured OpenAI-compatible embedding provider represent semantic similarity. Qdrant returns up to 25 candidates from the library of the request, optionally from selected documents only. Compressed vectors stay in memory; the best matches are scored again with the full vectors on disk.
 
 Document and query embedding calls share batching and provider resolution in
 `providers.py`. For model names whose part before the first `:` is exactly
 `nomic-embed-text` (including `:latest` and `:v1.5`), input text is prefixed with
 `search_document: ` when indexing and `search_query: ` when querying; stored text
 and citation evidence remain unchanged. Other models receive the original text.
-Collections are selected by embedding model, preserving `margin_documents` for
-`text-embedding-3-small` and using a model slug suffix for other models. Changing
-models selects a separate index and requires re-uploading documents.
-`nomic-embed-text` and `nomic-embed-text:latest` share one collection; other tags
-remain separate. Opening a collection needs only its model name, so an empty
-library returns the no-context answer without any provider credentials or calls.
+The collection records its embedding model and vector size. Margin refuses to start with
+a different model, because old and new vectors can't be compared: documents must be
+imported again.
 
 Why: semantic search retrieves paraphrases and related concepts even when exact words differ.
 
 Trade-off: dense retrieval can miss rare identifiers, exact numbers, and vocabulary not represented well by the embedding model.
 
-## 4. Sparse BM25 retrieval
+## 4. Keyword retrieval (BM25)
 
-BM25 uses `keyword_tokens` in `search/keywords.py` for both stored chunks and
-questions. The app defaults to the exact `text.lower().split()` `whitespace` mode via `RetrievalConfig.app_default()`,
-while `normalized` remains available as an option (see `docs/evaluation/stage-1.md`).
-Normalized matching lowercases Unicode letters and digits, drops
-surrounding punctuation and removes thousands-grouping commas. Identifiers joined
-with `-`, `.`, `_` or `/` yield the joined form followed by their parts: `FERN-3`
-gives `fern-3`, `fern`, `3`; `$1,092.50` gives `1092.50`, `1092`, `50`.
-It applies no stemming or stop-word removal. Wordless questions give no keyword
-hits, leaving dense candidates available to combined search. A wholly wordless
-corpus returns no keyword hits without constructing BM25.
+`search/sparse.py` turns each passage into a sparse vector of BM25 word weights, and Qdrant
+multiplies them by how rare each word is within the library. Words come from
+`keyword_tokens` in `search/keywords.py`: lower case, split at whitespace. There is no
+stemming or stop-word removal. A question without words gives no keyword hits and
+leaves the dense candidates to the combined search.
 
-Retrieval metrics for this option were measured and are reported in
-`docs/evaluation/stage-1.md`, but it did not clearly improve answers. On its
-own it was answered only on tuning questions and never graded publicly.
+The weights use a fixed average passage length (345 words), so adding a document never
+changes the weights of others.
+
+Stage 1 also measured a tokenizer that drops punctuation and splits identifiers. It found
+more documents but did not clearly improve answers, so it was not carried over; see
+[the Stage 1 report](evaluation/stage-1.md).
 
 Why: it complements embeddings for names, model numbers, financial terms, and exact phrases.
 
-Trade-off: BM25 indexes are cached in memory per scope (collection, tokenizer, and `document_id` or all documents; up to 8 LRU entries) and refreshed on `add`/`delete`, or when `collection.count()` changes for the all-documents scope. Margin runs as one process; another process replacing text without changing the count is not detected.
+Trade-off: words must match exactly, so `Revenue?` does not find `revenue`. Dense retrieval covers most such cases.
 
 ## 5. Reciprocal Rank Fusion
 

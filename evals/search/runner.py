@@ -16,7 +16,8 @@ from evals.provenance import provenance, provider_dir, require_clean_checkout
 from evals.records import Question
 from evals.search.embed_cache import EmbeddingCache
 from evals.search.execution import Execution, execute
-from evals.search.indexing import IndexBuild, build_index
+from evals.search.indexing import build_index
+from evals.search.library import open_library
 from evals.search.preparation import build_index_identity, checked_counter, validate_sample
 from margin.services.providers import ModelEndpoint, resolve_endpoint
 
@@ -46,7 +47,7 @@ def _prepare_run(options: RunOptions) -> PreparedRun:
     stem = f"{options.variant}-{options.split}" + ("-partial" if options.partial else "")
     log = results.RunLog(options.data_dir / "runs" / f"{stem}.jsonl", identity)
     idx_identity = build_index_identity(
-        commit, endpoint.model, options.chunking, text_hash, options.limit_documents
+        commit, endpoint, options.chunking, text_hash, options.limit_documents
     )
     return PreparedRun(questions, endpoint, log, idx_identity, stem)
 
@@ -61,17 +62,13 @@ async def _run(options: RunOptions) -> Path:
         except InvalidRun as error:
             prepared.log.invalidate(str(error))
             raise
-        build = IndexBuild(
-            options,
-            prepared.endpoint,
-            cache,
-            prepared.index_identity,
-            counter,
-        )
-        built = await build_index(documents, build)
-        summary = await execute(
-            Execution(built, prepared.questions, options, prepared.endpoint, cache, prepared.log)
-        )
+        endpoint = prepared.endpoint
+        embed = cache.document_embedder(endpoint, options.max_cost)
+        async with open_library(prepared.index_identity, options.data_dir, embed) as store:
+            built = await build_index(documents, options, endpoint.model, store, counter)
+            summary = await execute(
+                Execution(built, prepared.questions, options, endpoint, cache, prepared.log)
+            )
     target = options.data_dir / "runs" if options.partial else results.RESULTS_DIR
     return results.write_summary(target / f"{prepared.stem}.json", summary)
 

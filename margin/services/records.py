@@ -26,12 +26,6 @@ class Page(TypedDict):
     page: int
 
 
-class IndexedChunk(Page):
-    document_id: str
-    filename: str
-    chunk_id: int
-
-
 class Candidate(TypedDict):
     text: str
     document: str

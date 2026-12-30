@@ -21,6 +21,7 @@ from margin.services.chunking import chunk_text
 from margin.services.records import Page
 from margin.services.search.config import RetrievalConfig
 from margin.storage.jobs import ClaimedJob
+from margin.storage.passages import save_passages
 
 
 async def ensure_passages(
@@ -66,21 +67,8 @@ async def ensure_passages(
 
     hit_hook(crash_hook, "after_read")
 
-    rows = [
-        (info.version_id, pos, int(chunk["page"]), chunk["text"])
-        for pos, chunk in enumerate(chunks)
-    ]
     async with locked_doc_tx(engine, job, info.document_id) as conn:
-        await conn.executemany(
-            "INSERT INTO passages (version_id, position, page, text) VALUES ($1, $2, $3, $4)",
-            rows,
-        )
-        await conn.execute(
-            "UPDATE versions SET page_count = $2, passage_count = $3 WHERE id = $1",
-            info.version_id,
-            len(pages),
-            len(chunks),
-        )
+        await save_passages(conn, info.version_id, chunks, page_count=len(pages))
         await set_progress(conn, job, phase="reading", done=len(chunks), total=len(chunks))
 
     hit_hook(crash_hook, "after_passages")

@@ -10,7 +10,7 @@ import asyncpg
 from asyncpg.pool import PoolConnectionProxy
 
 from margin.scope import LibraryScope
-from margin.services.records import Candidate
+from margin.services.records import Candidate, Page
 
 _PASSAGE_SELECT = """
     p.version_id,
@@ -36,6 +36,26 @@ class DocumentDeleted(Exception):
 
 def _unpack_vector(raw: bytes) -> list[float]:
     return list(struct.unpack(f"<{len(raw) // 4}f", raw))
+
+
+async def save_passages(
+    conn: asyncpg.Connection | PoolConnectionProxy,
+    version_id: UUID,
+    passages: Sequence[Page],
+    *,
+    page_count: int,
+) -> None:
+    """Store a version's passages in order, with its counts."""
+    await conn.executemany(
+        "INSERT INTO passages (version_id, position, page, text) VALUES ($1, $2, $3, $4)",
+        [(version_id, i, item["page"], item["text"]) for i, item in enumerate(passages)],
+    )
+    await conn.execute(
+        "UPDATE versions SET page_count = $2, passage_count = $3 WHERE id = $1",
+        version_id,
+        page_count,
+        len(passages),
+    )
 
 
 async def passages_with_vectors(

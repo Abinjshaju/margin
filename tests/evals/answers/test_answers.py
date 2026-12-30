@@ -19,6 +19,7 @@ from evals.search.embed_cache import ModelUnavailable
 from evals.search.smoke import FakeRanker
 from margin.services import generation, providers
 from margin.services.search import pipeline, reranking
+from tests.evals.offline import use_memory_library
 
 
 def _heldout_300() -> list[Question]:
@@ -71,6 +72,7 @@ def offline_answers(tmp_path, monkeypatch):
         sample_ids_sha256=ids_hash(["doc-a", "doc-b"]),
         source_counts={"wiki": 2},
     )
+    use_memory_library(monkeypatch, answers)
     monkeypatch.setattr(preparation, "load_manifest", lambda: manifest)
     monkeypatch.setattr(answers, "load_manifest", lambda: manifest)
     monkeypatch.setattr(answers, "load_questions", lambda *args: questions)
@@ -614,8 +616,6 @@ def test_answers_cli_parses_options(monkeypatch) -> None:
             "v1",
             "--chunking",
             "tokens-384",
-            "--tokenizer",
-            "normalized",
             "--limit-questions",
             "5",
         ],
@@ -624,7 +624,6 @@ def test_answers_cli_parses_options(monkeypatch) -> None:
     assert len(captured) == 1
     assert captured[0].variant == "v1"
     assert captured[0].chunking == "tokens-384"
-    assert captured[0].tokenizer == "normalized"
     assert captured[0].limit_questions == 5
 
 
@@ -833,6 +832,7 @@ def _setup_30_doc_cli_env(tmp_path: Path, monkeypatch) -> tuple[Path, list[list[
         sample_ids_sha256=ids_hash([d.id for d in documents]),
         source_counts={"wiki": len(documents)},
     )
+    use_memory_library(monkeypatch, answers)
     monkeypatch.setattr(preparation, "load_manifest", lambda: manifest)
     monkeypatch.setattr(answers, "load_manifest", lambda: manifest)
     monkeypatch.setattr(

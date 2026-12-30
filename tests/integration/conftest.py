@@ -115,6 +115,12 @@ async def qdrant_env(
         await client.close()
 
 
+@pytest.fixture
+def qdrant_url(test_qdrant_prefix: str) -> str:
+    del test_qdrant_prefix  # it skips the test without Qdrant and cleans up afterwards
+    return os.environ["MARGIN_TEST_QDRANT_URL"]
+
+
 def make_engine(
     pool: asyncpg.Pool, client: AsyncQdrantClient, alias_name: str, data_dir: Path
 ) -> Engine:

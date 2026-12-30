@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 import re
@@ -14,13 +13,11 @@ from typing import Any
 import pypdfium2 as pdfium
 import pytest
 import reportlab
-from fastapi import HTTPException, UploadFile
 from reportlab.lib.pdfencrypt import StandardEncryption
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
-from evals.chroma.ingestion import process_document
 from margin.reading.pdf import PdfLimits, UnreadableDocument, _normalize_page_text, read_pdf
 from margin.services.generation import _evidence_snippet
 from tests.reading.facts import fact_found
@@ -127,19 +124,6 @@ def test_too_many_pages_is_rejected() -> None:
 
     assert "page" in error.value.reason.lower()
     assert "2" in error.value.reason
-
-
-def test_ingestion_reports_unreadable_pdf_as_http_400() -> None:
-    upload = UploadFile(
-        filename="damaged.pdf",
-        file=BytesIO(b"%PDF-1.7\n1 0 obj\n<< /Broken"),
-    )
-
-    with pytest.raises(HTTPException) as error:
-        asyncio.run(process_document(upload))
-
-    assert error.value.status_code == 400
-    assert "damaged" in str(error.value.detail).lower()
 
 
 @pytest.mark.parametrize(
