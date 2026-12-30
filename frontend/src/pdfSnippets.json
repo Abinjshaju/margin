@@ -1,0 +1,296 @@
+[
+  {
+    "file": "ruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "North | 4,820",
+    "snippet": "| North | 4,820 | 118 |"
+  },
+  {
+    "file": "ruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "South | 3,610",
+    "snippet": "| South | 3,610 | 94 |"
+  },
+  {
+    "file": "ruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "East | 5,240",
+    "snippet": "| East | 5,240 | 131 |"
+  },
+  {
+    "file": "ruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "West | 2,975",
+    "snippet": "| West | 2,975 | 77 |"
+  },
+  {
+    "file": "ruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "Central | 4,105",
+    "snippet": "| Central | 4,105 | 102 |"
+  },
+  {
+    "file": "ruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "Coastal | 3,880",
+    "snippet": "| Coastal | 3,880 | 89 |"
+  },
+  {
+    "file": "unruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "Copper coils | 1,450",
+    "snippet": "| Copper coils | 1,450 | Bristol |"
+  },
+  {
+    "file": "unruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "Glass panels | 890",
+    "snippet": "| Glass panels | 890 | Leeds |"
+  },
+  {
+    "file": "unruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "Rubber seals | 2,310",
+    "snippet": "| Rubber seals | 2,310 | Derby |"
+  },
+  {
+    "file": "unruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "Steel brackets | 675",
+    "snippet": "| Steel brackets | 675 | York |"
+  },
+  {
+    "file": "unruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "Ceramic tiles | 1,120",
+    "snippet": "| Ceramic tiles | 1,120 | Bristol |"
+  },
+  {
+    "file": "unruled_table.pdf",
+    "page": 1,
+    "kind": "table",
+    "fact": "Timber beams | 540",
+    "snippet": "| Timber beams | 540 | Hull |"
+  },
+  {
+    "file": "two_columns.pdf",
+    "page": 1,
+    "kind": "column",
+    "fact": "Northern team logged forty visits.",
+    "snippet": "Northern team logged forty visits."
+  },
+  {
+    "file": "two_columns.pdf",
+    "page": 1,
+    "kind": "column",
+    "fact": "Soil moisture rose steadily.",
+    "snippet": "Soil moisture rose steadily."
+  },
+  {
+    "file": "two_columns.pdf",
+    "page": 1,
+    "kind": "column",
+    "fact": "Readings began before sunrise.",
+    "snippet": "Readings began before sunrise."
+  },
+  {
+    "file": "two_columns.pdf",
+    "page": 1,
+    "kind": "column",
+    "fact": "Weekly maps reached the office.",
+    "snippet": "Weekly maps reached the office."
+  },
+  {
+    "file": "two_columns.pdf",
+    "page": 1,
+    "kind": "column",
+    "fact": "Southern crew fixed twelve gauges.",
+    "snippet": "Southern crew fixed twelve gauges."
+  },
+  {
+    "file": "two_columns.pdf",
+    "page": 1,
+    "kind": "column",
+    "fact": "Farmers reported stronger yields.",
+    "snippet": "Farmers reported stronger yields."
+  },
+  {
+    "file": "two_columns.pdf",
+    "page": 1,
+    "kind": "column",
+    "fact": "Review meeting set for next month.",
+    "snippet": "Review meeting set for next month."
+  },
+  {
+    "file": "two_columns.pdf",
+    "page": 1,
+    "kind": "column",
+    "fact": "Reservoir stayed above winter target.",
+    "snippet": "Reservoir stayed above winter target."
+  },
+  {
+    "file": "headings_lists.pdf",
+    "page": 1,
+    "kind": "heading",
+    "fact": "Operations Handbook",
+    "snippet": "Operations Handbook"
+  },
+  {
+    "file": "headings_lists.pdf",
+    "page": 1,
+    "kind": "heading",
+    "fact": "Safety Checklist",
+    "snippet": "Safety Checklist"
+  },
+  {
+    "file": "headings_lists.pdf",
+    "page": 1,
+    "kind": "heading",
+    "fact": "Reporting Rules",
+    "snippet": "Reporting Rules"
+  },
+  {
+    "file": "headings_lists.pdf",
+    "page": 1,
+    "kind": "heading",
+    "fact": "Equipment Notes",
+    "snippet": "Equipment Notes"
+  },
+  {
+    "file": "headings_lists.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "Wear protective gloves before handling solvents.",
+    "snippet": "• Wear protective gloves before handling solvents."
+  },
+  {
+    "file": "headings_lists.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "Inspect the emergency shower every Friday.",
+    "snippet": "• Inspect the emergency shower every Friday."
+  },
+  {
+    "file": "headings_lists.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "Store flammable liquids in the marked cabinet.",
+    "snippet": "• Store flammable liquids in the marked cabinet."
+  },
+  {
+    "file": "headings_lists.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "Send the weekly summary to the operations desk.",
+    "snippet": "• Send the weekly summary to the operations desk."
+  },
+  {
+    "file": "headings_lists.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "Record every incident within twenty-four hours.",
+    "snippet": "• Record every incident within twenty-four hours."
+  },
+  {
+    "file": "headings_lists.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "Replace cracked goggles immediately.",
+    "snippet": "• Replace cracked goggles immediately."
+  },
+  {
+    "file": "headings_lists.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "Label every spare cable before storage.",
+    "snippet": "• Label every spare cable before storage."
+  },
+  {
+    "file": "blank_page.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "Opening statement on the first page.",
+    "snippet": "Opening statement on the first page."
+  },
+  {
+    "file": "blank_page.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "The opening page lists three commitments.",
+    "snippet": "The opening page lists three commitments."
+  },
+  {
+    "file": "blank_page.pdf",
+    "page": 3,
+    "kind": "text",
+    "fact": "Closing statement on the third page.",
+    "snippet": "Closing statement on the third page."
+  },
+  {
+    "file": "blank_page.pdf",
+    "page": 3,
+    "kind": "text",
+    "fact": "The closing page records the final approval.",
+    "snippet": "The closing page records the final approval."
+  },
+  {
+    "file": "ligatures_hyphens.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "The first flight left the office at dawn.",
+    "snippet": "The first flight left the office at dawn."
+  },
+  {
+    "file": "ligatures_hyphens.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "The floor manager finalized the workflow.",
+    "snippet": "The floor manager finalized the workflow."
+  },
+  {
+    "file": "ligatures_hyphens.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "This is an experimental measurement of daily output.",
+    "snippet": "This is an experimental measurement of daily output."
+  },
+  {
+    "file": "ligatures_hyphens.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "The extraordinary result surprised every observer.",
+    "snippet": "The extraordinary result surprised every observer."
+  },
+  {
+    "file": "rotated_page.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "The rotated notice confirms the archive schedule.",
+    "snippet": "The rotated notice confirms the archive schedule."
+  },
+  {
+    "file": "rotated_page.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "Review the rotated page for the inspection date.",
+    "snippet": "Review the rotated page for the inspection date."
+  },
+  {
+    "file": "rotated_page.pdf",
+    "page": 1,
+    "kind": "text",
+    "fact": "All rotated entries are due on Thursday.",
+    "snippet": "All rotated entries are due on Thursday."
+  }
+]

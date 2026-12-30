@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { renderPdfText } from './pdfText'
 
-type Fact = { page: number; text: string; kind: string }
-type ManifestDocument = { file: string; facts: Fact[] }
+// Written and checked by tests/reading/test_pdf.py from the reader's own output.
+type Citation = { file: string; page: number; kind: string; fact: string; snippet: string }
 
 type PdfTextItem = { str: string }
 type PdfPage = {
@@ -21,26 +21,42 @@ type PdfjsModule = {
   }
 }
 
-const fixturesDirectory = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../tests/reading/fixtures',
-)
-const manifest = JSON.parse(
-  readFileSync(resolve(fixturesDirectory, 'manifest.json'), 'utf8'),
-) as { documents: ManifestDocument[] }
+// The shortest text the viewer can highlight.
+const MIN_MARKABLE_LENGTH = 4
+
+const sourceDirectory = dirname(fileURLToPath(import.meta.url))
+const fixturesDirectory = resolve(sourceDirectory, '../../tests/reading/fixtures')
+const citations = JSON.parse(
+  readFileSync(resolve(sourceDirectory, 'pdfSnippets.json'), 'utf8'),
+) as Citation[]
 
 async function loadPdfjs(): Promise<PdfjsModule> {
   const legacyBuild = 'pdfjs-dist/legacy/build/pdf.mjs'
   return (await import(legacyBuild)) as PdfjsModule
 }
 
+const plain = (value: string) => value
+  .normalize('NFKC')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .toLocaleLowerCase()
+
+/** The page's text items that make up one part of a fact, whole or a line of it. */
+function itemsHolding(part: string, items: string[]): string[] {
+  const wanted = plain(part)
+  return items.filter((item) => {
+    const text = plain(item).replace(/-$/, '')
+    return text.length >= MIN_MARKABLE_LENGTH && (wanted.includes(text) || text.includes(wanted))
+  })
+}
+
 const loadedDocuments = new Map<string, PdfDocument>()
 
 beforeAll(async () => {
   const pdfjs = await loadPdfjs()
-  for (const document of manifest.documents) {
-    const data = new Uint8Array(readFileSync(resolve(fixturesDirectory, document.file)))
-    loadedDocuments.set(document.file, await pdfjs.getDocument({ data, verbosity: 0 }).promise)
+  for (const file of new Set(citations.map((citation) => citation.file))) {
+    const data = new Uint8Array(readFileSync(resolve(fixturesDirectory, file)))
+    loadedDocuments.set(file, await pdfjs.getDocument({ data, verbosity: 0 }).promise)
   }
 })
 
@@ -49,22 +65,27 @@ afterAll(async () => {
 })
 
 describe('PDF citation highlighting over the reader fixtures', () => {
-  for (const document of manifest.documents) {
-    for (const fact of document.facts) {
-      it(`${document.file} page ${fact.page} highlights "${fact.text}"`, async () => {
-        const pdf = loadedDocuments.get(document.file)
-        if (!pdf) throw new Error(`PDF was not loaded: ${document.file}`)
-        const page = await pdf.getPage(fact.page)
-        const content = await page.getTextContent()
-        const renderedItems = content.items
-          .filter((item): item is PdfTextItem => 'str' in item)
-          .map((item) => renderPdfText(item.str, fact.text))
+  for (const { file, page: pageNumber, kind, fact, snippet } of citations) {
+    it(`${file} page ${pageNumber} highlights "${fact}"`, async () => {
+      const pdf = loadedDocuments.get(file)
+      if (!pdf) throw new Error(`PDF was not loaded: ${file}`)
+      const page = await pdf.getPage(pageNumber)
+      const content = await page.getTextContent()
+      const items = content.items
+        .filter((item): item is PdfTextItem => 'str' in item)
+        .map((item) => item.str)
+      const parts = (kind === 'table' ? fact.split(' | ') : [fact])
+        .filter((part) => part.length >= MIN_MARKABLE_LENGTH)
 
-        expect(
-          renderedItems.some((html) => html.includes('<mark class="pdf-highlight">')),
-          `no PDF.js text item on page ${fact.page} matched the citation snippet`,
-        ).toBe(true)
-      })
-    }
+      for (const part of parts) {
+        const holding = itemsHolding(part, items)
+        expect(holding, `no text item on page ${pageNumber} holds "${part}"`).not.toHaveLength(0)
+        for (const item of holding) {
+          expect(renderPdfText(item, snippet), `not highlighted: "${item}"`).toContain(
+            '<mark class="pdf-highlight">',
+          )
+        }
+      }
+    })
   }
 })

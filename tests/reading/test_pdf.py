@@ -6,10 +6,12 @@ import os
 import re
 import subprocess
 import sys
+import time
 from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+import pypdfium2 as pdfium
 import pytest
 import reportlab
 from fastapi import HTTPException, UploadFile
@@ -18,11 +20,14 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
-from margin.reading.pdf import PdfLimits, UnreadableDocument, read_pdf
+from margin.reading.pdf import PdfLimits, UnreadableDocument, _normalize_page_text, read_pdf
+from margin.services.generation import _evidence_snippet
 from margin.services.ingestion import process_document
+from tests.reading.facts import fact_found
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures"
+SNIPPETS = ROOT / "frontend" / "src" / "pdfSnippets.json"
 TEST_FONT = "TestVera"
 pdfmetrics.registerFont(
     TTFont(TEST_FONT, str(Path(reportlab.__file__).resolve().parent / "fonts" / "Vera.ttf"))
@@ -33,25 +38,6 @@ FACTS = [
     for document in MANIFEST["documents"]
     for fact in document["facts"]
 ]
-
-
-def _normalize(text: str) -> str:
-    return " ".join(text.split())
-
-
-def _fact_found(fact: dict[str, Any], pages: dict[int, str]) -> bool:
-    text = _normalize(pages.get(int(fact["page"]), ""))
-    fact_text = _normalize(str(fact["text"]))
-    if fact["kind"] == "table":
-        label, separator, value = fact_text.partition(" | ")
-        if not separator:
-            return False
-        label_index = text.find(label)
-        if label_index < 0:
-            return False
-        value_index = text.find(value, label_index + len(label))
-        return value_index >= 0 and value_index - (label_index + len(label)) <= 200
-    return fact_text in text
 
 
 def _markdown_cells(line: str) -> list[str]:
@@ -93,7 +79,20 @@ def test_every_expected_fact_is_on_its_page(filename: str, fact: dict[str, Any])
         for page in read_pdf((FIXTURES / filename).read_bytes(), PdfLimits())
     }
 
-    assert _fact_found(fact, pages), f"missing {fact['text']!r} on page {fact['page']}"
+    assert fact_found(fact, pages), f"missing {fact['text']!r} on page {fact['page']}"
+
+
+def test_comparison_script_finds_every_fact_when_run_on_its_own() -> None:
+    completed = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "compare_pdf_readers.py"), "--json"],
+        check=True,
+        capture_output=True,
+        env={**os.environ, "PYTHON_DOTENV_DISABLED": "1"},
+        text=True,
+    )
+    results = json.loads(completed.stdout)["results"]
+
+    assert sum(result["found"] for result in results) == len(FACTS)
 
 
 def test_blank_page_keeps_later_page_numbers() -> None:
@@ -332,9 +331,178 @@ def test_table_with_right_aligned_numbers_is_kept() -> None:
     assert any(_markdown_cells(line) == ["North America", "4,820", "118"] for line in lines)
 
 
-def test_soft_hyphen_at_line_end_joins_and_drops_elsewhere() -> None:
-    from margin.reading.pdf import _normalize_page_text
+def _pdf_with_words(
+    *rows: list[tuple[float, str]], font_size: int = 10, leading: int = 16
+) -> bytes:
+    """Draw each row's (x, text) pairs on one line, top to bottom, on a tall enough page."""
+    buffer = BytesIO()
+    height = max(792, len(rows) * leading + 40)
+    canvas = Canvas(buffer, pagesize=(612, height))
+    canvas.setFont("Helvetica", font_size)
+    for index, words in enumerate(rows):
+        for x, word in words:
+            canvas.drawString(x, height - 20 - index * leading, word)
+    canvas.showPage()
+    canvas.save()
+    return buffer.getvalue()
 
+
+def _page_lines(contents: bytes) -> list[str]:
+    return read_pdf(contents, PdfLimits())[0]["text"].splitlines()
+
+
+def test_page_over_the_character_limit_is_rejected_before_its_text_is_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def never_extract(*args: object, **kwargs: object) -> str:
+        raise AssertionError("text was extracted from a page over the limit")
+
+    monkeypatch.setattr(pdfium.PdfTextPage, "get_text_range", never_extract)
+
+    with pytest.raises(UnreadableDocument) as error:
+        read_pdf(_pdf_with_lines("More than ten characters."), PdfLimits(max_characters=10))
+
+    assert "characters" in error.value.reason
+
+
+def test_reading_time_grows_linearly_with_aligned_lines() -> None:
+    def seconds_to_read(line_count: int) -> float:
+        contents = _pdf_with_words(*[[(72, "aaaa"), (300, "bbbb")]] * line_count)
+        timings = []
+        for _ in range(2):
+            started = time.perf_counter()
+            lines = _page_lines(contents)
+            timings.append(time.perf_counter() - started)
+            assert len(lines) == line_count + 1
+        return min(timings)
+
+    half = seconds_to_read(4000)
+
+    assert seconds_to_read(8000) < 1.5 * 2 * half
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "joined"),
+    [
+        ("Cases of COVID-", "19 rose again.", "Cases of COVID-19 rose again."),
+        ("The Anglo-", "Saxon period.", "The Anglo-Saxon period."),
+        ("The period 2010-", "2015 was studied.", "The period 2010-2015 was studied."),
+    ],
+)
+def test_line_end_hyphen_stays_unless_a_lowercase_letter_follows(
+    first: str, second: str, joined: str
+) -> None:
+    assert _page_lines(_pdf_with_lines(first, second)) == [joined]
+
+
+@pytest.mark.parametrize(
+    "markers",
+    [("1.", "2.", "3."), ("1)", "2)", "3)"), ("a.", "b.", "c."), ("•", "•", "•"), ("-", "-", "-")],
+)
+def test_list_with_a_gap_after_its_markers_is_not_a_table(markers: tuple[str, ...]) -> None:
+    items = ["Open the valve", "Check the gauge", "Close the valve"]
+    rows = [[(72, marker), (100, item)] for marker, item in zip(markers, items, strict=True)]
+
+    lines = _page_lines(_pdf_with_words(*rows))
+
+    assert lines == [f"{marker} {item}" for marker, item in zip(markers, items, strict=True)]
+
+
+def _cost_rows(*extra: list[tuple[float, str]]) -> list[list[tuple[float, str]]]:
+    named = [("Name", "Cost", "Site"), ("Pump", "410", "York"), ("Valve", "220", "Hull")]
+    rows = [list(zip((72, 250, 400), row, strict=True)) for row in named]
+    return [*rows, *extra]
+
+
+def test_wrapped_cell_continues_the_row_above() -> None:
+    rows = _cost_rows(
+        [(72, "assembly")],
+        [(72, "Seal"), (250, "130"), (400, "Leeds")],
+    )
+
+    lines = _page_lines(_pdf_with_words(*rows))
+
+    assert "| Valve assembly | 220 | Hull |" in lines
+    assert "| Seal | 130 | Leeds |" in lines
+    assert sum("---" in line for line in lines) == 1
+
+
+@pytest.mark.parametrize(
+    "following",
+    [
+        [[(72, "Totals are provisional.")]],
+        [
+            [(72, "This sentence is far too wide to be part of the first column of the table.")],
+            [(72, "Seal"), (250, "130"), (400, "Leeds")],
+        ],
+    ],
+)
+def test_prose_beside_a_table_is_not_taken_into_a_cell(
+    following: list[list[tuple[float, str]]],
+) -> None:
+    lines = _page_lines(_pdf_with_words(*_cost_rows(*following)))
+
+    assert "| Valve | 220 | Hull |" in lines
+    assert following[0][0][1] in lines
+
+
+def test_joiner_characters_that_shape_words_are_kept() -> None:
+    word = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
+
+    assert _normalize_page_text(f"{word} \u200d \u200b") == f"{word} \u200d"
+
+
+def test_lost_character_layout_is_logged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(pdfium.PdfTextPage, "get_text_range", lambda self: "Shorter.")
+
+    assert _page_lines(_pdf_with_lines("Some text on the page.")) == ["Shorter."]
+    assert "layout" in caplog.text
+
+
+def test_columns_are_read_one_after_the_other() -> None:
+    facts = next(d for d in MANIFEST["documents"] if d["file"] == "two_columns.pdf")["facts"]
+    text = read_pdf((FIXTURES / "two_columns.pdf").read_bytes(), PdfLimits())[0]["text"]
+
+    positions = [text.index(fact["text"]) for fact in facts]
+
+    assert positions == sorted(positions)
+
+
+def _cited_snippets() -> list[dict[str, Any]]:
+    """What the app would cite for each fact, from the reader's own page text."""
+    cited = []
+    for document in MANIFEST["documents"]:
+        contents = (FIXTURES / document["file"]).read_bytes()
+        pages = {page["page"]: page["text"] for page in read_pdf(contents, PdfLimits())}
+        for fact in document["facts"]:
+            snippet = _evidence_snippet(pages[fact["page"]], fact["text"])
+            assert fact_found(fact, {fact["page"]: snippet}), f"not cited: {fact['text']!r}"
+            cited.append(
+                {
+                    "file": document["file"],
+                    "page": fact["page"],
+                    "kind": fact["kind"],
+                    "fact": fact["text"],
+                    "snippet": snippet,
+                }
+            )
+    return cited
+
+
+def test_viewer_test_uses_the_snippets_the_app_would_cite() -> None:
+    generated = json.dumps(_cited_snippets(), indent=2, ensure_ascii=False) + "\n"
+    if not SNIPPETS.exists():
+        SNIPPETS.write_text(generated, encoding="utf-8")
+        pytest.fail(f"{SNIPPETS.name} was missing and has been written; run the test again")
+
+    assert SNIPPETS.read_text(encoding="utf-8") == generated, (
+        f"{SNIPPETS.name} is out of date: delete it and run this test twice"
+    )
+
+
+def test_soft_hyphen_at_line_end_joins_and_drops_elsewhere() -> None:
     assert (
         _normalize_page_text("inter\u00ad\nnational co\u00adoperation")
         == "international cooperation"

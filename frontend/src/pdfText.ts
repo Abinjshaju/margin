@@ -1,4 +1,6 @@
 const MIN_ITEM_LENGTH = 4
+// Shorter items turn up inside unrelated words, so they must match whole words.
+const PARTIAL_MATCH_LENGTH = 6
 
 const normalize = (value: string) => value
   .normalize('NFKC')
@@ -10,6 +12,11 @@ const normalize = (value: string) => value
 export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
 }[character] ?? character))
+
+const containsWholeWords = (text: string, phrase: string) => {
+  const literal = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, 'u').test(text)
+}
 
 export function renderPdfText(str: string, citationSnippet: string): string {
   const escapedText = escapeHtml(str)
@@ -30,7 +37,11 @@ export function renderPdfText(str: string, citationSnippet: string): string {
     ? distinctive.filter((word) => highlightedSnippet.includes(word)).length / distinctive.length
     : 0
 
-  return highlightedSnippet.includes(item) || matchesJoinedFragment || coverage >= 0.65
+  const isCited = item.length < PARTIAL_MATCH_LENGTH
+    ? containsWholeWords(highlightedSnippet, item)
+    : highlightedSnippet.includes(item) || coverage >= 0.65
+
+  return isCited || matchesJoinedFragment
     ? `<mark class="pdf-highlight">${escapedText}</mark>`
     : escapedText
 }

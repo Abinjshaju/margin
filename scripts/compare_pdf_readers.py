@@ -16,30 +16,10 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "reading" / "fixtures"
 MANIFEST = FIXTURES / "manifest.json"
-MAX_TABLE_GAP = 200
+# Running this file puts scripts/ on the path, not the repository root.
+sys.path.insert(0, str(ROOT))
 
-
-def _normalize(text: str) -> str:
-    return " ".join(text.split())
-
-
-def fact_found(fact: dict[str, Any], pages: Sequence[dict[str, Any]]) -> bool:
-    """Return whether a fact appears on its page within the frozen rule."""
-    page = next((item for item in pages if item["page"] == fact["page"]), None)
-    if page is None:
-        return False
-    text = _normalize(str(page["text"]))
-    fact_text = _normalize(str(fact["text"]))
-    if fact["kind"] == "table":
-        label, separator, value = fact_text.partition(" | ")
-        if not separator:
-            return False
-        label_index = text.find(label)
-        if label_index < 0:
-            return False
-        value_index = text.find(value, label_index + len(label))
-        return value_index >= 0 and value_index - (label_index + len(label)) <= MAX_TABLE_GAP
-    return fact_text in text
+from tests.reading.facts import fact_found  # noqa: E402
 
 
 def _reader_pages(contents: bytes) -> list[dict[str, Any]]:
@@ -86,8 +66,9 @@ def _worker(reader: str, pdf_name: str) -> None:
     started = time.perf_counter()
     pages = READERS[reader](contents)
     seconds = time.perf_counter() - started
-    found = [fact for fact in entry["facts"] if fact_found(fact, pages)]
-    missing = [fact["text"] for fact in entry["facts"] if not fact_found(fact, pages)]
+    texts = {page["page"]: page["text"] for page in pages}
+    found = [fact for fact in entry["facts"] if fact_found(fact, texts)]
+    missing = [fact["text"] for fact in entry["facts"] if not fact_found(fact, texts)]
     print(
         json.dumps(
             {

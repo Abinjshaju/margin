@@ -31,4 +31,19 @@ describe('renderPdfText', () => {
       '<mark class="pdf-highlight">North</mark>',
     )
   })
+
+  it.each([
+    ['port', 'The report was filed.'],
+    ['2024', 'Invoice 120245 was paid.'],
+    ['North', 'The northern team reported.'],
+    ['4,820', 'Total | 14,820'],
+  ])('leaves the short item "%s" unmarked when it is only part of a cited word', (item, snippet) => {
+    expect(renderPdfText(item, snippet)).toBe(item)
+  })
+
+  it('highlights a short item that stands as a whole word next to punctuation', () => {
+    expect(renderPdfText('2024', 'Revenue grew (2024).')).toBe(
+      '<mark class="pdf-highlight">2024</mark>',
+    )
+  })
 })

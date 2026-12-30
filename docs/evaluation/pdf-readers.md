@@ -103,4 +103,21 @@ A second set of eight documents with 69 facts was written by another author befo
 - **Old reader (`margin.services.extraction`)**: 46/69 facts found (18 of its 23 misses came from one justified page that it read as a table).
 - **New reader (`margin.reading.pdf`)**: 67/69 facts found; both misses are compounds broken at their own hyphen (`cost-effective` and `twenty-four`).
 
-The counts were first taken before the last changes to the reader (stricter table detection, owner-only passwords, soft hyphens) and were the same afterwards.
+The counts were first taken before the last changes to the reader (stricter table detection, owner-only passwords, soft hyphens) and were the same afterwards. They have not yet been rerun after round 4.
+
+## Round 4
+
+A review led to these changes. The comparison tables above were measured before them.
+
+- A hyphen at a line end is removed only between a letter and a lowercase letter. Otherwise it stays and the line break goes (`COVID-19`, `Anglo-Saxon`, `2010-2015`).
+- A block whose first column holds only list markers is read as a list, not a table.
+- A wrapped line inside a table continues the cell above it.
+- Table detection takes linear time, and the character limit is checked before a page's text is extracted.
+- The viewer marks text shorter than six characters only where it matches whole words.
+
+## Known limits
+
+- Columns drawn row by row come out interleaved: PDFium returns each row as one line, and the reader does not rebuild columns. With three or more aligned rows they are written as a table.
+- Justified lines with a single wide gap each look like a two-column table.
+- A table row with an empty cell ends the table; if fewer than three rows precede or follow it, they stay plain lines. A cell that wraps in the last row is not joined.
+- A compound broken at its own hyphen before a lowercase letter (`cost-` / `effective`) loses the hyphen.
