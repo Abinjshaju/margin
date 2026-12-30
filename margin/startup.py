@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import asyncpg
+from httpx import Limits
 from qdrant_client import AsyncQdrantClient
 
 from margin.engine import Engine
@@ -16,6 +17,10 @@ from margin.services.search.qdrant_index import IndexWriter
 from margin.settings import Settings
 from margin.storage.database import is_db_outage, migrate, open_database
 from margin.storage.files import FileStore
+
+# The client opens a new connection per request on localhost, and a large import then runs out of
+# ports. Idle connections close before Qdrant's own 5 seconds, so none is reused as it goes away.
+QDRANT_CONNECTIONS = Limits(max_keepalive_connections=20, keepalive_expiry=3.0)
 
 
 class StartupError(ServiceUnavailable):
@@ -82,7 +87,7 @@ async def open_engine(
     that may not match the settings.
     """
     pool = await _open_pool(settings.database_url)
-    client = AsyncQdrantClient(url=settings.qdrant_url)
+    client = AsyncQdrantClient(url=settings.qdrant_url, limits=QDRANT_CONNECTIONS)
     try:
         await _prepare(pool, client, alias_name, check_model=check_model)
         yield Engine(

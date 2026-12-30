@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from flashrank import Ranker
+
+# The library that runs the reranker reports usage to Microsoft unless this is set before it loads.
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
 _flashrank_ranker: Ranker | None = None
 RERANKER_MODEL = "ms-marco-MiniLM-L-12-v2"

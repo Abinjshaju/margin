@@ -1,6 +1,9 @@
 import asyncio
 import json
 import logging
+import os
+import subprocess
+import sys
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -8,7 +11,6 @@ from uuid import UUID
 
 import pytest
 
-from evals.chroma import app as chroma_app
 from margin.scope import LibraryScope, SearchScope
 from margin.services import generation, retrieval
 from margin.services.records import Candidate
@@ -99,29 +101,17 @@ def test_retrieve_exposes_search_result_and_keeps_request_scope(
     expected = SearchResult([candidate(0)], False, {"total": 1.0})
     search_mock = AsyncMock(return_value=expected)
     monkeypatch.setattr(retrieval, "search", search_mock)
-    monkeypatch.setattr(chroma_app, "get_chroma_collection", Mock())
     monkeypatch.setattr(
         retrieval.RetrievalConfig,
         "app_default",
         classmethod(lambda cls: cls.baseline()),
     )
-    scope, index = chroma_app.scope_and_index_for_document("doc-1", "whitespace")
+    scope, index = SearchScope(library=LibraryScope(library_id=UUID(int=1))), Mock()
     result = asyncio.run(retrieval.retrieve("question", scope, index, k=3, use_reranker=False))
     assert result is expected
     arguments = search_mock.call_args.args
-    assert arguments[:3] == ("question", 3, scope)
+    assert arguments[:3] == ("question", 3, scope) and arguments[4] is index
     assert arguments[3].rerank is False
-
-
-def test_retrieve_context_returns_only_retrieve_items(monkeypatch: pytest.MonkeyPatch) -> None:
-    result = SearchResult([candidate(0)], False, {})
-    retrieve_mock = AsyncMock(return_value=result)
-    monkeypatch.setattr(chroma_app, "retrieve", retrieve_mock)
-    monkeypatch.setattr(chroma_app, "get_chroma_collection", Mock())
-    assert asyncio.run(chroma_app.retrieve_context("question", 3, "doc-1", False)) is result.items
-    assert retrieve_mock.await_args is not None
-    assert retrieve_mock.await_args.args[0] == "question"
-    assert retrieve_mock.await_args.kwargs == {"k": 3, "use_reranker": False}
 
 
 def parse_events(response: str) -> list[tuple[str, object]]:
@@ -165,3 +155,16 @@ def test_stream_generator_emits_explicit_status_before_resolving_a_model(
 
     assert parse_events(asyncio.run(first_event())) == [("retrieval", {"reranked": False})]
     model.assert_not_called()
+
+
+def test_the_reranker_library_starts_with_telemetry_off() -> None:
+    program = (
+        "import os, sys, margin.main, margin.services.ranker\n"
+        "assert 'onnxruntime' not in sys.modules\n"
+        "print(os.environ['ORT_DISABLE_TELEMETRY'])"
+    )
+    environment = {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"}
+    done = subprocess.run(
+        [sys.executable, "-c", program], env=environment, capture_output=True, text=True, check=True
+    )
+    assert done.stdout.strip() == "1"

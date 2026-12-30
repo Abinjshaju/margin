@@ -44,6 +44,7 @@ Do not use documents whose handling conflicts with the selected provider's accou
 - Questions are limited to 4,000 characters and `k` is bounded from 1 to 20.
 - Upload reads are bounded, filenames are reduced to a basename, and content must start with `%PDF-`.
 - pypdfium2 text extraction does not execute JavaScript embedded in a PDF.
+- ONNX Runtime, which runs the reranker, sends usage telemetry to Microsoft by default; Margin turns that off (`ORT_DISABLE_TELEMETRY=1`).
 - The model has no tools, shell, external actions, or write-capable agent loop.
 
 ## Known limitations
