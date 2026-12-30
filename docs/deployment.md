@@ -62,6 +62,19 @@ export MARGIN_BENCHMARK_KEY=$(docker compose exec -T api margin key create measu
 uv run --group evals python scripts/measure_stack.py
 ```
 
+Measured on 30 December 2026 on a laptop, with an 8B model (`gemma4`, Q4) and `nomic-embed-text` on a separate Mac mini:
+
+| | Result |
+| --- | ---: |
+| Peak memory, all services | 654 MB |
+| Peak memory, API | 292 MB |
+| Import | 2.0 documents per second |
+| Search, median | 1.5 s |
+| Answer, median, one at a time | 33 s |
+| Answer, median, two at a time | 62 s |
+
+Nothing was restarted or killed. The invented documents are short, so this shows that the stack holds up under load, not how good the answers are. Long passages take longer to rerank, and a large library needs more memory in Qdrant and Postgres.
+
 ## Update
 
 ```bash
