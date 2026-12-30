@@ -195,12 +195,12 @@ Fixed before any new code runs:
 ## Acceptance
 
 **Part 1**
-- [ ] Tests with two libraries show no endpoint returns, counts or names the other's documents, including through guessed IDs.
-- [ ] Killing the worker in the middle of an import loses nothing and duplicates nothing.
-- [ ] Deleting a document removes it from Postgres, Qdrant and the file folder.
-- [ ] The index is rebuilt from Postgres and switched while searches keep working.
+- [x] Tests with two libraries show no endpoint returns, counts or names the other's documents, including through guessed IDs.
+- [x] Killing the worker in the middle of an import loses nothing and duplicates nothing.
+- [x] Deleting a document removes it from Postgres, Qdrant and the file folder.
+- [x] The index is rebuilt from Postgres and switched while searches keep working.
 - [ ] The measuring rules pass on 20,000 documents, and the report is published.
-- [ ] A fresh clone runs with Docker Compose by following the README.
+- [x] A fresh clone runs with Docker Compose by following the README.
 - [ ] It runs on the owner's server, empty, within its memory and disk limits and reachable only over Tailscale.
 
 **Part 2**
