@@ -10,6 +10,23 @@ import asyncpg
 from margin.scope import LibraryScope
 from margin.services.records import Candidate
 
+_PASSAGE_SELECT = """
+    p.version_id,
+    p.position,
+    p.page,
+    p.text,
+    v.filename,
+    d.id AS document_id,
+    d.source_url
+"""
+
+_PASSAGE_VISIBLE_WHERE = """
+    d.library_id = $1
+    AND d.deleted_at IS NULL
+    AND d.access && $2::text[]
+    AND d.published_version_id = v.id
+"""
+
 
 def _row_to_candidate(row: asyncpg.Record) -> Candidate:
     return {
@@ -34,15 +51,8 @@ async def hydrate(
     version_ids = [ref[0] for ref in refs]
     positions = [ref[1] for ref in refs]
     rows = await pool.fetch(
-        """
-        SELECT
-            p.version_id,
-            p.position,
-            p.page,
-            p.text,
-            v.filename,
-            d.id AS document_id,
-            d.source_url
+        f"""
+        SELECT {_PASSAGE_SELECT}
         FROM UNNEST($3::uuid[], $4::int[]) AS r(version_id, position)
         JOIN passages p
             ON p.version_id = r.version_id AND p.position = r.position
@@ -50,10 +60,7 @@ async def hydrate(
             ON v.id = p.version_id
         JOIN documents d
             ON d.id = v.document_id
-        WHERE d.library_id = $1
-          AND d.deleted_at IS NULL
-          AND d.access && $2::text[]
-          AND d.published_version_id = v.id
+        WHERE {_PASSAGE_VISIBLE_WHERE}
         """,
         scope.library_id,
         list(scope.access),
@@ -69,25 +76,15 @@ async def for_version(
     version_id: UUID,
 ) -> list[Candidate]:
     rows = await pool.fetch(
-        """
-        SELECT
-            p.version_id,
-            p.position,
-            p.page,
-            p.text,
-            v.filename,
-            d.id AS document_id,
-            d.source_url
+        f"""
+        SELECT {_PASSAGE_SELECT}
         FROM passages p
         JOIN versions v
             ON v.id = p.version_id
         JOIN documents d
             ON d.id = v.document_id
         WHERE p.version_id = $3
-          AND d.library_id = $1
-          AND d.deleted_at IS NULL
-          AND d.access && $2::text[]
-          AND d.published_version_id = v.id
+          AND {_PASSAGE_VISIBLE_WHERE}
         ORDER BY p.position ASC
         """,
         scope.library_id,

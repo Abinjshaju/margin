@@ -18,6 +18,16 @@ from margin.scope import LibraryScope
 
 VALID_STATUSES = frozenset({"importing", "ready", "failed"})
 
+_DOCUMENT_SELECT = """
+    SELECT
+        d.id, d.library_id, d.source_id, d.source_url, d.metadata, d.access,
+        d.newest_number, d.published_version_id, v.state AS status, d.created_at
+    FROM documents d
+    LEFT JOIN versions v
+        ON v.document_id = d.id AND v.number = d.newest_number
+"""
+_DOCUMENT_VISIBLE = "d.library_id = $1 AND d.deleted_at IS NULL AND d.access && $2::text[]"
+
 
 @dataclass(frozen=True)
 class DocumentRecord:
@@ -50,11 +60,14 @@ def decode_cursor(cursor: str) -> tuple[datetime, UUID]:
         data = json.loads(raw.decode("utf-8"))
         if not isinstance(data, dict) or set(data) != {"t", "id"}:
             raise ValueError("unexpected cursor keys")
-        ts = datetime.fromisoformat(data["t"])
+        raw_ts, raw_id = data["t"], data["id"]
+        if not isinstance(raw_ts, str) or not isinstance(raw_id, str):
+            raise ValueError("cursor fields must be strings")
+        ts = datetime.fromisoformat(raw_ts)
         if ts.tzinfo is None or ts.utcoffset() is None:
             raise ValueError("cursor timestamp must include timezone")
         ts.astimezone(UTC)
-        return ts, UUID(data["id"])
+        return ts, UUID(raw_id)
     except (ValueError, TypeError, OverflowError, binascii.Error, UnicodeDecodeError) as exc:
         raise InvalidRequest("Invalid pagination cursor") from exc
 
@@ -78,21 +91,10 @@ def _row_to_record(row: asyncpg.Record) -> DocumentRecord:
 
 async def get(pool: asyncpg.Pool, scope: LibraryScope, document_id: UUID) -> DocumentRecord | None:
     row = await pool.fetchrow(
-        """
-        SELECT
-            d.id, d.library_id, d.source_id, d.source_url, d.metadata, d.access,
-            d.newest_number, d.published_version_id, v.state AS status, d.created_at
-        FROM documents d
-        LEFT JOIN versions v
-            ON v.document_id = d.id AND v.number = d.newest_number
-        WHERE d.id = $1
-          AND d.library_id = $2
-          AND d.deleted_at IS NULL
-          AND d.access && $3::text[]
-        """,
-        document_id,
+        f"{_DOCUMENT_SELECT} WHERE {_DOCUMENT_VISIBLE} AND d.id = $3",
         scope.library_id,
         list(scope.access),
+        document_id,
     )
     return _row_to_record(row) if row is not None else None
 
@@ -110,22 +112,11 @@ async def list_page(
     if status is not None and status not in VALID_STATUSES:
         raise InvalidRequest(f"Unsupported status filter: {status!r}")
 
-    cursor_ts: datetime | None = None
-    cursor_id: UUID | None = None
-    if cursor is not None:
-        cursor_ts, cursor_id = decode_cursor(cursor)
-
+    cursor_ts, cursor_id = decode_cursor(cursor) if cursor is not None else (None, None)
     rows = await pool.fetch(
-        """
-        SELECT
-            d.id, d.library_id, d.source_id, d.source_url, d.metadata, d.access,
-            d.newest_number, d.published_version_id, v.state AS status, d.created_at
-        FROM documents d
-        LEFT JOIN versions v
-            ON v.document_id = d.id AND v.number = d.newest_number
-        WHERE d.library_id = $1
-          AND d.deleted_at IS NULL
-          AND d.access && $2::text[]
+        f"""
+        {_DOCUMENT_SELECT}
+        WHERE {_DOCUMENT_VISIBLE}
           AND ($3::text IS NULL OR v.state = $3::text)
           AND (
               $4::timestamptz IS NULL
@@ -153,14 +144,12 @@ async def require_all(pool: asyncpg.Pool, scope: LibraryScope, ids: Sequence[UUI
     if not unique_ids:
         return
     rows = await pool.fetch(
-        """
-        SELECT id
-        FROM documents
-        WHERE library_id = $1
-          AND deleted_at IS NULL
-          AND access && $2::text[]
-          AND published_version_id IS NOT NULL
-          AND id = ANY($3::uuid[])
+        f"""
+        SELECT d.id
+        FROM documents d
+        WHERE {_DOCUMENT_VISIBLE}
+          AND d.published_version_id IS NOT NULL
+          AND d.id = ANY($3::uuid[])
         """,
         scope.library_id,
         list(scope.access),
@@ -168,3 +157,22 @@ async def require_all(pool: asyncpg.Pool, scope: LibraryScope, ids: Sequence[UUI
     )
     if len(rows) != len(unique_ids):
         raise NotFound("One or more documents were not found")
+
+
+async def has_published(
+    pool: asyncpg.Pool, scope: LibraryScope, document_ids: Sequence[UUID] | None = None
+) -> bool:
+    row = await pool.fetchval(
+        f"""
+        SELECT 1
+        FROM documents d
+        WHERE {_DOCUMENT_VISIBLE}
+          AND d.published_version_id IS NOT NULL
+          AND ($3::uuid[] IS NULL OR d.id = ANY($3::uuid[]))
+        LIMIT 1
+        """,
+        scope.library_id,
+        list(scope.access),
+        list(document_ids) if document_ids is not None else None,
+    )
+    return row is not None

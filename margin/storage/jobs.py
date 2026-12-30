@@ -34,7 +34,8 @@ class ClaimedJob:
 
 def retry_delay(attempts: int) -> timedelta:
     """Return 5 s doubling to 5 minutes, with +/- 20% jitter."""
-    base_seconds = min(300.0, 5.0 * (2 ** max(0, attempts - 1)))
+    exponent = min(max(0, attempts - 1), 6)
+    base_seconds = min(300.0, 5.0 * (2**exponent))
     return timedelta(seconds=base_seconds * random.uniform(0.8, 1.2))
 
 

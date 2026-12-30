@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hashlib
 import os
@@ -11,7 +12,10 @@ from uuid import UUID, uuid4
 import asyncpg
 import pytest
 from qdrant_client import AsyncQdrantClient, models
-from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
+from qdrant_client.http.exceptions import (
+    ResponseHandlingException,
+    UnexpectedResponse,
+)
 
 from margin.errors import ServiceUnavailable
 from margin.scope import LibraryScope, SearchScope
@@ -128,6 +132,31 @@ async def test_no_query_can_see_another_library(
     kw_hits = await index.keyword_search(scope_a, "identical target", 5)
     assert [h["document_id"] for h in dense_hits] == [str(doc_a)]
     assert [h["document_id"] for h in kw_hits] == [str(doc_a)]
+
+    # Spy on query_points to prove Qdrant itself never returns lib_b even before Postgres hydration.
+    ver_to_lib = {str(ver_a): str(lib_a), str(ver_b): str(lib_b)}
+    raw_seen: list[str] = []
+    orig_query = client.query_points
+
+    async def spy_query_points(*args, **kwargs):
+        resp = await orig_query(*args, **kwargs)
+        for pt in resp.points:
+            if pt.payload and "version_id" in pt.payload:
+                raw_seen.append(ver_to_lib[str(pt.payload["version_id"])])
+        return resp
+
+    client.query_points = spy_query_points  # type: ignore[method-assign]
+    try:
+        assert [h["document_id"] for h in await index.dense_search(scope_a, _vec(1.0), 5)] == [
+            str(doc_a)
+        ]
+        assert [
+            h["document_id"] for h in await index.keyword_search(scope_a, "identical target", 5)
+        ] == [str(doc_a)]
+    finally:
+        client.query_points = orig_query  # type: ignore[method-assign]
+    assert raw_seen and all(lid == str(lib_a) for lid in raw_seen)
+
     assert await index.document_chunks(scope_a, str(ver_b)) == []
     assert len(await index.document_chunks(scope_a, str(ver_a))) == 1
     assert doc_b != doc_a
@@ -465,6 +494,14 @@ async def test_qdrant_errors_map_503_and_connection_but_reraise_400() -> None:
     with pytest.raises(ServiceUnavailable):
         await outage_index.dense_search(scope, vec, 5)
 
+    rate_limited_index = QdrantIndex(
+        None,
+        _FakeClient(UnexpectedResponse(429, "Too Many Requests", b"", {})),  # type: ignore[arg-type]
+        "alias",
+    )
+    with pytest.raises(ServiceUnavailable):
+        await rate_limited_index.dense_search(scope, vec, 5)
+
     bad_req_index = QdrantIndex(
         None,
         _FakeClient(UnexpectedResponse(400, "Bad Request", b"", {})),  # type: ignore[arg-type]
@@ -474,3 +511,133 @@ async def test_qdrant_errors_map_503_and_connection_but_reraise_400() -> None:
         await bad_req_index.dense_search(scope, vec, 5)
 
     assert sparse_query("hello").indices
+
+
+@pytest.mark.asyncio
+async def test_writable_collections_raises_when_empty() -> None:
+    class _EmptyConn:
+        async def execute(self, *_args):
+            return None
+
+        async def fetch(self, *_args):
+            return []
+
+    with pytest.raises(RuntimeError, match="No active or building index collection"):
+        await collections.writable_collections(_EmptyConn(), "alias")  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_unpublished_crowding_does_not_starve_published_results(
+    db_pool: asyncpg.Pool, qdrant_env: tuple[AsyncQdrantClient, str, str]
+) -> None:
+    client, alias_name, _ = qdrant_env
+    writer = IndexWriter(client, alias_name)
+    index = QdrantIndex(db_pool, client, alias_name)
+    lib_id = await libraries.create(db_pool, f"crowd-{uuid4().hex[:6]}")
+    scope = SearchScope(library=LibraryScope(library_id=lib_id))
+
+    # 25 (> 4 * 5) unpublished passages with higher score than the 1 published passage.
+    await _seed_and_index(
+        db_pool,
+        writer,
+        lib_id,
+        [(i, f"crowding unpublished {i}", _vec(1.0)) for i in range(25)],
+        publish=False,
+    )
+    pub_doc, _ = await _seed_and_index(
+        db_pool,
+        writer,
+        lib_id,
+        [(0, "crowding published target", _vec(0.6, 0.4))],
+        publish=True,
+    )
+
+    hits = await index.dense_search(scope, _vec(1.0), 5)
+    assert [h["document_id"] for h in hits] == [str(pub_doc)]
+
+
+@pytest.mark.asyncio
+async def test_writer_missing_remove_and_building_collection(
+    db_pool: asyncpg.Pool, qdrant_env: tuple[AsyncQdrantClient, str, str]
+) -> None:
+    client, alias_name, active_col = qdrant_env
+    writer = IndexWriter(client, alias_name)
+    lib_id = await libraries.create(db_pool, f"bldg-{uuid4().hex[:6]}")
+    building_col = f"{alias_name}_building"
+    await collections.create_qdrant_collection(client, building_col)
+    profile = collections.expected_profile("nomic-embed-text:latest")
+    import json
+
+    await db_pool.execute(
+        "INSERT INTO index_collections (name, state, profile) VALUES ($1, 'building', $2::jsonb)",
+        building_col,
+        json.dumps(profile),
+    )
+
+    doc_id, ver_id = await _seed_and_index(
+        db_pool,
+        writer,
+        lib_id,
+        [(0, "p0", _vec(1.0)), (1, "p1", _vec(0.9, 0.1)), (2, "p2", _vec(0.8, 0.2))],
+        publish=True,
+    )
+    target = VersionTarget(
+        library_id=lib_id, document_id=doc_id, version_id=ver_id, passage_count=3
+    )
+
+    # Delete point 1 from active_col -> missing() must report [1].
+    await client.delete(
+        collection_name=active_col,
+        points_selector=models.PointIdsList(points=[point_id(ver_id, 1)]),
+    )
+    async with db_pool.acquire() as conn, conn.transaction():
+        assert await writer.missing(conn, target) == [1]
+
+    # Remove removes from both active and building collections.
+    async with db_pool.acquire() as conn, conn.transaction():
+        await writer.remove(conn, [ver_id])
+    for col in (active_col, building_col):
+        pts = await client.retrieve(
+            collection_name=col,
+            ids=[point_id(ver_id, 0), point_id(ver_id, 1), point_id(ver_id, 2)],
+        )
+        assert pts == []
+
+
+@pytest.mark.asyncio
+async def test_concurrent_ensure_collection_and_writer_waits_for_lock(
+    db_pool: asyncpg.Pool, qdrant_env: tuple[AsyncQdrantClient, str, str]
+) -> None:
+    client, alias_name, _ = qdrant_env
+    results = await asyncio.gather(
+        *[
+            collections.ensure_collection(
+                db_pool, client, embedding_model="nomic-embed-text:latest", alias_name=alias_name
+            )
+            for _ in range(4)
+        ]
+    )
+    assert len(set(results)) == 1
+
+    writer = IndexWriter(client, alias_name)
+    lib_id = await libraries.create(db_pool, f"lock-{uuid4().hex[:6]}")
+    doc_id = uuid4()
+    ver_id = uuid4()
+    target = VersionTarget(
+        library_id=lib_id, document_id=doc_id, version_id=ver_id, passage_count=1
+    )
+
+    async with db_pool.acquire() as lock_conn:
+        tr = lock_conn.transaction()
+        await tr.start()
+        await lock_conn.execute("LOCK TABLE index_collections IN ACCESS EXCLUSIVE MODE")
+
+        async def _try_write() -> None:
+            async with db_pool.acquire() as wconn, wconn.transaction():
+                await writer.write(wconn, target, ["locked"], [_vec(1.0)], positions=[0])
+
+        write_task = asyncio.create_task(_try_write())
+        await asyncio.sleep(0.05)
+        assert not write_task.done()
+        await tr.commit()
+    await write_task

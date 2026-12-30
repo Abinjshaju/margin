@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import threading
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 from uuid import uuid4
@@ -29,13 +31,13 @@ def test_file_names_from_users_never_reach_the_path(tmp_path: Path) -> None:
     assert len(staged.sha256) == 32
     assert staged.path.parent == tmp_path / "staging"
 
-    kept = store.keep(staged, lib_id, ver_id)
+    kept = asyncio.run(store.keep(staged, lib_id, ver_id))
     assert kept == tmp_path / "libraries" / str(lib_id) / str(ver_id)
     assert not staged.path.exists()
     assert store.open(lib_id, ver_id) == kept
     assert kept.read_bytes() == b"%PDF-1.4 body"
 
-    store.delete(lib_id, ver_id)
+    asyncio.run(store.delete(lib_id, ver_id))
     with pytest.raises(NotFound):
         store.open(lib_id, ver_id)
 
@@ -68,9 +70,43 @@ def test_first_file_of_a_library_syncs_every_new_folder(
     ver_id = uuid4()
 
     staged = asyncio.run(store.stage(_chunks(b"payload"), max_bytes=100))
-    target = store.keep(staged, lib_id, ver_id)
+    target = asyncio.run(store.keep(staged, lib_id, ver_id))
 
     assert root in synced
     assert root / "libraries" in synced
     assert target.parent in synced
     assert root / "staging" in synced
+
+
+def test_cancelled_keep_waits_for_thread_before_returning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = FileStore(tmp_path)
+    lib_id = uuid4()
+    ver_id = uuid4()
+    staged = asyncio.run(store.stage(_chunks(b"slow-keep"), max_bytes=100))
+
+    entered = threading.Event()
+    orig_keep_sync = store._keep_sync
+
+    def slow_keep(s, lid, vid):
+        entered.set()
+        time.sleep(0.15)
+        return orig_keep_sync(s, lid, vid)
+
+    monkeypatch.setattr(store, "_keep_sync", slow_keep)
+
+    async def _run() -> None:
+        task = asyncio.create_task(store.keep(staged, lib_id, ver_id))
+        while not entered.is_set():
+            await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await store.delete(lib_id, ver_id)
+
+    asyncio.run(_run())
+    lib_files = (
+        list((tmp_path / "libraries").rglob("*")) if (tmp_path / "libraries").exists() else []
+    )
+    assert [p for p in lib_files if p.is_file()] == []

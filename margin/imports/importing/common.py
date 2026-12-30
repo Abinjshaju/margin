@@ -98,6 +98,11 @@ async def passages_with_vectors(
         version_id,
         list(positions),
     )
+    if len(rows) != len(positions):
+        raise RuntimeError(
+            f"Missing vector(s) for version {version_id}: "
+            f"requested {len(positions)}, found {len(rows)}"
+        )
     return (
         [int(r["position"]) for r in rows],
         [str(r["text"]) for r in rows],

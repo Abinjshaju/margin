@@ -16,7 +16,7 @@ import pytest
 from qdrant_client import AsyncQdrantClient
 
 from margin.imports.accept import Upload, accept_upload
-from margin.imports.run import IMPORT_LEASE, run_import
+from margin.imports.importing import IMPORT_LEASE, run_import
 from margin.imports.sweep import sweep
 from margin.scope import LibraryScope, SearchScope
 from margin.services import providers
@@ -249,7 +249,8 @@ async def test_worker_stops_cleanly_on_stop_event(
         stop.set()
         return await _ok_embed(texts, kind)
 
-    await run_worker(engine, stop, embed_fn=stop_after_embed)
+    async with asyncio.timeout(10):
+        await run_worker(engine, stop, embed_fn=stop_after_embed)
     row = await db_pool.fetchrow("SELECT state, attempts FROM jobs WHERE id = $1", accepted.job_id)
     assert row is not None
     assert row["state"] == "queued"
@@ -354,7 +355,8 @@ async def test_worker_survives_claim_db_outage(
         await asyncio.sleep(0.01)
 
     monkeypatch.setattr(loop_mod, "_wait_for_stop", fast_wait)
-    await run_worker(engine, stop)
+    async with asyncio.timeout(10):
+        await run_worker(engine, stop)
     assert calls == 2
 
 
@@ -428,3 +430,107 @@ async def test_sweep_purges_failed_version_passages_and_vectors(
         )
         is True
     )
+
+
+@pytest.mark.asyncio
+async def test_worker_survives_db_outage_inside_handler(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from margin.worker import loop as loop_mod
+
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"outage-h-{uuid4().hex[:6]}")
+    engine = make_engine(db_pool, client, alias_name, tmp_path)
+    await accept_upload(engine, LibraryScope(lib_id), Upload(_chunks(b"outage body 1"), "a.txt"))
+    second = await accept_upload(
+        engine, LibraryScope(lib_id), Upload(_chunks(b"outage body 2"), "b.txt")
+    )
+
+    stop = asyncio.Event()
+    calls = 0
+
+    async def flaky_import(
+        _engine,
+        job,
+        *,
+        embed_fn=None,
+        stop=None,
+        crash_hook=None,
+    ) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise asyncpg.PostgresConnectionError("lost db inside handler")
+        await run_import(_engine, job, embed_fn=embed_fn, stop=stop, crash_hook=crash_hook)
+        if stop is not None:
+            stop.set()
+
+    async def ok_embed(texts: list[str], _kind: str) -> list[list[float]]:
+        return [[0.1] * 768 for _ in texts]
+
+    monkeypatch.setattr(loop_mod, "run_import", flaky_import)
+    monkeypatch.setattr(loop_mod, "MAX_ERROR_BACKOFF_SECONDS", 0.05)
+
+    async def fast_wait(_ev, _sec) -> None:
+        await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(loop_mod, "_wait_for_stop", fast_wait)
+    async with asyncio.timeout(10):
+        await run_worker(engine, stop, embed_fn=ok_embed)
+    assert calls == 2
+    pub = await db_pool.fetchval(
+        "SELECT published_version_id FROM documents WHERE id = $1", second.document_id
+    )
+    assert pub == second.version_id
+
+
+@pytest.mark.asyncio
+async def test_missing_vector_fails_instead_of_publishing_with_gaps(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from margin.imports.importing import run as run_mod
+
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"gap-{uuid4().hex[:6]}")
+    engine = make_engine(db_pool, client, alias_name, tmp_path)
+    text = ("Paragraph one. " * 200) + "\n\n" + ("Paragraph two. " * 200)
+    accepted = await accept_upload(
+        engine, LibraryScope(lib_id), Upload(_chunks(text.encode("utf-8")), "gap.txt")
+    )
+
+    async def ok_embed(texts: list[str], _kind: str) -> list[list[float]]:
+        return [[0.1] * 768 for _ in texts]
+
+    orig_ensure_vectors = run_mod.ensure_vectors
+
+    async def drop_one_vector(eng, j, info, total, **kwargs):
+        ok = await orig_ensure_vectors(eng, j, info, total, **kwargs)
+        await db_pool.execute(
+            "DELETE FROM passage_vectors WHERE version_id = $1 AND position = 0",
+            accepted.version_id,
+        )
+        return ok
+
+    monkeypatch.setattr(run_mod, "ensure_vectors", drop_one_vector)
+    job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert job is not None
+    await run_import(engine, job, embed_fn=ok_embed)
+
+    job_row = await db_pool.fetchrow(
+        "SELECT state, reason_code FROM jobs WHERE id = $1", accepted.job_id
+    )
+    assert job_row is not None
+    assert job_row["state"] in {"queued", "failed"}
+    assert job_row["reason_code"] == "unexpected_error"
+    pub = await db_pool.fetchval(
+        "SELECT published_version_id FROM documents WHERE id = $1", accepted.document_id
+    )
+    assert pub is None
+    q_index = QdrantIndex(db_pool, client, alias_name)
+    assert await q_index.dense_search(SearchScope(LibraryScope(lib_id)), [0.1] * 768, 5) == []

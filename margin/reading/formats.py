@@ -21,7 +21,11 @@ def clean_filename(filename: str) -> str:
     if len(name) > MAX_FILENAME_CHARS:
         raise InvalidRequest(f"Filename exceeds {MAX_FILENAME_CHARS} characters")
     if any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
-        raise InvalidRequest("Filename contains control characters")
+        raise InvalidRequest("Filename contains invalid control characters")
+    try:
+        name.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise InvalidRequest("Filename is not valid UTF-8") from exc
     return name
 
 

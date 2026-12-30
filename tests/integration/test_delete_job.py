@@ -14,7 +14,7 @@ from qdrant_client import AsyncQdrantClient
 from margin.engine import Engine
 from margin.imports.accept import Upload, accept_upload
 from margin.imports.delete import run_delete
-from margin.imports.run import IMPORT_LEASE, run_import
+from margin.imports.importing import IMPORT_LEASE, run_import
 from margin.scope import LibraryScope, SearchScope
 from margin.services.search.qdrant_index import IndexWriter, QdrantIndex
 from margin.settings import Settings

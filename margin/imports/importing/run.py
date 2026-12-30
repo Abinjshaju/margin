@@ -89,7 +89,7 @@ async def _cleanup_deleted_import(engine: Engine, job: ClaimedJob, version_id: U
                 async with engine.pool.acquire() as conn, conn.transaction():
                     await jobs.require_claim(conn, job)
                     await engine.writer.remove(conn, [version_id])
-        engine.files.delete(job.library_id, version_id)
+        await engine.files.delete(job.library_id, version_id)
         async with engine.pool.acquire() as conn, conn.transaction():
             await jobs.require_claim(conn, job)
             await jobs.finish(conn, job)

@@ -12,7 +12,7 @@ from typing import Literal
 from qdrant_client import AsyncQdrantClient
 
 from margin.engine import Engine
-from margin.imports.run import IMPORT_LEASE, run_import
+from margin.imports.importing import IMPORT_LEASE, run_import
 from margin.services.search.qdrant_index import IndexWriter
 from margin.settings import Settings
 from margin.storage import jobs

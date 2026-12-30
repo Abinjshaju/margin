@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import asyncpg
 from qdrant_client import AsyncQdrantClient
@@ -11,6 +11,7 @@ from margin.services.search.collections import ALIAS_NAME
 from margin.services.search.qdrant_index import IndexWriter
 from margin.settings import Settings
 from margin.storage.files import FileStore
+from margin.storage.usage import UsageMeter
 
 
 @dataclass(frozen=True)
@@ -21,3 +22,4 @@ class Engine:
     qdrant: AsyncQdrantClient | None = None
     writer: IndexWriter | None = None
     alias_name: str = ALIAS_NAME
+    usage: UsageMeter = field(default_factory=UsageMeter)

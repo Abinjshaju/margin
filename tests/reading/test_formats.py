@@ -15,6 +15,8 @@ def test_clean_filename_strips_paths_and_rejects_control_chars() -> None:
         clean_filename("a" * 256 + ".pdf")
     with pytest.raises(InvalidRequest):
         clean_filename("bad\nname.pdf")
+    with pytest.raises(InvalidRequest):
+        clean_filename("a\ud800.pdf")
 
 
 def test_detect_format_checks_extension_and_bytes() -> None:

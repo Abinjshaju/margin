@@ -14,6 +14,7 @@ from margin.services.records import Candidate
 from margin.services.search.collections import ALIAS_NAME, Conn, writable_collections
 from margin.services.search.qdrant_errors import qdrant_call
 from margin.services.search.sparse import sparse_document, sparse_query
+from margin.storage import documents as document_store
 from margin.storage import passages as passage_store
 
 DENSE_OVERSAMPLING = 2.0
@@ -45,6 +46,20 @@ def _library_filter(library_id: UUID) -> models.Filter:
             )
         ]
     )
+
+
+def _version_filter(version_ids: Sequence[UUID]) -> models.Filter:
+    if len(version_ids) == 1:
+        cond = models.FieldCondition(
+            key="version_id",
+            match=models.MatchValue(value=str(version_ids[0])),
+        )
+    else:
+        cond = models.FieldCondition(
+            key="version_id",
+            match=models.MatchAny(any=[str(vid) for vid in version_ids]),
+        )
+    return models.Filter(must=[cond])
 
 
 def _scope_filter(scope: SearchScope) -> models.Filter:
@@ -86,6 +101,7 @@ class IndexWriter:
         *,
         positions: Sequence[int] | None = None,
     ) -> None:
+        """Write points with live=false; published versions must follow every write with publish."""
         if len(texts) != len(vectors):
             raise ValueError("texts and vectors must have the same length")
         pos_list = list(range(len(texts))) if positions is None else list(positions)
@@ -98,10 +114,7 @@ class IndexWriter:
         points = [
             models.PointStruct(
                 id=str(point_id(version.version_id, pos)),
-                vector={
-                    "dense": list(vec),
-                    "words": sparse_document(text),
-                },
+                vector={"dense": list(vec), "words": sparse_document(text)},
                 payload={
                     "library_id": str(version.library_id),
                     "document_id": str(version.document_id),
@@ -124,16 +137,7 @@ class IndexWriter:
 
     async def publish(self, conn: Conn, version: VersionTarget) -> None:
         collections = await writable_collections(conn, self.alias_name)
-        selector = models.FilterSelector(
-            filter=models.Filter(
-                must=[
-                    models.FieldCondition(
-                        key="version_id",
-                        match=models.MatchValue(value=str(version.version_id)),
-                    )
-                ]
-            )
-        )
+        selector = models.FilterSelector(filter=_version_filter([version.version_id]))
         async with qdrant_call():
             for col in collections:
                 await self.client.set_payload(
@@ -147,16 +151,7 @@ class IndexWriter:
         if not version_ids:
             return
         collections = await writable_collections(conn, self.alias_name)
-        selector = models.FilterSelector(
-            filter=models.Filter(
-                must=[
-                    models.FieldCondition(
-                        key="version_id",
-                        match=models.MatchAny(any=[str(vid) for vid in version_ids]),
-                    )
-                ]
-            )
-        )
+        selector = models.FilterSelector(filter=_version_filter(version_ids))
         async with qdrant_call():
             for col in collections:
                 await self.client.delete(
@@ -168,14 +163,7 @@ class IndexWriter:
     async def _present_positions(self, collection: str, version_id: UUID) -> set[int]:
         found: set[int] = set()
         offset: int | str | UUID | None = None
-        flt = models.Filter(
-            must=[
-                models.FieldCondition(
-                    key="version_id",
-                    match=models.MatchValue(value=str(version_id)),
-                )
-            ]
-        )
+        flt = _version_filter([version_id])
         while True:
             records, offset = await self.client.scroll(
                 collection_name=collection,
@@ -194,7 +182,7 @@ class IndexWriter:
 
     async def missing(self, conn: Conn, version: VersionTarget) -> list[int]:
         collections = await writable_collections(conn, self.alias_name)
-        if not collections or version.passage_count <= 0:
+        if version.passage_count <= 0:
             return []
         async with qdrant_call():
             present_per_col = [
@@ -219,37 +207,43 @@ class QdrantIndex:
         self.alias_name = alias_name
 
     async def has_passages(self, scope: SearchScope) -> bool:
-        if scope.document_ids is not None:
-            row = await self.pool.fetchval(
-                """
-                SELECT 1
-                FROM documents
-                WHERE library_id = $1
-                  AND deleted_at IS NULL
-                  AND access && $2::text[]
-                  AND published_version_id IS NOT NULL
-                  AND id = ANY($3::uuid[])
-                LIMIT 1
-                """,
-                scope.library.library_id,
-                list(scope.library.access),
-                list(scope.document_ids),
+        return await document_store.has_published(self.pool, scope.library, scope.document_ids)
+
+    async def _query_page(
+        self,
+        scope: SearchScope,
+        *,
+        query: list[float] | models.SparseVector,
+        using: str,
+        search_params: models.SearchParams,
+        limit: int,
+    ) -> tuple[list[Candidate], int]:
+        async with qdrant_call():
+            response = await self.client.query_points(
+                collection_name=self.alias_name,
+                query=query,
+                using=using,
+                query_filter=_scope_filter(scope),
+                search_params=search_params,
+                limit=limit,
+                with_payload=["version_id", "position"],
             )
-        else:
-            row = await self.pool.fetchval(
-                """
-                SELECT 1
-                FROM documents
-                WHERE library_id = $1
-                  AND deleted_at IS NULL
-                  AND access && $2::text[]
-                  AND published_version_id IS NOT NULL
-                LIMIT 1
-                """,
-                scope.library.library_id,
-                list(scope.library.access),
-            )
-        return row is not None
+        hits = response.points
+        refs: list[tuple[UUID, int]] = []
+        scores: list[float] = []
+        for pt in hits:
+            payload = pt.payload or {}
+            refs.append((UUID(str(payload["version_id"])), int(payload["position"])))
+            scores.append(round(float(pt.score), 4))
+
+        hydrated = await passage_store.hydrate(self.pool, scope.library, refs)
+        items: list[Candidate] = []
+        for ref, score in zip(refs, scores, strict=True):
+            if ref in hydrated:
+                cand = hydrated[ref].copy()
+                cand["score"] = score
+                items.append(cand)
+        return items, len(hits)
 
     async def _query_and_hydrate(
         self,
@@ -262,43 +256,18 @@ class QdrantIndex:
     ) -> list[Candidate]:
         if limit <= 0:
             return []
-        q_filter = _scope_filter(scope)
         current_limit = limit
         max_limit = limit * 4
 
         while True:
-            async with qdrant_call():
-                response = await self.client.query_points(
-                    collection_name=self.alias_name,
-                    query=query,
-                    using=using,
-                    query_filter=q_filter,
-                    search_params=search_params,
-                    limit=current_limit,
-                    with_payload=["version_id", "position"],
-                )
-
-            hits = response.points
-            refs: list[tuple[UUID, int]] = []
-            scores: list[float] = []
-            for pt in hits:
-                payload = pt.payload or {}
-                refs.append((UUID(str(payload["version_id"])), int(payload["position"])))
-                scores.append(round(float(pt.score), 4))
-
-            hydrated = await passage_store.hydrate(self.pool, scope.library, refs)
-            items: list[Candidate] = []
-            for ref, score in zip(refs, scores, strict=True):
-                if ref in hydrated:
-                    cand = hydrated[ref].copy()
-                    cand["score"] = score
-                    items.append(cand)
-                    if len(items) >= limit:
-                        return items
-
-            dropped = len(items) < len(hits)
-            full_page = len(hits) == current_limit
-            if not (dropped and full_page and current_limit < max_limit):
+            items, hit_count = await self._query_page(
+                scope, query=query, using=using, search_params=search_params, limit=current_limit
+            )
+            if len(items) >= limit:
+                return items[:limit]
+            if not (
+                len(items) < hit_count and hit_count == current_limit and current_limit < max_limit
+            ):
                 return items
             current_limit = min(max_limit, current_limit * 2)
 
@@ -313,11 +282,7 @@ class QdrantIndex:
             ),
         )
         return await self._query_and_hydrate(
-            scope,
-            query=vector,
-            using="dense",
-            search_params=params,
-            limit=limit,
+            scope, query=vector, using="dense", search_params=params, limit=limit
         )
 
     async def keyword_search(
@@ -330,11 +295,7 @@ class QdrantIndex:
             idf=models.IdfCorpusParams(corpus=_library_filter(scope.library.library_id))
         )
         return await self._query_and_hydrate(
-            scope,
-            query=q_vec,
-            using="words",
-            search_params=params,
-            limit=limit,
+            scope, query=q_vec, using="words", search_params=params, limit=limit
         )
 
     async def document_chunks(self, scope: SearchScope, version_id: str) -> list[Candidate]:

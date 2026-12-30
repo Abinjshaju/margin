@@ -9,7 +9,7 @@ from time import monotonic
 
 from margin.engine import Engine
 from margin.imports.delete import run_delete
-from margin.imports.run import IMPORT_LEASE, CrashHook, EmbedFn, run_import
+from margin.imports.importing import IMPORT_LEASE, CrashHook, EmbedFn, run_import
 from margin.imports.sweep import sweep
 from margin.services.providers import embed_texts
 from margin.storage import jobs
@@ -49,21 +49,20 @@ async def run_worker(
                     last_file_sweep = now
 
             job = await jobs.claim(engine.pool, IMPORT_LEASE)
+            if job is None:
+                error_backoff = 1.0
+                await _wait_for_stop(stop, IDLE_POLL_SECONDS)
+                continue
+
+            if job.kind == "delete":
+                await run_delete(engine, job)
+            elif job.kind == "import":
+                await run_import(engine, job, embed_fn=embed_fn, stop=stop, crash_hook=crash_hook)
+            else:
+                logger.warning("Unknown job kind %r for job %s", job.kind, job.id)
+                await jobs.fail(engine.pool, job, "unknown_kind", f"Unknown job kind: {job.kind}")
             error_backoff = 1.0
         except Exception as exc:
             logger.warning("Worker loop error: %s; retrying in %.1fs", exc, error_backoff)
             await _wait_for_stop(stop, error_backoff)
             error_backoff = min(MAX_ERROR_BACKOFF_SECONDS, error_backoff * 2.0)
-            continue
-
-        if job is None:
-            await _wait_for_stop(stop, IDLE_POLL_SECONDS)
-            continue
-
-        if job.kind == "delete":
-            await run_delete(engine, job)
-        elif job.kind == "import":
-            await run_import(engine, job, embed_fn=embed_fn, stop=stop, crash_hook=crash_hook)
-        else:
-            logger.warning("Unknown job kind %r for job %s", job.kind, job.id)
-            await jobs.fail(engine.pool, job, "unknown_kind", f"Unknown job kind: {job.kind}")

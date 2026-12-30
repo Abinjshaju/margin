@@ -118,3 +118,75 @@ async def test_lease_that_ends_inside_a_transaction_is_lost(db_pool: asyncpg.Poo
         await asyncio.sleep(0.3)
         with pytest.raises(jobs.LostClaim):
             await jobs.require_claim(conn, job)
+
+
+def test_retry_delay_bounds_and_cap() -> None:
+    d1 = jobs.retry_delay(1)
+    d2 = jobs.retry_delay(2)
+    d20 = jobs.retry_delay(20)
+    d2000 = jobs.retry_delay(2000)
+
+    assert timedelta(seconds=4.0) <= d1 <= timedelta(seconds=6.0)
+    assert timedelta(seconds=8.0) <= d2 <= timedelta(seconds=12.0)
+    assert timedelta(seconds=240.0) <= d20 <= timedelta(seconds=360.0)
+    assert timedelta(seconds=240.0) <= d2000 <= timedelta(seconds=360.0)
+
+
+@pytest.mark.asyncio
+async def test_claim_skips_locked_queued_job(db_pool: asyncpg.Pool) -> None:
+    lib_id = await libraries.create(db_pool, f"lib-{uuid4().hex[:6]}")
+    job_id = await _enqueue(db_pool, lib_id)
+
+    async with db_pool.acquire() as conn, conn.transaction():
+        await conn.fetchrow("SELECT id FROM jobs WHERE id = $1 FOR UPDATE", job_id)
+        assert await jobs.claim(db_pool, timedelta(seconds=30)) is None
+
+
+@pytest.mark.asyncio
+async def test_expired_lease_cannot_renew_retry_fail_or_finish_without_reclaim(
+    db_pool: asyncpg.Pool,
+) -> None:
+    lib_id = await libraries.create(db_pool, f"lib-{uuid4().hex[:6]}")
+    await _enqueue(db_pool, lib_id)
+    job = await jobs.claim(db_pool, timedelta(seconds=30))
+    assert job is not None
+
+    await db_pool.execute(
+        "UPDATE jobs SET lease_until = now() - interval '5 seconds' WHERE id = $1",
+        job.id,
+    )
+    assert await jobs.renew(db_pool, job, timedelta(seconds=30)) is False
+    assert await jobs.retry_later(db_pool, job, "err", "reason") is False
+    assert await jobs.fail(db_pool, job, "err", "reason") is False
+    assert await jobs.finish(db_pool, job) is False
+
+
+@pytest.mark.asyncio
+async def test_retry_later_respects_run_after_and_state_transitions(
+    db_pool: asyncpg.Pool,
+) -> None:
+    lib_id = await libraries.create(db_pool, f"lib-{uuid4().hex[:6]}")
+    await _enqueue(db_pool, lib_id)
+    job1 = await jobs.claim(db_pool, timedelta(seconds=30))
+    assert job1 is not None
+    assert await jobs.renew(db_pool, job1, timedelta(seconds=60)) is True
+
+    assert await jobs.retry_later(db_pool, job1, "transient", "timeout") is True
+    assert await jobs.claim(db_pool, timedelta(seconds=30)) is None
+
+    await db_pool.execute(
+        "UPDATE jobs SET run_after = now() - interval '1 second' WHERE id = $1",
+        job1.id,
+    )
+    job2 = await jobs.claim(db_pool, timedelta(seconds=30))
+    assert job2 is not None
+    assert await jobs.fail(db_pool, job2, "fatal", "bad pdf") is True
+    row = await db_pool.fetchrow("SELECT state, reason_code FROM jobs WHERE id = $1", job2.id)
+    assert row is not None and row["state"] == "failed" and row["reason_code"] == "fatal"
+
+    await _enqueue(db_pool, lib_id)
+    job3 = await jobs.claim(db_pool, timedelta(seconds=30))
+    assert job3 is not None
+    assert await jobs.finish(db_pool, job3) is True
+    done_row = await db_pool.fetchrow("SELECT state FROM jobs WHERE id = $1", job3.id)
+    assert done_row is not None and done_row["state"] == "ready"

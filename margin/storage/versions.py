@@ -22,6 +22,7 @@ class ExistingVersion:
     newest_number: int
     sha256: bytes
     state: str
+    access: tuple[str, ...]
 
 
 async def find_named_for_update(
@@ -32,6 +33,7 @@ async def find_named_for_update(
         SELECT
             d.id AS document_id,
             d.newest_number,
+            d.access,
             v.id AS version_id,
             v.sha256,
             v.state
@@ -54,17 +56,19 @@ async def find_named_for_update(
         newest_number=int(row["newest_number"]),
         sha256=bytes(row["sha256"]),
         state=str(row["state"]),
+        access=tuple(row["access"]),
     )
 
 
 async def find_unnamed_by_sha256_for_update(
-    conn: Conn, library_id: UUID, sha256: bytes
+    conn: Conn, library_id: UUID, sha256: bytes, access: tuple[str, ...]
 ) -> ExistingVersion | None:
     row = await conn.fetchrow(
         """
         SELECT
             d.id AS document_id,
             d.newest_number,
+            d.access,
             v.id AS version_id,
             v.sha256,
             v.state
@@ -74,14 +78,15 @@ async def find_unnamed_by_sha256_for_update(
         WHERE d.library_id = $1
           AND d.deleted_at IS NULL
           AND d.source_id IS NULL
+          AND d.access && $3::text[]
           AND v.sha256 = $2
-          AND v.state <> 'failed'
-        ORDER BY d.created_at DESC, d.id DESC
+        ORDER BY (v.state <> 'failed') DESC, d.created_at DESC, d.id DESC
         LIMIT 1
         FOR UPDATE OF d
         """,
         library_id,
         sha256,
+        list(access),
     )
     if row is None:
         return None
@@ -91,6 +96,7 @@ async def find_unnamed_by_sha256_for_update(
         newest_number=int(row["newest_number"]),
         sha256=bytes(row["sha256"]),
         state=str(row["state"]),
+        access=tuple(row["access"]),
     )
 
 

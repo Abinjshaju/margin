@@ -74,7 +74,7 @@ CREATE TABLE jobs (
 );
 
 CREATE INDEX jobs_claimable_idx
-    ON jobs (state, run_after, created_at)
+    ON jobs ((kind = 'delete') DESC, created_at ASC, id ASC)
     WHERE state IN ('queued', 'processing');
 
 CREATE TABLE idempotency_keys (

@@ -111,7 +111,9 @@ def test_failed_migration_leaves_nothing_behind(
 ) -> None:
     bad_file = tmp_path / "0001_bad.sql"
     bad_file.write_text(
-        "CREATE TABLE partial_ok (id INT PRIMARY KEY); SELECT 1 / 0;",
+        "CREATE TABLE partial_ok (id INT PRIMARY KEY); "
+        "INSERT INTO schema_migrations (version, checksum) "
+        "VALUES ('0001_bad.sql', 'preexisting');",
         encoding="utf-8",
     )
     monkeypatch.setattr(database, "MIGRATIONS_DIR", tmp_path)
@@ -119,7 +121,7 @@ def test_failed_migration_leaves_nothing_behind(
     async def _run(fresh_url: str) -> None:
         pool = await database.open_database(fresh_url)
         try:
-            with pytest.raises(asyncpg.DivisionByZeroError):
+            with pytest.raises(asyncpg.UniqueViolationError):
                 await database.migrate(pool)
             table_exists = await pool.fetchval(
                 "SELECT 1 FROM information_schema.tables "

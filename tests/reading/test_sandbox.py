@@ -72,7 +72,7 @@ def test_sandbox_env_excludes_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_worker_does_not_import_flashrank() -> None:
     code = (
         "import sys; "
-        "import margin.worker.loop, margin.imports.run, margin.reading.sandbox; "
+        "import margin.worker.loop, margin.imports.importing, margin.reading.sandbox; "
         "assert 'flashrank' not in sys.modules, 'flashrank imported'; "
         "assert 'onnxruntime' not in sys.modules, 'onnxruntime imported'"
     )

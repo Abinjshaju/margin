@@ -34,7 +34,7 @@ async def run_delete(engine: Engine, job: ClaimedJob) -> None:
                 await engine.writer.remove(conn, version_ids)
 
         for version_id in version_ids:
-            engine.files.delete(job.library_id, version_id)
+            await engine.files.delete(job.library_id, version_id)
 
         async with engine.pool.acquire() as conn, conn.transaction():
             await jobs.require_claim(conn, job)

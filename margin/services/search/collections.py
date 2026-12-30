@@ -58,10 +58,32 @@ def _validate_profile(stored: dict[str, Any], expected: dict[str, Any]) -> None:
         )
 
 
+async def _ensure_payload_indexes(client: AsyncQdrantClient, name: str) -> None:
+    await client.create_payload_index(
+        collection_name=name,
+        field_name="library_id",
+        field_schema=models.KeywordIndexParams(
+            type=models.KeywordIndexType.KEYWORD, is_tenant=True
+        ),
+        wait=True,
+    )
+    for field in ("document_id", "version_id", "access"):
+        await client.create_payload_index(
+            collection_name=name,
+            field_name=field,
+            field_schema=models.PayloadSchemaType.KEYWORD,
+            wait=True,
+        )
+    await client.create_payload_index(
+        collection_name=name,
+        field_name="live",
+        field_schema=models.PayloadSchemaType.BOOL,
+        wait=True,
+    )
+
+
 async def create_qdrant_collection(
-    client: AsyncQdrantClient,
-    name: str,
-    vector_size: int = DEFAULT_VECTOR_SIZE,
+    client: AsyncQdrantClient, name: str, vector_size: int = DEFAULT_VECTOR_SIZE
 ) -> None:
     async with qdrant_call():
         if not await client.collection_exists(name):
@@ -89,28 +111,7 @@ async def create_qdrant_collection(
                 },
                 on_disk_payload=True,
             )
-        await client.create_payload_index(
-            collection_name=name,
-            field_name="library_id",
-            field_schema=models.KeywordIndexParams(
-                type=models.KeywordIndexType.KEYWORD,
-                is_tenant=True,
-            ),
-            wait=True,
-        )
-        for field in ("document_id", "version_id", "access"):
-            await client.create_payload_index(
-                collection_name=name,
-                field_name=field,
-                field_schema=models.PayloadSchemaType.KEYWORD,
-                wait=True,
-            )
-        await client.create_payload_index(
-            collection_name=name,
-            field_name="live",
-            field_schema=models.PayloadSchemaType.BOOL,
-            wait=True,
-        )
+        await _ensure_payload_indexes(client, name)
 
 
 async def _find_alias_target(client: AsyncQdrantClient, alias_name: str) -> str | None:
@@ -123,11 +124,7 @@ async def _find_alias_target(client: AsyncQdrantClient, alias_name: str) -> str 
 
 
 async def _set_alias(
-    client: AsyncQdrantClient,
-    alias_name: str,
-    collection_name: str,
-    *,
-    replace_existing: bool,
+    client: AsyncQdrantClient, alias_name: str, collection_name: str, *, replace_existing: bool
 ) -> None:
     ops: list[models.AliasOperations] = []
     if replace_existing:
@@ -136,10 +133,7 @@ async def _set_alias(
         )
     ops.append(
         models.CreateAliasOperation(
-            create_alias=models.CreateAlias(
-                collection_name=collection_name,
-                alias_name=alias_name,
-            )
+            create_alias=models.CreateAlias(collection_name=collection_name, alias_name=alias_name)
         )
     )
     async with qdrant_call():
@@ -167,15 +161,90 @@ async def _follow_existing_alias(
                 )
             return aliased_row
     return await conn.fetchrow(
-        """
-        SELECT name, state, profile
-        FROM index_collections
-        WHERE state = 'active' AND starts_with(name, $1)
-        ORDER BY created_at DESC
-        LIMIT 1
-        """,
+        "SELECT name, state, profile FROM index_collections "
+        "WHERE state = 'active' AND starts_with(name, $1) ORDER BY created_at DESC LIMIT 1",
         prefix,
     )
+
+
+async def _require_no_published_docs(conn: Conn, collection_name: str) -> None:
+    has_published = await conn.fetchval(
+        "SELECT 1 FROM documents "
+        "WHERE published_version_id IS NOT NULL AND deleted_at IS NULL LIMIT 1"
+    )
+    if has_published is not None:
+        raise RuntimeError(
+            f"Search index collection {collection_name!r} is missing; "
+            "run 'margin index rebuild' to rebuild it."
+        )
+
+
+async def _ensure_existing_collection(
+    conn: Conn,
+    client: AsyncQdrantClient,
+    row: asyncpg.Record,
+    *,
+    profile: dict[str, Any],
+    alias_name: str,
+    alias_target: str | None,
+    vector_size: int,
+) -> str:
+    raw_profile = row["profile"]
+    stored = json.loads(raw_profile) if isinstance(raw_profile, str) else dict(raw_profile)
+    _validate_profile(stored, profile)
+    active_name = str(row["name"])
+    async with qdrant_call():
+        exists = await client.collection_exists(active_name)
+    if not exists:
+        await _require_no_published_docs(conn, active_name)
+    await create_qdrant_collection(client, active_name, vector_size)
+    if alias_target != active_name:
+        if alias_target is not None:
+            logger.warning(
+                "Moving alias %s from unregistered collection %s to %s",
+                alias_name,
+                alias_target,
+                active_name,
+            )
+        await _set_alias(client, alias_name, active_name, replace_existing=alias_target is not None)
+    return active_name
+
+
+async def _create_new_collection(
+    conn: Conn,
+    client: AsyncQdrantClient,
+    *,
+    prefix: str,
+    profile: dict[str, Any],
+    alias_name: str,
+    alias_target: str | None,
+    vector_size: int,
+) -> str:
+    n = 1
+    while True:
+        collection_name = f"{prefix}{n}"
+        async with qdrant_call():
+            if not await client.collection_exists(collection_name):
+                break
+        logger.warning("Skipping unregistered Qdrant collection %s", collection_name)
+        n += 1
+
+    await _require_no_published_docs(conn, collection_name)
+    if alias_target is not None:
+        logger.warning(
+            "Moving alias %s from unregistered collection %s to %s",
+            alias_name,
+            alias_target,
+            collection_name,
+        )
+    await create_qdrant_collection(client, collection_name, vector_size)
+    await _set_alias(client, alias_name, collection_name, replace_existing=alias_target is not None)
+    await conn.execute(
+        "INSERT INTO index_collections (name, state, profile) VALUES ($1, 'active', $2::jsonb)",
+        collection_name,
+        json.dumps(profile),
+    )
+    return collection_name
 
 
 async def ensure_collection(
@@ -194,74 +263,25 @@ async def ensure_collection(
         await lock_collections_exclusive(conn)
         alias_target = await _find_alias_target(client, alias_name)
         row = await _follow_existing_alias(conn, prefix, alias_target)
-
         if row is not None:
-            raw_profile = row["profile"]
-            stored = json.loads(raw_profile) if isinstance(raw_profile, str) else dict(raw_profile)
-            _validate_profile(stored, profile)
-            active_name = str(row["name"])
-            async with qdrant_call():
-                exists = await client.collection_exists(active_name)
-            if not exists:
-                has_published = await conn.fetchval(
-                    "SELECT 1 FROM documents "
-                    "WHERE published_version_id IS NOT NULL AND deleted_at IS NULL LIMIT 1"
-                )
-                if has_published is not None:
-                    raise RuntimeError(
-                        f"Search index collection {active_name!r} is missing; "
-                        "run 'margin index rebuild' to rebuild it."
-                    )
-            await create_qdrant_collection(client, active_name, vector_size)
-            if alias_target != active_name:
-                if alias_target is not None:
-                    logger.warning(
-                        "Moving alias %s from unregistered collection %s to %s",
-                        alias_name,
-                        alias_target,
-                        active_name,
-                    )
-                await _set_alias(
-                    client,
-                    alias_name,
-                    active_name,
-                    replace_existing=alias_target is not None,
-                )
-            return active_name
-
-        n = 1
-        while True:
-            collection_name = f"{prefix}{n}"
-            async with qdrant_call():
-                exists = await client.collection_exists(collection_name)
-            if not exists:
-                break
-            logger.warning("Skipping unregistered Qdrant collection %s", collection_name)
-            n += 1
-
-        if alias_target is not None:
-            logger.warning(
-                "Moving alias %s from unregistered collection %s to %s",
-                alias_name,
-                alias_target,
-                collection_name,
+            return await _ensure_existing_collection(
+                conn,
+                client,
+                row,
+                profile=profile,
+                alias_name=alias_name,
+                alias_target=alias_target,
+                vector_size=vector_size,
             )
-        await create_qdrant_collection(client, collection_name, vector_size)
-        await _set_alias(
+        return await _create_new_collection(
+            conn,
             client,
-            alias_name,
-            collection_name,
-            replace_existing=alias_target is not None,
+            prefix=prefix,
+            profile=profile,
+            alias_name=alias_name,
+            alias_target=alias_target,
+            vector_size=vector_size,
         )
-        await conn.execute(
-            """
-            INSERT INTO index_collections (name, state, profile)
-            VALUES ($1, 'active', $2::jsonb)
-            """,
-            collection_name,
-            json.dumps(profile),
-        )
-        return collection_name
 
 
 async def writable_collections(conn: Conn, alias_name: str | None = None) -> list[str]:
@@ -277,4 +297,10 @@ async def writable_collections(conn: Conn, alias_name: str | None = None) -> lis
             "WHERE state IN ('active', 'building') AND starts_with(name, $1)",
             f"{alias_name}_",
         )
-    return [str(row["name"]) for row in rows]
+    names = [str(row["name"]) for row in rows]
+    if not names:
+        raise RuntimeError(
+            "No active or building index collection is registered; "
+            "run ensure_collection or 'margin index rebuild'."
+        )
+    return names

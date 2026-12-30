@@ -133,6 +133,10 @@ def test_malformed_cursor_raises_invalid_request() -> None:
         with pytest.raises(InvalidRequest):
             documents.decode_cursor(cursor)
 
+    non_str_id = json.dumps({"t": "2026-01-01T00:00:00+00:00", "id": 1}).encode("utf-8")
+    with pytest.raises(InvalidRequest):
+        documents.decode_cursor(base64.urlsafe_b64encode(non_str_id).decode("ascii"))
+
 
 @pytest.mark.asyncio
 async def test_library_with_documents_cannot_be_deleted(db_pool: asyncpg.Pool) -> None:
@@ -174,3 +178,110 @@ async def test_used_bytes_accounts_for_database_versions_and_passages(
     await _seed_doc(db_pool, lib_id)
     after = await usage.used_bytes(db_pool)
     assert after >= before + 1024 + usage.BYTES_PER_PASSAGE
+
+
+@pytest.mark.asyncio
+async def test_access_filters_every_scoped_read(db_pool: asyncpg.Pool) -> None:
+    lib_id = await libraries.create(db_pool, f"lib-{uuid4().hex[:6]}")
+    doc_id, ver_id = await _seed_doc(
+        db_pool, lib_id, filename="team.pdf", text="Team secret", access=("team-x",)
+    )
+    default_scope = LibraryScope(library_id=lib_id)
+    team_scope = LibraryScope(library_id=lib_id, access=("team-x",))
+
+    assert await documents.get(db_pool, default_scope, doc_id) is None
+    assert (await documents.list_page(db_pool, default_scope)).items == []
+    with pytest.raises(NotFound):
+        await documents.require_all(db_pool, default_scope, [doc_id])
+    assert await passages.hydrate(db_pool, default_scope, [(ver_id, 0)]) == {}
+    assert await passages.for_version(db_pool, default_scope, ver_id) == []
+
+    assert await documents.get(db_pool, team_scope, doc_id) is not None
+    assert [d.id for d in (await documents.list_page(db_pool, team_scope)).items] == [doc_id]
+    await documents.require_all(db_pool, team_scope, [doc_id])
+    assert (ver_id, 0) in await passages.hydrate(db_pool, team_scope, [(ver_id, 0)])
+    assert len(await passages.for_version(db_pool, team_scope, ver_id)) == 1
+
+
+@pytest.mark.asyncio
+async def test_passages_return_only_published_version(db_pool: asyncpg.Pool) -> None:
+    lib_id = await libraries.create(db_pool, f"lib-{uuid4().hex[:6]}")
+    scope = LibraryScope(library_id=lib_id)
+    doc_id = uuid4()
+    v1, v2, v3 = uuid4(), uuid4(), uuid4()
+    async with db_pool.acquire() as conn, conn.transaction():
+        await conn.execute(
+            """
+            INSERT INTO documents (
+                id, library_id, source_url, access, newest_number, published_version_id
+            )
+            VALUES ($1, $2, $3, ARRAY['library'], 3, $4)
+            """,
+            doc_id,
+            lib_id,
+            f"https://example.com/{doc_id}",
+            v2,
+        )
+        for num, vid, fname, state in (
+            (1, v1, "v1.pdf", "superseded"),
+            (2, v2, "v2.pdf", "ready"),
+            (3, v3, "v3.pdf", "importing"),
+        ):
+            await conn.execute(
+                """
+                INSERT INTO versions (
+                    id, document_id, number, filename, media_type,
+                    sha256, size_bytes, page_count, passage_count, state
+                )
+                VALUES ($1, $2, $3, $4, 'application/pdf', $5, 100, 2, 1, $6)
+                """,
+                vid,
+                doc_id,
+                num,
+                fname,
+                hashlib.sha256(fname.encode("utf-8")).digest(),
+                state,
+            )
+            await conn.execute(
+                "INSERT INTO passages (version_id, position, page, text) VALUES ($1, 0, $2, $3)",
+                vid,
+                num + 1,
+                f"text-{fname}",
+            )
+
+    hydrated = await passages.hydrate(db_pool, scope, [(v1, 0), (v2, 0), (v3, 0)])
+    assert set(hydrated.keys()) == {(v2, 0)}
+    item = hydrated[(v2, 0)]
+    assert item["document"] == "v2.pdf"
+    assert item["page"] == 3
+    assert item["chunk_id"] == 0
+
+    assert await passages.for_version(db_pool, scope, v1) == []
+    assert await passages.for_version(db_pool, scope, v3) == []
+    v2_rows = await passages.for_version(db_pool, scope, v2)
+    assert len(v2_rows) == 1
+    assert v2_rows[0]["document"] == "v2.pdf"
+    assert v2_rows[0]["page"] == 3
+    assert v2_rows[0]["chunk_id"] == 0
+
+
+@pytest.mark.asyncio
+async def test_cursor_tiebreaks_by_id_when_timestamps_match(db_pool: asyncpg.Pool) -> None:
+    lib_id = await libraries.create(db_pool, f"lib-{uuid4().hex[:6]}")
+    scope = LibraryScope(library_id=lib_id)
+    same_ts = datetime(2026, 2, 1, tzinfo=UTC)
+    created: list[UUID] = []
+    for i in range(5):
+        doc_id, _ = await _seed_doc(db_pool, lib_id, filename=f"tie-{i}.pdf", created_at=same_ts)
+        created.append(doc_id)
+
+    seen: list[UUID] = []
+    cursor: str | None = None
+    while True:
+        page = await documents.list_page(db_pool, scope, cursor=cursor, limit=2)
+        seen.extend(item.id for item in page.items)
+        cursor = page.next_cursor
+        if cursor is None:
+            break
+
+    assert seen == sorted(created, reverse=True)

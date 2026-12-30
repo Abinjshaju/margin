@@ -66,7 +66,7 @@ async def _delete_expired_superseded_versions(engine: Engine) -> None:
             async with engine.pool.acquire() as conn, conn.transaction():
                 await conn.execute("SELECT id FROM documents WHERE id = $1 FOR UPDATE", doc_id)
                 await engine.writer.remove(conn, [ver_id])
-        engine.files.delete(lib_id, ver_id)
+        await engine.files.delete(lib_id, ver_id)
         async with engine.pool.acquire() as conn, conn.transaction():
             await conn.execute("SELECT id FROM documents WHERE id = $1 FOR UPDATE", doc_id)
             await conn.execute("DELETE FROM versions WHERE id = $1", ver_id)
