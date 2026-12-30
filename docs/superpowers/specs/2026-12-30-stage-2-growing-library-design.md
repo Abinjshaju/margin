@@ -121,6 +121,24 @@ The Stage 1b behaviour stays: plan extra searches, search by meaning and keyword
 - Candidates, in order: `pypdfium2` (BSD/Apache), then `pdfplumber` (MIT) for tables, then Docling (MIT), which is much heavier.
 - Rule, fixed now: on a small set of openly licensed PDFs with tables, columns and headings, the replacement must find every expected fact that today's reader finds, on the right page, and highlight it in the browser. The lightest one that passes wins. If none does, PyMuPDF stays for now and the README says so.
 
+### Memory budget
+
+All of Margin on the server fits in 2 GB, models excluded, because they run on the mini.
+
+| Part | Limit |
+|---|---|
+| API, with the reranker | 500 MB |
+| Worker | 250 MB |
+| Postgres | 350 MB |
+| Qdrant | 850 MB |
+| Web app | 50 MB |
+
+- **Reranking in small groups.** Measured on the development laptop: scoring 25 long passages at once grows the process to about 1.6 GB, and scoring them four at a time peaks at about 450 MB, at the same speed. One rerank runs at a time.
+- **Vectors on disk.** Memory holds compressed vectors, or as much of them as fits. Full vectors, the search graph and the keyword index are read from disk.
+- **Removed:** Chroma and the in-memory keyword index, which holds every passage today.
+- **Small and bounded work.** One import at a time, small embedding batches, few database connections, and file reading in a separate process that frees its memory when it ends.
+- The limits are enforced by Docker. The tests before Part 1 goes live and before Part 4 run inside them. If a part doesn't fit, it is made leaner first. Raising a limit is the owner's decision.
+
 ### Library screen
 
 ```text
@@ -140,7 +158,7 @@ The Stage 1b behaviour stays: plan extra searches, search by meaning and keyword
 
 ### Where it runs
 
-- The owner's server (2 cores, 8 GB, 84 GB free) runs the API, worker, Postgres, Qdrant and web app. Other apps run there and it has no swap, so Margin gets at most 4 GB of memory and 40 GB of disk in total, until measurements say otherwise.
+- The owner's server (2 cores, 8 GB, 84 GB free) runs the API, worker, Postgres, Qdrant and web app. Other apps run there and it has no swap, so Margin gets at most 2 GB of memory and 40 GB of disk in total. See Memory budget.
 - Models stay on the Mac mini, reached over the private Tailscale network. The mini's Ollama only accepts local connections today, so this needs one settings change, made with the owner's approval.
 - Only the API and web app listen outside Docker, and only on the Tailscale address. Postgres and Qdrant are never published.
 - If the mini is off, imports wait, plain search needs embeddings and so fails, and both search and answers return a clear 503. A library can later be pointed at another model server.
@@ -200,7 +218,8 @@ Fixed before any new code runs:
 
 - **The server and the mini are single points of failure.** If either is off, every project loses answers. Backups come in Stage 4; until then, files should also exist in the project that uploaded them.
 - **Qdrant's keyword ranking isn't identical to today's.** The measuring rules exist for this.
-- **Memory and disk on the server are estimated.** A small test runs before Part 1 goes live, and one with a million generated passages before Part 4.
+- **Only the reranker's memory is measured so far.** The other limits and the disk use are estimates. A small test runs before Part 1 goes live, and one with a million generated passages before Part 4.
+- **Reranking may be slow on the server.** It takes about 1.4 seconds per search on the laptop, one answer can run up to five searches, and the server has two shared cores. This is measured early. If it is too slow, reranking moves to the mini or scores fewer passages, and any change must pass the measuring rules.
 - **All of English Wikipedia probably won't fit this server.** It is likely ten times the million passages planned for here. Simple English Wikipedia is the sensible first target, and its measured size and speed will show what the full one needs.
 - **Embedding the full corpus** should take very roughly a day on the mini, judging by the 20,000-document run.
 
