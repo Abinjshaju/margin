@@ -275,3 +275,19 @@ def test_ready_reports_the_failing_part(api: Api, monkeypatch: pytest.MonkeyPatc
                 row["version"],
                 row["checksum"],
             )
+
+
+def test_repeated_idempotency_key_after_soft_delete_creates_new_document(api: Api) -> None:
+    library = api.library()
+    headers = {**library.writer, "Idempotency-Key": f"reuse-{uuid4().hex}"}
+    first = api.upload(headers, content=b"deleted soon")
+    assert first.status_code == 202
+    doc_id = first.json()["document"]["id"]
+
+    deleted = api.client.delete(f"/v1/documents/{doc_id}", headers=library.writer)
+    assert deleted.status_code == 202
+
+    # Before the delete job runs, repeating the same Idempotency-Key must create a new document.
+    second = api.upload(headers, content=b"deleted soon")
+    assert second.status_code == 202
+    assert second.json()["document"]["id"] != doc_id

@@ -21,6 +21,10 @@ from margin.storage.files import FileStore
 class StartupError(ServiceUnavailable):
     """One plain line saying why the process cannot start; never carries an address."""
 
+    def __init__(self, message: str, *, temporary: bool = False) -> None:
+        super().__init__(message)
+        self.temporary = temporary
+
 
 async def _open_pool(url: str) -> asyncpg.Pool:
     if not url:
@@ -29,7 +33,8 @@ async def _open_pool(url: str) -> asyncpg.Pool:
         return await open_database(url)
     except (OSError, TimeoutError, ValueError, asyncpg.PostgresError) as exc:
         raise StartupError(
-            f"Margin cannot start: Postgres is not reachable ({type(exc).__name__})"
+            f"Margin cannot start: Postgres is not reachable ({type(exc).__name__})",
+            temporary=True,
         ) from exc
 
 
@@ -40,10 +45,11 @@ async def _prepare(pool: asyncpg.Pool, client: AsyncQdrantClient, alias_name: st
             pool, client, embedding_model=get_model_name("embedding"), alias_name=alias_name
         )
     except ServiceUnavailable as exc:
-        raise StartupError("Margin cannot start: Qdrant is not reachable") from exc
+        raise StartupError("Margin cannot start: Qdrant is not reachable", temporary=True) from exc
     except (OSError, TimeoutError, asyncpg.InterfaceError) as exc:
         raise StartupError(
-            f"Margin cannot start: the Postgres connection failed ({type(exc).__name__})"
+            f"Margin cannot start: the Postgres connection failed ({type(exc).__name__})",
+            temporary=True,
         ) from exc
     except (RuntimeError, asyncpg.PostgresError) as exc:
         raise StartupError(f"Margin cannot start: {' '.join(str(exc).split())}") from exc

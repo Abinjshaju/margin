@@ -77,6 +77,9 @@ CREATE INDEX jobs_claimable_idx
     ON jobs ((kind = 'delete') DESC, created_at ASC, id ASC)
     WHERE state IN ('queued', 'processing');
 
+CREATE INDEX jobs_version_idx
+    ON jobs (version_id, created_at DESC, id DESC);
+
 CREATE TABLE idempotency_keys (
     library_id UUID NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
     key TEXT NOT NULL,

@@ -361,7 +361,7 @@ async def test_ensure_collection_follows_existing_alias_after_crash(
         new_col,
         json.dumps(profile),
     )
-    await collections._set_alias(client, alias_name, new_col, replace_existing=True)
+    await collections.set_alias(client, alias_name, new_col, replace_existing=True)
 
     chosen = await collections.ensure_collection(
         db_pool, client, embedding_model="nomic-embed-text:latest", alias_name=alias_name
@@ -387,13 +387,13 @@ async def test_alias_to_an_unknown_collection_is_moved(
     client = AsyncQdrantClient(url=url)
     try:
         await collections.create_qdrant_collection(client, unknown_col)
-        await collections._set_alias(client, alias_name, unknown_col, replace_existing=False)
+        await collections.set_alias(client, alias_name, unknown_col, replace_existing=False)
 
         chosen = await collections.ensure_collection(
             db_pool, client, embedding_model="nomic-embed-text:latest", alias_name=alias_name
         )
         assert chosen == f"{alias_name}_1"
-        assert await collections._find_alias_target(client, alias_name) == chosen
+        assert await collections.find_alias_target(client, alias_name) == chosen
 
         lib_id = await libraries.create(db_pool, f"alias-{uuid4().hex[:6]}")
         writer = IndexWriter(client, alias_name)

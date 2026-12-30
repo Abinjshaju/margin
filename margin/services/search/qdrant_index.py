@@ -11,7 +11,12 @@ from qdrant_client import AsyncQdrantClient, models
 
 from margin.scope import SearchScope
 from margin.services.records import Candidate
-from margin.services.search.collections import ALIAS_NAME, Conn, writable_collections
+from margin.services.search.collections import (
+    ALIAS_NAME,
+    Conn,
+    lock_collections_shared,
+    writable_collections,
+)
 from margin.services.search.qdrant_errors import qdrant_call
 from margin.services.search.sparse import sparse_document, sparse_query
 from margin.storage import documents as document_store
@@ -92,6 +97,12 @@ class IndexWriter:
         self.client = client
         self.alias_name = alias_name
 
+    async def _target_collections(self, conn: Conn, collections: Sequence[str] | None) -> list[str]:
+        if collections is None:
+            return await writable_collections(conn, self.alias_name)
+        await lock_collections_shared(conn)
+        return list(collections)
+
     async def write(
         self,
         conn: Conn,
@@ -100,6 +111,7 @@ class IndexWriter:
         vectors: Sequence[Sequence[float]],
         *,
         positions: Sequence[int] | None = None,
+        collections: Sequence[str] | None = None,
     ) -> None:
         """Write points with live=false; published versions must follow every write with publish."""
         if len(texts) != len(vectors):
@@ -110,7 +122,7 @@ class IndexWriter:
         if not texts:
             return
 
-        collections = await writable_collections(conn, self.alias_name)
+        target_cols = await self._target_collections(conn, collections)
         points = [
             models.PointStruct(
                 id=str(point_id(version.version_id, pos)),
@@ -127,7 +139,7 @@ class IndexWriter:
             for pos, text, vec in zip(pos_list, texts, vectors, strict=True)
         ]
         async with qdrant_call():
-            for col in collections:
+            for col in target_cols:
                 for start in range(0, len(points), WRITE_BATCH_SIZE):
                     await self.client.upsert(
                         collection_name=col,
@@ -135,11 +147,17 @@ class IndexWriter:
                         wait=True,
                     )
 
-    async def publish(self, conn: Conn, version: VersionTarget) -> None:
-        collections = await writable_collections(conn, self.alias_name)
+    async def publish(
+        self,
+        conn: Conn,
+        version: VersionTarget,
+        *,
+        collections: Sequence[str] | None = None,
+    ) -> None:
+        target_cols = await self._target_collections(conn, collections)
         selector = models.FilterSelector(filter=_version_filter([version.version_id]))
         async with qdrant_call():
-            for col in collections:
+            for col in target_cols:
                 await self.client.set_payload(
                     collection_name=col,
                     payload={"live": True},
@@ -147,13 +165,19 @@ class IndexWriter:
                     wait=True,
                 )
 
-    async def remove(self, conn: Conn, version_ids: Sequence[UUID]) -> None:
+    async def remove(
+        self,
+        conn: Conn,
+        version_ids: Sequence[UUID],
+        *,
+        collections: Sequence[str] | None = None,
+    ) -> None:
         if not version_ids:
             return
-        collections = await writable_collections(conn, self.alias_name)
+        target_cols = await self._target_collections(conn, collections)
         selector = models.FilterSelector(filter=_version_filter(version_ids))
         async with qdrant_call():
-            for col in collections:
+            for col in target_cols:
                 await self.client.delete(
                     collection_name=col,
                     points_selector=selector,
@@ -180,13 +204,19 @@ class IndexWriter:
                 break
         return found
 
-    async def missing(self, conn: Conn, version: VersionTarget) -> list[int]:
-        collections = await writable_collections(conn, self.alias_name)
+    async def missing(
+        self,
+        conn: Conn,
+        version: VersionTarget,
+        *,
+        collections: Sequence[str] | None = None,
+    ) -> list[int]:
+        target_cols = await self._target_collections(conn, collections)
         if version.passage_count <= 0:
             return []
         async with qdrant_call():
             present_per_col = [
-                await self._present_positions(col, version.version_id) for col in collections
+                await self._present_positions(col, version.version_id) for col in target_cols
             ]
         return [
             pos

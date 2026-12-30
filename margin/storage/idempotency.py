@@ -34,7 +34,8 @@ async def lookup(
             j.version_id
         FROM idempotency_keys k
         JOIN jobs j ON j.id = k.job_id
-        WHERE k.library_id = $1 AND k.key = $2
+        JOIN documents d ON d.id = k.document_id
+        WHERE k.library_id = $1 AND k.key = $2 AND d.deleted_at IS NULL
         """,
         library_id,
         key,

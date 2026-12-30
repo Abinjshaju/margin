@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 
 from margin import cli
+from margin.cli import admin as cli_admin
 from margin.errors import (
     Conflict,
     Forbidden,
@@ -81,9 +82,11 @@ def test_cli_key_create_prints_only_secret_on_stdout(
     monkeypatch.setenv("MARGIN_DATABASE_URL", "postgresql://localhost/test")
     monkeypatch.setattr(cli, "open_database", AsyncMock(return_value=fake_pool))
     monkeypatch.setattr(cli, "migrate", AsyncMock(return_value=[]))
-    monkeypatch.setattr(cli.libraries, "find", AsyncMock(return_value=lib_id))
+    monkeypatch.setattr(cli_admin.libraries, "find", AsyncMock(return_value=lib_id))
     monkeypatch.setattr(
-        cli.keys, "create", AsyncMock(return_value=NewKey(key_id=key_id, secret="margin_secret123"))
+        cli_admin.keys,
+        "create",
+        AsyncMock(return_value=NewKey(key_id=key_id, secret="margin_secret123")),
     )
 
     exit_code = cli.main(["key", "create", "docs", "--write"])
@@ -104,13 +107,13 @@ def test_cli_list_commands_print_rows_to_stdout(
     monkeypatch.setattr(cli, "open_database", AsyncMock(return_value=fake_pool))
     monkeypatch.setattr(cli, "migrate", AsyncMock(return_value=[]))
     monkeypatch.setattr(
-        cli.libraries,
+        cli_admin.libraries,
         "list_all",
         AsyncMock(return_value=[LibraryRecord(lib_id, "docs", datetime.now(UTC))]),
     )
-    monkeypatch.setattr(cli.libraries, "find", AsyncMock(return_value=lib_id))
+    monkeypatch.setattr(cli_admin.libraries, "find", AsyncMock(return_value=lib_id))
     monkeypatch.setattr(
-        cli.keys,
+        cli_admin.keys,
         "list_for_library",
         AsyncMock(return_value=[KeyRecord(key_id, lib_id, True, datetime.now(UTC), None)]),
     )

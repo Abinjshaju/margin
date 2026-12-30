@@ -869,3 +869,29 @@ async def test_qdrant_down_five_times_during_deleted_import_cleanup_then_finishe
     assert not (tmp_path / "libraries" / str(lib_id) / str(accepted.version_id)).exists()
     pts = await client.retrieve(collection_name=col_name, ids=[point_id(accepted.version_id, 0)])
     assert pts == []
+
+
+@pytest.mark.asyncio
+async def test_one_passage_finished_import_reports_indexing_total_and_done_equal(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"onep-{uuid4().hex[:6]}")
+    engine = _make_engine(db_pool, client, alias_name, tmp_path)
+    accepted = await accept_upload(
+        engine, LibraryScope(lib_id), Upload(_chunks(b"single passage"), "one.txt")
+    )
+    job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert job is not None
+    await run_import(engine, job, embed_fn=_ok_embed)
+
+    row = await db_pool.fetchrow(
+        "SELECT state, phase, done, total FROM jobs WHERE id = $1", accepted.job_id
+    )
+    assert row is not None
+    assert row["state"] == "ready"
+    assert row["phase"] == "indexing"
+    assert row["total"] == 1
+    assert row["done"] == 1

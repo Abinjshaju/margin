@@ -30,7 +30,7 @@ async def publish_version(
 ) -> None:
     # Ensure any newly added building collection has all batches before flipping live=true.
     await ensure_indexed(
-        engine, writer, job, target, info.passage_count, stop=None, crash_hook=None
+        engine, writer, job, target, target.passage_count, stop=None, crash_hook=None
     )
 
     async with locked_doc_tx(engine, job, info.document_id) as conn:

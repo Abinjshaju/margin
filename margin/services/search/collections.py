@@ -31,12 +31,17 @@ async def lock_collections_exclusive(conn: Conn) -> None:
     await conn.execute("SELECT pg_advisory_xact_lock($1)", COLLECTION_LOCK_ID)
 
 
+def normalize_embedding_model(embedding_model: str) -> str:
+    """Treat Ollama's bare 'nomic-embed-text' and 'nomic-embed-text:latest' as one model."""
+    return "nomic-embed-text:latest" if embedding_model == "nomic-embed-text" else embedding_model
+
+
 def expected_profile(
     embedding_model: str, vector_size: int = DEFAULT_VECTOR_SIZE
 ) -> dict[str, Any]:
     defaults = RetrievalConfig.app_default()
     return {
-        "embedding_model": embedding_model,
+        "embedding_model": normalize_embedding_model(embedding_model),
         "vector_size": vector_size,
         "distance": "cosine",
         "sparse_formula": f"bm25-tf-k1-{SPARSE_K1}-b-{SPARSE_B}",
@@ -114,7 +119,7 @@ async def create_qdrant_collection(
         await _ensure_payload_indexes(client, name)
 
 
-async def _find_alias_target(client: AsyncQdrantClient, alias_name: str) -> str | None:
+async def find_alias_target(client: AsyncQdrantClient, alias_name: str) -> str | None:
     async with qdrant_call():
         response = await client.get_aliases()
     for alias in response.aliases:
@@ -123,7 +128,7 @@ async def _find_alias_target(client: AsyncQdrantClient, alias_name: str) -> str 
     return None
 
 
-async def _set_alias(
+async def set_alias(
     client: AsyncQdrantClient, alias_name: str, collection_name: str, *, replace_existing: bool
 ) -> None:
     ops: list[models.AliasOperations] = []
@@ -140,7 +145,25 @@ async def _set_alias(
         await client.update_collection_aliases(change_aliases_operations=ops)
 
 
-async def _follow_existing_alias(
+async def next_collection_name(conn: Conn, client: AsyncQdrantClient, prefix: str) -> str:
+    """Return a name used neither in Qdrant nor in the registry, which outlives lost collections."""
+    rows = await conn.fetch(
+        "SELECT name FROM index_collections WHERE starts_with(name, $1)", prefix
+    )
+    registered = {str(row["name"]) for row in rows}
+    n = 0
+    while True:
+        n += 1
+        collection_name = f"{prefix}{n}"
+        if collection_name in registered:
+            continue
+        async with qdrant_call():
+            if not await client.collection_exists(collection_name):
+                return collection_name
+        logger.warning("Skipping unregistered Qdrant collection %s", collection_name)
+
+
+async def follow_existing_alias(
     conn: Conn, prefix: str, alias_target: str | None
 ) -> asyncpg.Record | None:
     if alias_target is not None and alias_target.startswith(prefix):
@@ -206,7 +229,7 @@ async def _ensure_existing_collection(
                 alias_target,
                 active_name,
             )
-        await _set_alias(client, alias_name, active_name, replace_existing=alias_target is not None)
+        await set_alias(client, alias_name, active_name, replace_existing=alias_target is not None)
     return active_name
 
 
@@ -220,14 +243,7 @@ async def _create_new_collection(
     alias_target: str | None,
     vector_size: int,
 ) -> str:
-    n = 1
-    while True:
-        collection_name = f"{prefix}{n}"
-        async with qdrant_call():
-            if not await client.collection_exists(collection_name):
-                break
-        logger.warning("Skipping unregistered Qdrant collection %s", collection_name)
-        n += 1
+    collection_name = await next_collection_name(conn, client, prefix)
 
     await _require_no_published_docs(conn, collection_name)
     if alias_target is not None:
@@ -238,7 +254,7 @@ async def _create_new_collection(
             collection_name,
         )
     await create_qdrant_collection(client, collection_name, vector_size)
-    await _set_alias(client, alias_name, collection_name, replace_existing=alias_target is not None)
+    await set_alias(client, alias_name, collection_name, replace_existing=alias_target is not None)
     await conn.execute(
         "INSERT INTO index_collections (name, state, profile) VALUES ($1, 'active', $2::jsonb)",
         collection_name,
@@ -261,8 +277,8 @@ async def ensure_collection(
 
     async with pool.acquire() as conn, conn.transaction():
         await lock_collections_exclusive(conn)
-        alias_target = await _find_alias_target(client, alias_name)
-        row = await _follow_existing_alias(conn, prefix, alias_target)
+        alias_target = await find_alias_target(client, alias_name)
+        row = await follow_existing_alias(conn, prefix, alias_target)
         if row is not None:
             return await _ensure_existing_collection(
                 conn,
