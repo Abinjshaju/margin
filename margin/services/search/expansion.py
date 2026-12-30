@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from margin.scope import SearchScope
 from margin.services.records import Candidate
 from margin.services.search.index import SearchIndex
 from margin.services.tokens import count_tokens
@@ -37,7 +38,7 @@ def _rank_by_passage(
 ) -> dict[tuple[str, int], tuple[int, Candidate]]:
     ranked: dict[tuple[str, int], tuple[int, Candidate]] = {}
     for rank, match in enumerate(matches):
-        ranked.setdefault((match["document_id"], match["chunk_id"]), (rank, match))
+        ranked.setdefault((match["version_id"], match["chunk_id"]), (rank, match))
     return ranked
 
 
@@ -46,11 +47,11 @@ def _best_page_match(
     seed_match: Candidate,
     ranked_matches: dict[tuple[str, int], tuple[int, Candidate]],
 ) -> tuple[int, float]:
-    doc_id = seed_match["document_id"]
+    version_id = seed_match["version_id"]
     included = [
-        ranked_matches[(doc_id, c["chunk_id"])]
+        ranked_matches[(version_id, c["chunk_id"])]
         for c in page_chunks
-        if (doc_id, c["chunk_id"]) in ranked_matches
+        if (version_id, c["chunk_id"]) in ranked_matches
     ]
     if included:
         _, best = min(included, key=lambda pair: pair[0])
@@ -77,6 +78,8 @@ def _merge_region_pages(
             {
                 "document": seed_match["document"],
                 "document_id": seed_match["document_id"],
+                "version_id": seed_match["version_id"],
+                "source_url": seed_match["source_url"],
                 "page": page,
                 "chunk_id": chunk_id,
                 "score": score,
@@ -94,10 +97,10 @@ def _trim_adjacent_overlap(
     seen_passages: set[tuple[str, int]],
 ) -> list[Candidate]:
     """Drop overlap on pages directly neighbouring an already-included chunk."""
-    doc_id = region_sources[0]["document_id"]
+    version_id = region_sources[0]["version_id"]
     if left_idx > 0:
         prev_chunk = doc_chunks[left_idx - 1]
-        if (doc_id, prev_chunk["chunk_id"]) in seen_passages and prev_chunk[
+        if (version_id, prev_chunk["chunk_id"]) in seen_passages and prev_chunk[
             "page"
         ] == region_sources[0]["page"]:
             overlap = _overlap_length(prev_chunk["text"], region_sources[0]["text"])
@@ -105,7 +108,7 @@ def _trim_adjacent_overlap(
                 region_sources[0]["text"] = region_sources[0]["text"][overlap:].lstrip()
     if right_idx + 1 < len(doc_chunks):
         next_chunk = doc_chunks[right_idx + 1]
-        if (doc_id, next_chunk["chunk_id"]) in seen_passages and next_chunk[
+        if (version_id, next_chunk["chunk_id"]) in seen_passages and next_chunk[
             "page"
         ] == region_sources[-1]["page"]:
             overlap = _overlap_length(region_sources[-1]["text"], next_chunk["text"])
@@ -135,14 +138,14 @@ def _grow_region(
     region_tokens: int,
     ranked_matches: dict[tuple[str, int], tuple[int, Candidate]],
 ) -> tuple[int, int]:
-    doc_id = seed_match["document_id"]
+    version_id = seed_match["version_id"]
     left = match_idx
     right = match_idx
     while True:
-        prev_ok = left > 0 and (doc_id, doc_chunks[left - 1]["chunk_id"]) not in seen_passages
+        prev_ok = left > 0 and (version_id, doc_chunks[left - 1]["chunk_id"]) not in seen_passages
         next_ok = (
             right + 1 < len(doc_chunks)
-            and (doc_id, doc_chunks[right + 1]["chunk_id"]) not in seen_passages
+            and (version_id, doc_chunks[right + 1]["chunk_id"]) not in seen_passages
         )
         if not prev_ok and not next_ok:
             break
@@ -195,18 +198,19 @@ def _build_region_options(
     return region_sources, region_chunks, shrunk_sources, shrunk_chunks
 
 
-def expand_matches(
+async def expand_matches(
     matches: list[Candidate],
+    scope: SearchScope,
     index: SearchIndex,
     fits: Callable[[list[Candidate]], bool],
     region_tokens: int = DEFAULT_REGION_TOKENS,
     max_matches: int = MAX_EXPANDED_MATCHES,
 ) -> list[Candidate]:
-    """Expand matches with nearest neighbouring chunks per document within region/prompt budgets."""
+    """Expand matches with nearest neighbouring chunks per version within region/prompt budgets."""
     if not matches or max_matches < 1:
         return []
     ranked_matches = _rank_by_passage(matches)
-    doc_cache: dict[str, list[Candidate]] = {}
+    version_cache: dict[str, list[Candidate]] = {}
     seen_passages: set[tuple[str, int]] = set()
     sources: list[Candidate] = []
     accepted_matches = 0
@@ -214,14 +218,14 @@ def expand_matches(
     for match in matches:
         if accepted_matches >= max_matches:
             break
-        doc_id = match["document_id"]
-        if (doc_id, match["chunk_id"]) in seen_passages:
+        version_id = match["version_id"]
+        if (version_id, match["chunk_id"]) in seen_passages:
             continue
-        if doc_id not in doc_cache:
-            doc_cache[doc_id] = index.document_chunks(doc_id)
+        if version_id not in version_cache:
+            version_cache[version_id] = await index.document_chunks(scope, version_id)
 
         region_sources, region_chunks, shrunk_sources, shrunk_chunks = _build_region_options(
-            doc_cache[doc_id], match, seen_passages, region_tokens, ranked_matches
+            version_cache[version_id], match, seen_passages, region_tokens, ranked_matches
         )
         if fits(sources + region_sources):
             chosen_sources, chosen_chunks = region_sources, region_chunks
@@ -234,7 +238,7 @@ def expand_matches(
             break
 
         sources.extend(chosen_sources)
-        seen_passages.update((doc_id, chunk["chunk_id"]) for chunk in chosen_chunks)
+        seen_passages.update((version_id, chunk["chunk_id"]) for chunk in chosen_chunks)
         # Neighbours may already hold all of this text; that must not use up a match.
         if chosen_sources:
             accepted_matches += 1

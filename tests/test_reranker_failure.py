@@ -4,6 +4,7 @@ import logging
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
+from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from margin.models.schemas import ChatResponse, CitationReference
 from margin.routes import chat as chat_routes
+from margin.scope import LibraryScope, SearchScope
 from margin.services import generation, retrieval
 from margin.services.providers import ModelEndpoint
 from margin.services.records import Candidate
@@ -23,6 +25,8 @@ def candidate(chunk_id: int) -> Candidate:
         "text": f"Private document passage {chunk_id}",
         "document": "report.pdf",
         "document_id": "doc-1",
+        "version_id": "doc-1",
+        "source_url": None,
         "page": chunk_id + 1,
         "chunk_id": chunk_id,
         "score": 0.8,
@@ -30,13 +34,16 @@ def candidate(chunk_id: int) -> Candidate:
 
 
 def run_search(candidates: list[Candidate], enabled: bool = True) -> SearchResult:
+    scope = SearchScope(
+        library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000000"))
+    )
     index = SimpleNamespace(
-        count=lambda: len(candidates),
-        dense_search=lambda *args: candidates,
-        keyword_search=lambda *args: [],
+        has_passages=AsyncMock(return_value=bool(candidates)),
+        dense_search=AsyncMock(return_value=candidates),
+        keyword_search=AsyncMock(return_value=[]),
     )
     config = replace(RetrievalConfig.baseline(), rerank=enabled)
-    return asyncio.run(search("Private user question", 5, "doc-1", config, index, [0.1]))
+    return asyncio.run(search("Private user question", 5, scope, config, index, [0.1]))
 
 
 @pytest.mark.parametrize("failure_point", ["load", "score"])
@@ -106,10 +113,11 @@ def test_retrieve_exposes_search_result_and_keeps_request_scope(
         "app_default",
         classmethod(lambda cls: cls.baseline()),
     )
-    result = asyncio.run(retrieval.retrieve("question", 3, "doc-1", use_reranker=False))
+    scope, index = retrieval.scope_and_index_for_document("doc-1", "whitespace")
+    result = asyncio.run(retrieval.retrieve("question", scope, index, k=3, use_reranker=False))
     assert result is expected
     arguments = search_mock.call_args.args
-    assert arguments[:3] == ("question", 3, "doc-1")
+    assert arguments[:3] == ("question", 3, scope)
     assert arguments[3].rerank is False
 
 
@@ -117,8 +125,11 @@ def test_retrieve_context_returns_only_retrieve_items(monkeypatch: pytest.Monkey
     result = SearchResult([candidate(0)], False, {})
     retrieve_mock = AsyncMock(return_value=result)
     monkeypatch.setattr(retrieval, "retrieve", retrieve_mock)
+    monkeypatch.setattr(retrieval, "get_chroma_collection", Mock())
     assert asyncio.run(retrieval.retrieve_context("question", 3, "doc-1", False)) is result.items
-    retrieve_mock.assert_awaited_once_with("question", 3, "doc-1", False)
+    assert retrieve_mock.await_args is not None
+    assert retrieve_mock.await_args.args[0] == "question"
+    assert retrieve_mock.await_args.kwargs == {"k": 3, "use_reranker": False}
 
 
 @pytest.fixture

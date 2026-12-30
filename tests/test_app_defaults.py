@@ -99,8 +99,8 @@ def test_process_document_and_retrieve_match_baseline_behavior(tmp_path, monkeyp
     punctuation_result = asyncio.run(
         retrieval.retrieve(
             "Revenue?",
+            *retrieval.scope_and_index_for_document(upload.document_id, "whitespace"),
             k=1,
-            document_id=upload.document_id,
             use_reranker=False,
         )
     )
@@ -111,8 +111,8 @@ def test_process_document_and_retrieve_match_baseline_behavior(tmp_path, monkeyp
     exact_result = asyncio.run(
         retrieval.retrieve(
             "Revenue:",
+            *retrieval.scope_and_index_for_document(upload.document_id, "whitespace"),
             k=1,
-            document_id=upload.document_id,
             use_reranker=False,
         )
     )
@@ -173,16 +173,16 @@ def test_mixed_collection_serves_short_passage_and_baseline_documents(
     short_result = asyncio.run(
         retrieval.retrieve(
             "Aurora telemetry?",
+            *retrieval.scope_and_index_for_document("short-doc", "whitespace"),
             k=3,
-            document_id="short-doc",
             use_reranker=False,
         )
     )
     new_result = asyncio.run(
         retrieval.retrieve(
             "Zephyr telemetry?",
+            *retrieval.scope_and_index_for_document(new_upload.document_id, "whitespace"),
             k=3,
-            document_id=new_upload.document_id,
             use_reranker=False,
         )
     )

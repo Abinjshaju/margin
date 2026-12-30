@@ -13,7 +13,7 @@ from evals.options import RunOptions
 from evals.results import RunLog, summarize
 from evals.search import embed_cache, indexing
 from evals.search.embed_cache import EmbeddingCache, ModelUnavailable
-from evals.search.remembering import RememberingIndex
+from evals.search.remembering import EVAL_SCOPE, RememberingIndex
 from evals.search.scoring import score_question
 from evals.search.smoke import run_smoke
 from evals.setups import SETUPS
@@ -25,6 +25,8 @@ from margin.services.search import SearchResult, reranking, search
 def candidate(doc: str, chunk: int = 0) -> Candidate:
     return {
         "document_id": doc,
+        "version_id": doc,
+        "source_url": None,
         "chunk_id": chunk,
         "document": doc,
         "page": 1,
@@ -118,9 +120,9 @@ def test_remembered_candidates_match_independent_setups_and_are_not_mutated(monk
     dense = [candidate("a"), candidate("b"), candidate("a", 1)]
     sparse = [candidate("b"), candidate("c")]
     base = SimpleNamespace(
-        count=lambda: 3,
-        dense_search=Mock(return_value=dense),
-        keyword_search=Mock(return_value=sparse),
+        has_passages=AsyncMock(return_value=True),
+        dense_search=AsyncMock(return_value=dense),
+        keyword_search=AsyncMock(return_value=sparse),
     )
     ranker = SimpleNamespace(
         rerank=lambda request: [{**row, "score": 0.9} for row in request.passages]
@@ -129,18 +131,18 @@ def test_remembered_candidates_match_independent_setups_and_are_not_mutated(monk
     remembered = RememberingIndex(base)
     remembered.begin_question()
     for config in SETUPS.values():
-        expected = asyncio.run(search("question", 25, None, config, base, [0.1]))
-        actual = asyncio.run(search("question", 25, None, config, remembered, [0.1]))
+        expected = asyncio.run(search("question", 25, EVAL_SCOPE, config, base, [0.1]))
+        actual = asyncio.run(search("question", 25, EVAL_SCOPE, config, remembered, [0.1]))
         assert actual.items == expected.items and actual.reranked == expected.reranked
     base.dense_search.reset_mock()
     base.keyword_search.reset_mock()
     remembered.begin_question()
     for config in SETUPS.values():
-        asyncio.run(search("next", 25, None, config, remembered, [0.1]))
+        asyncio.run(search("next", 25, EVAL_SCOPE, config, remembered, [0.1]))
     assert base.dense_search.call_count == base.keyword_search.call_count == 1
-    rows = remembered.dense_search([0.1], 3, None)
+    rows = asyncio.run(remembered.dense_search(EVAL_SCOPE, [0.1], 3))
     rows[0]["text"] = "changed"
-    assert remembered.dense_search([0.1], 3, None)[0]["text"] == "a"
+    assert asyncio.run(remembered.dense_search(EVAL_SCOPE, [0.1], 3))[0]["text"] == "a"
 
 
 def test_document_scoring_collapses_chunks_at_best_rank() -> None:

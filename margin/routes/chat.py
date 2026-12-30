@@ -5,7 +5,8 @@ from fastapi.responses import StreamingResponse
 
 from margin.models.schemas import ChatRequest, ChatResponse
 from margin.services.generation import generate_grounded_answer, generate_grounded_stream
-from margin.services.retrieval import retrieve
+from margin.services.retrieval import retrieve, scope_and_index_for_document
+from margin.services.search import RetrievalConfig
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="", tags=["chat"])
@@ -14,10 +15,14 @@ router = APIRouter(prefix="", tags=["chat"])
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     try:
+        scope, index = scope_and_index_for_document(
+            request.document_id, RetrievalConfig.app_default().tokenizer
+        )
         result = await retrieve(
             question=request.question,
+            scope=scope,
+            index=index,
             k=request.k,
-            document_id=request.document_id,
         )
     except HTTPException:
         raise
@@ -56,10 +61,14 @@ async def chat(request: ChatRequest) -> ChatResponse:
 @router.post("/chat/stream")
 async def chat_stream(request: ChatRequest) -> StreamingResponse:
     try:
+        scope, index = scope_and_index_for_document(
+            request.document_id, RetrievalConfig.app_default().tokenizer
+        )
         result = await retrieve(
             question=request.question,
+            scope=scope,
+            index=index,
             k=request.k,
-            document_id=request.document_id,
         )
     except HTTPException:
         raise

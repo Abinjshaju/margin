@@ -946,12 +946,12 @@ def test_answers_cli_defaults_match_explicit_5_heldout_and_cut_to_n_on_25_plus_c
     assert seen_calls["omitted"] == seen_calls["explicit"]
     assert all(len(docs) == 5 for _, _, docs in seen_calls["omitted"])
 
-    # N=10 sends 10 passages while reranker still receives the exact same 25 candidates
+    # N=10 sends 10 passages while reranker still receives the 25 candidates in groups of 4
     assert all(len(docs) == 10 for _, _, docs in seen_calls["p10"])
-    assert len(ranker_inputs) == 6  # 2 questions x 3 runs
-    assert all(len(cands) == 25 for cands in ranker_inputs)
-    assert ranker_inputs[0] == ranker_inputs[4]
-    assert ranker_inputs[1] == ranker_inputs[5]
+    assert len(ranker_inputs) == 42  # 2 questions x 3 runs x 7 groups (4,4,4,4,4,4,1)
+    assert [len(cands) for cands in ranker_inputs[:7]] == [4, 4, 4, 4, 4, 4, 1]
+    assert ranker_inputs[:7] == ranker_inputs[28:35]
+    assert ranker_inputs[7:14] == ranker_inputs[35:42]
     assert [docs[:5] for _, _, docs in seen_calls["p10"]] == [
         docs for _, _, docs in seen_calls["explicit"]
     ]

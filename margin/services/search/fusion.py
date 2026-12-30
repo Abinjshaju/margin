@@ -14,12 +14,12 @@ def reciprocal_rank_fusion(
     doc_map: dict[str, Candidate] = {}
 
     for rank, item in enumerate(dense_results):
-        key = f"{item['document_id']}-{item['chunk_id']}"
+        key = f"{item['version_id']}-{item['chunk_id']}"
         doc_map[key] = item
         scores[key] = scores.get(key, 0.0) + (1.0 / (rrf_k + rank + 1))
 
     for rank, item in enumerate(sparse_results):
-        key = f"{item['document_id']}-{item['chunk_id']}"
+        key = f"{item['version_id']}-{item['chunk_id']}"
         if key not in doc_map:
             doc_map[key] = item
         scores[key] = scores.get(key, 0.0) + (1.0 / (rrf_k + rank + 1))

@@ -1,47 +1,49 @@
 """Reuse candidate searches within one question, without changing their records."""
 
-from margin.services.records import Candidate, IndexedChunk
+from uuid import UUID
+
+from margin.scope import LibraryScope, SearchScope
+from margin.services.records import Candidate
 from margin.services.search import SearchIndex
+
+EVAL_SCOPE = SearchScope(
+    library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000001"))
+)
 
 
 class RememberingIndex:
     def __init__(self, index: SearchIndex) -> None:
         self.index = index
-        self.dense: dict[tuple[tuple[float, ...], int, str | None], list[Candidate]] = {}
-        self.keyword: dict[tuple[str, int, str | None], list[Candidate]] = {}
-        self.doc_chunks: dict[str, list[Candidate]] = {}
+        self.dense: dict[tuple[SearchScope, tuple[float, ...], int], list[Candidate]] = {}
+        self.keyword: dict[tuple[SearchScope, str, int], list[Candidate]] = {}
+        self.doc_chunks: dict[tuple[SearchScope, str], list[Candidate]] = {}
 
     def begin_question(self) -> None:
         self.dense.clear()
         self.keyword.clear()
         self.doc_chunks.clear()
 
-    def count(self) -> int:
-        return self.index.count()
+    async def has_passages(self, scope: SearchScope) -> bool:
+        return await self.index.has_passages(scope)
 
-    def add(self, chunks: list[IndexedChunk], embeddings: list[list[float]]) -> None:
-        self.begin_question()
-        self.index.add(chunks, embeddings)
-
-    def delete(self, document_id: str) -> None:
-        self.begin_question()
-        self.index.delete(document_id)
-
-    def dense_search(
-        self, vector: list[float], limit: int, document_id: str | None
+    async def dense_search(
+        self, scope: SearchScope, vector: list[float], limit: int
     ) -> list[Candidate]:
-        key = (tuple(vector), limit, document_id)
+        key = (scope, tuple(vector), limit)
         if key not in self.dense:
-            self.dense[key] = self.index.dense_search(vector, limit, document_id)
+            self.dense[key] = await self.index.dense_search(scope, vector, limit)
         return [item.copy() for item in self.dense[key]]
 
-    def keyword_search(self, question: str, limit: int, document_id: str | None) -> list[Candidate]:
-        key = (question, limit, document_id)
+    async def keyword_search(
+        self, scope: SearchScope, question: str, limit: int
+    ) -> list[Candidate]:
+        key = (scope, question, limit)
         if key not in self.keyword:
-            self.keyword[key] = self.index.keyword_search(question, limit, document_id)
+            self.keyword[key] = await self.index.keyword_search(scope, question, limit)
         return [item.copy() for item in self.keyword[key]]
 
-    def document_chunks(self, document_id: str) -> list[Candidate]:
-        if document_id not in self.doc_chunks:
-            self.doc_chunks[document_id] = self.index.document_chunks(document_id)
-        return [item.copy() for item in self.doc_chunks[document_id]]
+    async def document_chunks(self, scope: SearchScope, version_id: str) -> list[Candidate]:
+        key = (scope, version_id)
+        if key not in self.doc_chunks:
+            self.doc_chunks[key] = await self.index.document_chunks(scope, version_id)
+        return [item.copy() for item in self.doc_chunks[key]]

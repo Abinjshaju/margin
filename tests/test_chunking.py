@@ -127,6 +127,8 @@ def test_reranking_shortens_only_question_and_preserves_the_entire_chunk(
     candidates = [
         {
             "document_id": str(i),
+            "version_id": str(i),
+            "source_url": None,
             "document": "doc",
             "page": 1,
             "chunk_id": i,
@@ -149,15 +151,22 @@ def test_reranking_shortens_only_question_and_preserves_the_entire_chunk(
     monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: ranker)
     embed = AsyncMock(return_value=[[0.1]])
     monkeypatch.setattr(pipeline, "embed_texts", embed)
-    index = SimpleNamespace(
-        count=lambda: 2,
-        dense_search=Mock(return_value=candidates),
-        keyword_search=Mock(return_value=[]),
+    from uuid import UUID
+
+    from margin.scope import LibraryScope, SearchScope
+
+    scope = SearchScope(
+        library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000000"))
     )
-    result = asyncio.run(search(question, 2, None, RetrievalConfig(chunking=mode), index))
+    index = SimpleNamespace(
+        has_passages=AsyncMock(return_value=True),
+        dense_search=AsyncMock(return_value=candidates),
+        keyword_search=AsyncMock(return_value=[]),
+    )
+    result = asyncio.run(search(question, 2, scope, RetrievalConfig(chunking=mode), index))
     assert result.reranked is True
     embed.assert_awaited_once_with([question], kind="query")
-    index.keyword_search.assert_called_once_with(question, 2, None)
+    index.keyword_search.assert_called_once_with(scope, question, 25)
 
 
 def test_baseline_reranker_receives_full_question(tokenizer, monkeypatch) -> None:
@@ -167,6 +176,8 @@ def test_baseline_reranker_receives_full_question(tokenizer, monkeypatch) -> Non
     candidates = [
         {
             "document_id": str(i),
+            "version_id": str(i),
+            "source_url": None,
             "document": "doc",
             "page": 1,
             "chunk_id": i,
@@ -176,7 +187,7 @@ def test_baseline_reranker_receives_full_question(tokenizer, monkeypatch) -> Non
         for i in range(2)
     ]
     question = "q " * 600
-    reranking.rerank_candidates(question, candidates, 2, True)
+    asyncio.run(reranking.rerank_candidates(question, candidates, 2, True))
     assert ranker.rerank.call_args.args[0].query == question
 
 
@@ -233,3 +244,17 @@ def test_wordpiece_unknown_long_word_is_bounded_without_losing_text(tokenizer, m
         )
         combined += body[overlap:]
     assert combined == text
+
+
+def test_chunking_does_not_import_the_reranker() -> None:
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; "
+        "import margin.services.chunking; "
+        "assert 'onnxruntime' not in sys.modules, 'onnxruntime imported'; "
+        "assert 'flashrank' not in sys.modules, 'flashrank imported'"
+    )
+    completed = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert completed.returncode == 0, completed.stderr

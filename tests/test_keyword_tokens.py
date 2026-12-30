@@ -53,12 +53,22 @@ def make_collection(documents):
     return collection
 
 
+def _scope():
+    from uuid import UUID
+
+    from margin.scope import LibraryScope, SearchScope
+
+    return SearchScope(
+        library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000000"))
+    )
+
+
 def test_normalized_question_finds_revenue_through_keyword_search() -> None:
     collection = make_collection(["revenue grew", "cost fell", "profit rose"])
-    normalized = ChromaBm25Index(collection, "normalized")
+    normalized = ChromaBm25Index(collection, "normalized", document_id="0")
     whitespace = ChromaBm25Index(collection, "whitespace")
-    assert whitespace.keyword_search("Revenue?", 3, None) == []
-    result = normalized.keyword_search("Revenue?", 3, "0")
+    assert asyncio.run(whitespace.keyword_search(_scope(), "Revenue?", 3)) == []
+    result = asyncio.run(normalized.keyword_search(_scope(), "Revenue?", 3))
     assert [item["text"] for item in result] == ["revenue grew"]
     assert result[0]["page"] == 1
     collection.get.assert_called_with(
@@ -68,16 +78,20 @@ def test_normalized_question_finds_revenue_through_keyword_search() -> None:
 
 def test_normalized_document_and_question_use_the_same_rules() -> None:
     collection = make_collection(["Revenue? FERN-3", "cost", "profit"])
-    result = ChromaBm25Index(collection, "normalized").keyword_search("revenue fern", 3, None)
+    result = asyncio.run(
+        ChromaBm25Index(collection, "normalized").keyword_search(_scope(), "revenue fern", 3)
+    )
     assert [item["document_id"] for item in result] == ["0"]
 
 
 @pytest.mark.parametrize("question", ["???", "_", " "])
 def test_wordless_question_returns_no_keyword_results(question) -> None:
     assert (
-        ChromaBm25Index(
-            make_collection(["revenue", "cost", "profit"]), "normalized"
-        ).keyword_search(question, 3, None)
+        asyncio.run(
+            ChromaBm25Index(
+                make_collection(["revenue", "cost", "profit"]), "normalized"
+            ).keyword_search(_scope(), question, 3)
+        )
         == []
     )
 
@@ -86,15 +100,20 @@ def test_wordless_question_returns_no_keyword_results(question) -> None:
     "mode, documents", [("normalized", ["???", "_", ""]), ("whitespace", ["", " ", "\t"])]
 )
 def test_wordless_corpus_does_not_crash_bm25(mode, documents) -> None:
-    assert ChromaBm25Index(make_collection(documents), mode).keyword_search("word", 3, None) == []
+    index = ChromaBm25Index(make_collection(documents), mode)
+    assert asyncio.run(index.keyword_search(_scope(), "word", 3)) == []
 
 
 def test_wordless_question_keeps_dense_candidates_in_combined_search() -> None:
+    from unittest.mock import AsyncMock
+
     collection = make_collection(["revenue", "cost", "profit"])
     index = ChromaBm25Index(collection, "normalized")
     dense = [
         {
             "document_id": "0",
+            "version_id": "0",
+            "source_url": None,
             "document": "test.pdf",
             "text": "revenue",
             "page": 1,
@@ -102,9 +121,16 @@ def test_wordless_question_keeps_dense_candidates_in_combined_search() -> None:
             "score": 0.8,
         }
     ]
-    index.dense_search = Mock(return_value=dense)
+    index.dense_search = AsyncMock(return_value=dense)
     result = asyncio.run(
-        search("???", 3, None, RetrievalConfig(tokenizer="normalized", rerank=False), index, [0.1])
+        search(
+            "???",
+            3,
+            _scope(),
+            RetrievalConfig(tokenizer="normalized", rerank=False),
+            index,
+            [0.1],
+        )
     )
     assert [
         {key: value for key, value in item.items() if key != "rrf_score"} for item in result.items

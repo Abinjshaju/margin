@@ -4,10 +4,12 @@ from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
+from uuid import UUID
 
 import chromadb
 import pytest
 
+from margin.scope import LibraryScope, SearchScope
 from margin.services import ingestion, retrieval
 from margin.services.search import (
     ChromaBm25Index,
@@ -26,28 +28,33 @@ from tests.fixtures.make_retrieval_golden import FakeCollection, FakeRanker, rec
 GOLDEN = Path(__file__).with_name("fixtures") / "retrieval_golden.json"
 
 
+_SCOPE = SearchScope(library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000000")))
+
+
 def item(chunk_id, score=0.8, document_id="doc-1"):
     return {
         "text": f"Evidence {chunk_id}",
         "document": "report.pdf",
         "document_id": document_id,
+        "version_id": document_id,
+        "source_url": None,
         "page": 2,
         "chunk_id": chunk_id,
         "score": score,
     }
 
 
-def fake_index(dense=None, keyword=None, count=12):
+def fake_index(dense=None, keyword=None, has_passages=True):
     return SimpleNamespace(
-        count=Mock(return_value=count),
-        dense_search=Mock(return_value=dense or []),
-        keyword_search=Mock(return_value=keyword or []),
+        has_passages=AsyncMock(return_value=has_passages),
+        dense_search=AsyncMock(return_value=dense or []),
+        keyword_search=AsyncMock(return_value=keyword or []),
     )
 
 
 def run_search(index, config=None, query_vector=None):
     return asyncio.run(
-        search("question", 5, "doc-1", config or RetrievalConfig.baseline(), index, query_vector)
+        search("question", 5, _SCOPE, config or RetrievalConfig.baseline(), index, query_vector)
     )
 
 
@@ -79,7 +86,12 @@ def test_index_rejects_unimplemented_tokenizer():
 def test_baseline_matches_pre_refactor_golden_including_order_and_scores():
     expected = json.loads(GOLDEN.read_text())
     assert len(expected) == 24
-    assert asyncio.run(record_cases(RetrievalConfig.baseline())) == expected
+    actual = asyncio.run(record_cases(RetrievalConfig.baseline()))
+    for case in actual:
+        for row in case["items"]:
+            assert row.pop("version_id") == row["document_id"]
+            assert row.pop("source_url") is None
+    assert actual == expected
 
 
 def test_keyword_only_never_embeds_or_runs_dense_search(monkeypatch):
@@ -90,7 +102,7 @@ def test_keyword_only_never_embeds_or_runs_dense_search(monkeypatch):
     assert [row["chunk_id"] for row in result.items] == [1]
     embed.assert_not_awaited()
     index.dense_search.assert_not_called()
-    index.keyword_search.assert_called_once_with("question", 12, "doc-1")
+    index.keyword_search.assert_called_once_with(_SCOPE, "question", 25)
 
 
 def test_meaning_only_never_calls_keyword_search(monkeypatch):
@@ -100,7 +112,7 @@ def test_meaning_only_never_calls_keyword_search(monkeypatch):
     result = run_search(index, replace(RetrievalConfig.baseline(), keyword=False))
     assert len(result.items) == 1
     embed.assert_awaited_once_with(["question"], kind="query")
-    index.dense_search.assert_called_once_with([0.1, 0.2], 12, "doc-1")
+    index.dense_search.assert_called_once_with(_SCOPE, [0.1, 0.2], 25)
     index.keyword_search.assert_not_called()
 
 
@@ -110,7 +122,7 @@ def test_precomputed_vector_skips_embedding(monkeypatch):
     index = fake_index(dense=[item(1)])
     run_search(index, query_vector=[0.3, 0.7])
     embed.assert_not_awaited()
-    index.dense_search.assert_called_once_with([0.3, 0.7], 12, "doc-1")
+    index.dense_search.assert_called_once_with(_SCOPE, [0.3, 0.7], 25)
 
 
 def test_fusion_rewards_overlap_and_deduplicates():
@@ -154,7 +166,7 @@ def test_reranker_failure_keeps_fused_order_and_reports_false(monkeypatch):
 def test_empty_index_never_embeds_or_queries(monkeypatch):
     embed = AsyncMock(side_effect=AssertionError("empty library"))
     monkeypatch.setattr(pipeline, "embed_texts", embed)
-    index = fake_index(count=0)
+    index = fake_index(has_passages=False)
     result = run_search(index)
     assert result.items == [] and result.reranked is None
     embed.assert_not_awaited()
@@ -169,11 +181,11 @@ def test_empty_dense_results_preserve_baseline_early_return():
 
 
 def test_configured_candidate_limit_reaches_both_searches():
-    index = fake_index(dense=[item(1)], count=100)
+    index = fake_index(dense=[item(1)])
     config = replace(RetrievalConfig.baseline(), candidate_k=7)
     run_search(index, config, [0.1])
-    index.dense_search.assert_called_once_with([0.1], 7, "doc-1")
-    index.keyword_search.assert_called_once_with("question", 7, "doc-1")
+    index.dense_search.assert_called_once_with(_SCOPE, [0.1], 7)
+    index.keyword_search.assert_called_once_with(_SCOPE, "question", 7)
 
 
 def test_public_wrapper_maps_reranker_flag_and_returns_only_items(monkeypatch):
@@ -229,13 +241,14 @@ def test_index_add_delete_and_count_preserve_document_metadata():
 )
 def test_dense_index_preserves_distance_conversion_and_page_fallback(space, distance, score):
     collection = Mock(metadata={"hnsw:space": space})
+    collection.count.return_value = 10
     collection.query.return_value = {
         "documents": [["Evidence"]],
         "metadatas": [[{}]],
         "distances": [[distance]],
     }
-    index = ChromaBm25Index(collection, tokenizer="whitespace")
-    rows = index.dense_search([0.1], 5, "doc-1")
+    index = ChromaBm25Index(collection, tokenizer="whitespace", document_id="doc-1")
+    rows = asyncio.run(index.dense_search(_SCOPE, [0.1], 5))
     assert rows[0]["score"] == score and rows[0]["page"] == 1
     collection.query.assert_called_once_with(
         query_embeddings=[[0.1]],
@@ -250,9 +263,9 @@ def test_keyword_index_filters_document_and_reuses_bm25(monkeypatch):
     original = index_module.BM25Okapi
     factory = Mock(wraps=original)
     monkeypatch.setattr(index_module, "BM25Okapi", factory)
-    index = ChromaBm25Index(collection, tokenizer="whitespace")
+    index = ChromaBm25Index(collection, tokenizer="whitespace", document_id="doc-3")
     for _ in range(2):
-        rows = index.keyword_search("salinity", 5, "doc-3")
+        rows = asyncio.run(index.keyword_search(_SCOPE, "salinity", 5))
         assert rows and all(row["document_id"] == "doc-3" for row in rows)
         assert all(row["score"] > 0 and row["page"] >= 1 for row in rows)
     assert factory.call_count == 1
@@ -310,13 +323,13 @@ def test_keyword_search_pages_chroma_reads_and_matches_full_bm25(
     ]
     chunks[1]["text"] = "beta only"
     chunks[4]["text"] = "gamma only"
-    index = ChromaBm25Index(collection, tokenizer="whitespace")
+    index = ChromaBm25Index(collection, tokenizer="whitespace", document_id=document_id)
     index.add(chunks, [[float(i)] for i in range(6)])
 
     bm25_cache.clear_bm25_cache()
     monkeypatch.setattr(index_module, "CHROMA_GET_PAGE_SIZE", page_size)
     with patch.object(collection, "get", wraps=collection.get) as get_spy:
-        paged = index.keyword_search("alpha", 10, document_id)
+        paged = asyncio.run(index.keyword_search(_SCOPE, "alpha", 10))
 
     assert get_spy.call_count == expected_calls
     assert all(
@@ -327,6 +340,6 @@ def test_keyword_search_pages_chroma_reads_and_matches_full_bm25(
     bm25_cache.clear_bm25_cache()
     monkeypatch.setattr(index_module, "CHROMA_GET_PAGE_SIZE", 100)
     with patch.object(collection, "get", wraps=collection.get) as unpaged_spy:
-        unpaged = index.keyword_search("alpha", 10, document_id)
+        unpaged = asyncio.run(index.keyword_search(_SCOPE, "alpha", 10))
     assert unpaged_spy.call_count == 1
     assert paged and paged == unpaged

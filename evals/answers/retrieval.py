@@ -10,6 +10,7 @@ from evals.options import RunOptions
 from evals.records import Question
 from evals.search.embed_cache import EmbeddingCache, ModelUnavailable
 from evals.search.indexing import BuiltIndex
+from evals.search.remembering import EVAL_SCOPE
 from evals.search.scoring import validate_reranking
 from margin.services.generation import prompt_fits_budget
 from margin.services.planning import (
@@ -63,12 +64,12 @@ async def _get_or_create_plan(
 
 async def _embed_queries(
     queries: list[str],
-    index_count: int,
+    has_passages: bool,
     embed_ep: ModelEndpoint,
     cache: EmbeddingCache,
     max_cost: float,
 ) -> dict[str, list[float]]:
-    if index_count == 0:
+    if not has_passages:
         return {}
     embedded = await cache.embed(queries, "query", embed_ep, max_cost)
     return dict(zip(queries, embedded, strict=True))
@@ -85,12 +86,12 @@ async def _retrieve_one_question(
     prompt_budget: int | None,
     plan_fn: PlanFn,
 ) -> list[Candidate]:
-    index_count = built.index.count()
+    has_passages = await built.index.has_passages(EVAL_SCOPE)
     planned_queries, plan_failed = await _get_or_create_plan(
-        question, options, index_count, saved_plans, log, plan_fn
+        question, options, 1 if has_passages else 0, saved_plans, log, plan_fn
     )
     vectors = await _embed_queries(
-        [question.text, *planned_queries], index_count, embed_ep, cache, options.max_cost
+        [question.text, *planned_queries], has_passages, embed_ep, cache, options.max_cost
     )
     search_k = options.retrieval_config.candidate_k if options.expand else options.passages
     if options.steps and planned_queries:
@@ -98,7 +99,7 @@ async def _retrieve_one_question(
             question.text,
             planned_queries,
             search_k,
-            None,
+            EVAL_SCOPE,
             options.retrieval_config,
             built.index,
             query_vectors=vectors,
@@ -107,7 +108,7 @@ async def _retrieve_one_question(
         result = await search(
             question.text,
             search_k,
-            None,
+            EVAL_SCOPE,
             options.retrieval_config,
             built.index,
             vectors.get(question.text),
@@ -116,8 +117,9 @@ async def _retrieve_one_question(
     items = result.items
     if options.expand:
         assert prompt_budget is not None
-        items = expand_matches(
+        items = await expand_matches(
             items,
+            EVAL_SCOPE,
             built.index,
             fits=partial(prompt_fits_budget, question.text, max_tokens=prompt_budget),
             max_matches=options.passages,

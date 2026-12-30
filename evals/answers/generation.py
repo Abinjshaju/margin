@@ -60,6 +60,8 @@ def prompt_template_hash() -> str:
     example: Candidate = {
         "document": "example.pdf",
         "document_id": "doc-1",
+        "version_id": "doc-1",
+        "source_url": None,
         "page": 1,
         "chunk_id": 0,
         "score": 1.0,

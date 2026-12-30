@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from time import perf_counter
 
+from margin.scope import SearchScope
 from margin.services.providers import embed_texts
 from margin.services.records import Candidate
 from margin.services.search.config import RetrievalConfig
@@ -32,7 +33,7 @@ def _time_stage(timings: dict[str, float], stage: str) -> Iterator[None]:
 async def _dense_candidates(
     question: str,
     limit: int,
-    document_id: str | None,
+    scope: SearchScope,
     index: SearchIndex,
     query_vector: list[float] | None,
     timings: dict[str, float],
@@ -41,31 +42,30 @@ async def _dense_candidates(
         with _time_stage(timings, "embedding"):
             query_vector = (await embed_texts([question], kind="query"))[0]
     with _time_stage(timings, "dense"):
-        return index.dense_search(query_vector, limit, document_id)
+        return await index.dense_search(scope, query_vector, limit)
 
 
 async def _find_candidates(
     question: str,
-    document_id: str | None,
+    scope: SearchScope,
     config: RetrievalConfig,
     index: SearchIndex,
     query_vector: list[float] | None,
     timings: dict[str, float],
 ) -> list[Candidate]:
-    count = index.count()
-    if count == 0:
+    if not await index.has_passages(scope):
         return []
-    limit = min(config.candidate_k, count)
+    limit = config.candidate_k
     dense: list[Candidate] = []
     if config.dense:
-        dense = await _dense_candidates(question, limit, document_id, index, query_vector, timings)
+        dense = await _dense_candidates(question, limit, scope, index, query_vector, timings)
         # The baseline returns early on dense misses, even when keyword search is on.
         if not dense:
             return []
     keyword: list[Candidate] = []
     if config.keyword:
         with _time_stage(timings, "keyword"):
-            keyword = index.keyword_search(question, limit, document_id)
+            keyword = await index.keyword_search(scope, question, limit)
     with _time_stage(timings, "fusion"):
         return reciprocal_rank_fusion(dense, keyword, top_n=limit) or dense
 
@@ -73,17 +73,17 @@ async def _find_candidates(
 async def search(
     question: str,
     k: int,
-    document_id: str | None,
+    scope: SearchScope,
     config: RetrievalConfig,
     index: SearchIndex,
     query_vector: list[float] | None = None,
 ) -> SearchResult:
     started = perf_counter()
     timings = {stage: 0.0 for stage in ("embedding", "dense", "keyword", "fusion", "rerank")}
-    candidates = await _find_candidates(question, document_id, config, index, query_vector, timings)
+    candidates = await _find_candidates(question, scope, config, index, query_vector, timings)
     if config.rerank and len(candidates) > 1:
         with _time_stage(timings, "rerank"):
-            items, reranked = rerank_candidates(
+            items, reranked = await rerank_candidates(
                 question, candidates, k, config.rerank, config.chunking
             )
     else:

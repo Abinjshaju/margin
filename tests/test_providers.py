@@ -283,19 +283,27 @@ def test_ingestion_and_search_use_correct_embedding_kind(monkeypatch):
     embed = AsyncMock(return_value=[[0.5]])
     monkeypatch.setattr(ingestion, "embed_texts", embed)
     monkeypatch.setattr(pipeline, "embed_texts", embed)
+    from uuid import UUID
+
+    from margin.scope import LibraryScope, SearchScope
+
     index = Mock()
-    index.count.return_value = 1
-    index.dense_search.return_value = [
-        {
-            "text": "document",
-            "document": "test.pdf",
-            "document_id": "doc-1",
-            "chunk_id": 0,
-            "page": 1,
-            "score": 0.5,
-        }
-    ]
-    index.keyword_search.return_value = []
+    index.has_passages = AsyncMock(return_value=True)
+    index.dense_search = AsyncMock(
+        return_value=[
+            {
+                "text": "document",
+                "document": "test.pdf",
+                "document_id": "doc-1",
+                "version_id": "doc-1",
+                "source_url": None,
+                "chunk_id": 0,
+                "page": 1,
+                "score": 0.5,
+            }
+        ]
+    )
+    index.keyword_search = AsyncMock(return_value=[])
     monkeypatch.setattr(
         ingestion, "extract_pages", lambda contents: [{"text": "document", "page": 1}]
     )
@@ -305,8 +313,11 @@ def test_ingestion_and_search_use_correct_embedding_kind(monkeypatch):
     asyncio.run(ingestion.process_document(upload))
     assert index.add.call_args.args[1] == [[0.5]]
     embed.assert_awaited_with(["document"], kind="document")
-    asyncio.run(pipeline.search("question", 1, None, RetrievalConfig.baseline(), index))
-    assert index.dense_search.call_args.args[0] == [0.5]
+    scope = SearchScope(
+        library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000000"))
+    )
+    asyncio.run(pipeline.search("question", 1, scope, RetrievalConfig.baseline(), index))
+    assert index.dense_search.call_args.args[1] == [0.5]
     embed.assert_awaited_with(["question"], kind="query")
 
 

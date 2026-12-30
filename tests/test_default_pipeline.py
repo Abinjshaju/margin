@@ -86,7 +86,14 @@ def test_default_retrieve_plans_searches_in_steps_and_expands_within_document_sc
     monkeypatch.setattr(retrieval, "plan_searches", fake_plan)
     monkeypatch.setattr("margin.services.search.pipeline.embed_texts", fake_embed)
 
-    result = asyncio.run(retrieval.retrieve("Alpha?", k=2, document_id="doc-a", use_reranker=False))
+    result = asyncio.run(
+        retrieval.retrieve(
+            "Alpha?",
+            *retrieval.scope_and_index_for_document("doc-a", "whitespace"),
+            k=2,
+            use_reranker=False,
+        )
+    )
     assert plan_calls == ["Alpha?"]
     # Expansion alone can reach chunk 27, so check that each query really was searched.
     assert sorted(searched) == ["Alpha?", "widget_xyz"]
@@ -141,7 +148,13 @@ def test_default_retrieve_planning_failure_still_answers_with_plain_search(
     monkeypatch.setattr(retrieval, "plan_searches", empty_plan)
     monkeypatch.setattr("margin.services.search.pipeline.embed_texts", fake_embed)
 
-    result = asyncio.run(retrieval.retrieve("Alpha?", document_id="doc-a", use_reranker=False))
+    result = asyncio.run(
+        retrieval.retrieve(
+            "Alpha?",
+            *retrieval.scope_and_index_for_document("doc-a", "whitespace"),
+            use_reranker=False,
+        )
+    )
     assert len(result.items) == 1
     assert result.items[0]["text"] == "Alpha text"
 
@@ -156,7 +169,12 @@ def test_default_retrieve_no_planning_call_on_empty_index(tmp_path, monkeypatch)
     monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: collection)
     monkeypatch.setattr(retrieval, "plan_searches", fail_plan)
 
-    result = asyncio.run(retrieval.retrieve("Anything?"))
+    result = asyncio.run(
+        retrieval.retrieve(
+            "Anything?",
+            *retrieval.scope_and_index_for_document(None, "whitespace"),
+        )
+    )
     assert result.items == []
     assert result.timings_ms["planning"] == 0.0
 
@@ -166,17 +184,20 @@ def test_chat_and_chat_stream_without_k_use_default_passages_8(monkeypatch) -> N
 
     async def fake_retrieve(
         question: str,
+        scope,
+        index,
         k: int = retrieval.DEFAULT_PASSAGES,
-        document_id=None,
         use_reranker=True,
     ):
-        del question, document_id, use_reranker
+        del question, scope, index, use_reranker
         seen_k.append(k)
         return SearchResult(
             items=[
                 {
                     "document": "a.pdf",
                     "document_id": "doc-a",
+                    "version_id": "doc-a",
+                    "source_url": None,
                     "page": 1,
                     "chunk_id": 0,
                     "score": 0.9,

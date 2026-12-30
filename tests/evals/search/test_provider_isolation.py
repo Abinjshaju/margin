@@ -9,6 +9,7 @@ from evals.options import RunOptions
 from evals.provenance import provider_dir, provider_fingerprint
 from evals.records import Document
 from evals.search import embed_cache, indexing, preparation
+from evals.search.remembering import EVAL_SCOPE
 from margin.services import providers
 
 
@@ -76,8 +77,14 @@ def test_two_servers_with_same_model_share_nothing_and_moved_cache_reuses(
         )
 
     assert calls == [ep_a.base_url, ep_b.base_url]
-    assert built_a.index.dense_search([1.0, 0.0], 1, None)[0]["document_id"] == "doc-1"
-    assert built_b.index.dense_search([1.0, 0.0], 1, None)[0]["document_id"] == "doc-2"
+    assert (
+        asyncio.run(built_a.index.dense_search(EVAL_SCOPE, [1.0, 0.0], 1))[0]["document_id"]
+        == "doc-1"
+    )
+    assert (
+        asyncio.run(built_b.index.dense_search(EVAL_SCOPE, [1.0, 0.0], 1))[0]["document_id"]
+        == "doc-2"
+    )
 
     # Simulate moving an old cache + index from <data_dir>/ into <data_dir>/providers/<fp[:16]>/
     ep_c = providers.ModelEndpoint("http://localhost:11436/v1", "ollama", "nomic-embed-text")
@@ -93,4 +100,7 @@ def test_two_servers_with_same_model_share_nothing_and_moved_cache_reuses(
         )
     assert calls == []
     assert built_c.chunk_count == built_a.chunk_count
-    assert built_c.index.dense_search([1.0, 0.0], 1, None)[0]["document_id"] == "doc-1"
+    assert (
+        asyncio.run(built_c.index.dense_search(EVAL_SCOPE, [1.0, 0.0], 1))[0]["document_id"]
+        == "doc-1"
+    )

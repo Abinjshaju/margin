@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import asyncio
+from uuid import UUID
 
 import chromadb
 import pytest
 
+from margin.scope import LibraryScope, SearchScope
 from margin.services import generation, retrieval
 from margin.services.records import Candidate, IndexedChunk
 from margin.services.search.config import RetrievalConfig
 from margin.services.search.expansion import expand_matches
 from margin.services.search.index import ChromaBm25Index
+
+_SCOPE = SearchScope(library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000000")))
 
 
 def _cand(
@@ -24,6 +28,8 @@ def _cand(
     return {
         "document": document,
         "document_id": doc_id,
+        "version_id": doc_id,
+        "source_url": None,
         "page": page,
         "chunk_id": chunk_id,
         "score": score,
@@ -36,26 +42,26 @@ class _FakeSearchIndex:
         self.chunks_by_doc = chunks_by_doc
         self.reads: list[str] = []
 
-    def add(self, chunks: list[IndexedChunk], embeddings: list[list[float]]) -> None:
-        raise NotImplementedError
+    async def has_passages(self, scope: SearchScope) -> bool:
+        del scope
+        return any(self.chunks_by_doc.values())
 
-    def delete(self, document_id: str) -> None:
-        raise NotImplementedError
-
-    def count(self) -> int:
-        return sum(len(v) for v in self.chunks_by_doc.values())
-
-    def keyword_search(self, question: str, limit: int, document_id: str | None) -> list[Candidate]:
-        return []
-
-    def dense_search(
-        self, vector: list[float], limit: int, document_id: str | None
+    async def keyword_search(
+        self, scope: SearchScope, question: str, limit: int
     ) -> list[Candidate]:
+        del scope, question, limit
         return []
 
-    def document_chunks(self, document_id: str) -> list[Candidate]:
-        self.reads.append(document_id)
-        return [item.copy() for item in self.chunks_by_doc.get(document_id, [])]
+    async def dense_search(
+        self, scope: SearchScope, vector: list[float], limit: int
+    ) -> list[Candidate]:
+        del scope, vector, limit
+        return []
+
+    async def document_chunks(self, scope: SearchScope, version_id: str) -> list[Candidate]:
+        del scope
+        self.reads.append(version_id)
+        return [item.copy() for item in self.chunks_by_doc.get(version_id, [])]
 
 
 def test_retrieval_config_expand_defaults() -> None:
@@ -74,7 +80,7 @@ def test_short_document_sent_whole_in_one_source(tokenizer) -> None:
     index = _FakeSearchIndex({"d1": chunks})
     matches = [_cand("d1", 1, "Middle match.", score=0.9)]
 
-    sources = expand_matches(matches, index, fits=lambda _s: True)
+    sources = asyncio.run(expand_matches(matches, _SCOPE, index, fits=lambda _s: True))
     assert len(sources) == 1
     assert sources[0]["page"] == 1
     assert sources[0]["chunk_id"] == 1
@@ -92,7 +98,9 @@ def test_long_document_windowed_around_middle_match(tokenizer) -> None:
 
     # Budget fits chunk 2 + chunk 1 (nearest tie: previous before next) + chunk 3 (~360 tokens),
     # and stops before adding chunk 0 or chunk 4 (~480+ tokens).
-    sources = expand_matches(matches, index, fits=lambda _s: True, region_tokens=400)
+    sources = asyncio.run(
+        expand_matches(matches, _SCOPE, index, fits=lambda _s: True, region_tokens=400)
+    )
     assert len(sources) == 1
     text = sources[0]["text"]
     assert "w1" in text and "w2" in text and "w3" in text
@@ -109,7 +117,7 @@ def test_region_crossing_pages_gives_one_source_per_page_with_1_indexed_pages(to
     index = _FakeSearchIndex({"d1": chunks})
     matches = [_cand("d1", 1, "Page two match.", page=2, score=0.77)]
 
-    sources = expand_matches(matches, index, fits=lambda _s: True)
+    sources = asyncio.run(expand_matches(matches, _SCOPE, index, fits=lambda _s: True))
     assert [s["page"] for s in sources] == [1, 2, 3]
     assert sources[0]["chunk_id"] == 0 and sources[0]["score"] == 0.77
     assert sources[1]["chunk_id"] == 1 and sources[1]["score"] == 0.77
@@ -129,7 +137,7 @@ def test_two_matches_in_one_region_give_no_duplicate_and_read_once(tokenizer) ->
         _cand("d1", 2, "Chunk two.", score=0.8),
     ]
 
-    sources = expand_matches(matches, index, fits=lambda _s: True)
+    sources = asyncio.run(expand_matches(matches, _SCOPE, index, fits=lambda _s: True))
     assert len(sources) == 1
     assert index.reads == ["d1"]
     assert sources[0]["text"].count("Chunk two.") == 1
@@ -145,7 +153,7 @@ def test_overlap_text_removed_once(tokenizer) -> None:
     index = _FakeSearchIndex({"d1": chunks})
     matches = [_cand("d1", 0, f"alpha {shared}", score=0.9)]
 
-    sources = expand_matches(matches, index, fits=lambda _s: True)
+    sources = asyncio.run(expand_matches(matches, _SCOPE, index, fits=lambda _s: True))
     assert len(sources) == 1
     assert sources[0]["text"] == f"alpha {shared} omega"
 
@@ -160,7 +168,7 @@ def test_short_coincidence_and_no_overlap_join_with_blank_line(tokenizer) -> Non
     index = _FakeSearchIndex({"d1": chunks})
     matches = [_cand("d1", 0, "the end", score=0.9)]
 
-    sources = expand_matches(matches, index, fits=lambda _s: True)
+    sources = asyncio.run(expand_matches(matches, _SCOPE, index, fits=lambda _s: True))
     assert len(sources) == 1
     assert sources[0]["text"] == "the end\n\ndata follows\n\nunrelated paragraph"
 
@@ -178,8 +186,8 @@ def test_five_matches_in_one_short_doc_still_yields_max_matches_regions(
 
     seen_k: list[int] = []
 
-    async def fake_search(question, k, document_id, config, idx):
-        del question, document_id, config, idx
+    async def fake_search(question, k, scope, config, idx):
+        del question, scope, config, idx
         seen_k.append(k)
         from margin.services.search.pipeline import SearchResult
 
@@ -194,7 +202,7 @@ def test_five_matches_in_one_short_doc_still_yields_max_matches_regions(
         classmethod(lambda cls: cls(expand=True)),
     )
 
-    result = asyncio.run(retrieval.retrieve("Question?", k=3))
+    result = asyncio.run(retrieval.retrieve("Question?", _SCOPE, index, k=3))
     assert seen_k == [25]
     assert [s["document_id"] for s in result.items] == ["d0", "d1", "d2"]
 
@@ -205,7 +213,7 @@ def test_region_cap_stops_at_eight_matches(tokenizer) -> None:
     index = _FakeSearchIndex(chunks_by_doc)
     matches = [_cand(f"d{i}", 0, f"Doc {i} text.", score=1.0 - i * 0.05) for i in range(10)]
 
-    sources = expand_matches(matches, index, fits=lambda _s: True)
+    sources = asyncio.run(expand_matches(matches, _SCOPE, index, fits=lambda _s: True))
     assert len(sources) == 8
     assert [s["document_id"] for s in sources] == [f"d{i}" for i in range(8)]
 
@@ -225,7 +233,7 @@ def test_prompt_budget_shrink_and_stop_always_returns_first_match(tokenizer) -> 
     ]
 
     # Case 1: even shrunk first match does not fit -> first match is still returned, then stops.
-    first_only = expand_matches(matches, index, fits=lambda _s: False)
+    first_only = asyncio.run(expand_matches(matches, _SCOPE, index, fits=lambda _s: False))
     assert len(first_only) == 1
     assert first_only[0]["document_id"] == "d0"
     assert first_only[0]["text"] == "d0 match"
@@ -235,7 +243,7 @@ def test_prompt_budget_shrink_and_stop_always_returns_first_match(tokenizer) -> 
         texts = " ".join(s["text"] for s in sources)
         return not ("d1 extra" in texts or "d2 match" in texts)
 
-    selected = expand_matches(matches, index, fits=selective_fits)
+    selected = asyncio.run(expand_matches(matches, _SCOPE, index, fits=selective_fits))
     assert [s["document_id"] for s in selected] == ["d0", "d1"]
     assert selected[1]["text"] == "d1 match"
 
@@ -251,7 +259,7 @@ def test_one_document_scope_never_reads_another_document(tmp_path) -> None:
     ]
     index.add(chunks, [[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
 
-    got = index.document_chunks("doc-a")
+    got = asyncio.run(index.document_chunks(_SCOPE, "doc-a"))
     assert [c["chunk_id"] for c in got] == [0, 2]
     assert all(c["document_id"] == "doc-a" for c in got)
 
@@ -263,8 +271,13 @@ def test_citation_numbers_equal_source_order(tokenizer) -> None:
         _cand("d1", 1, "Page 2 fact.", page=2),
     ]
     index = _FakeSearchIndex({"d1": chunks})
-    sources = expand_matches(
-        [_cand("d1", 0, "Page 1 fact.", page=1, score=0.9)], index, fits=lambda _s: True
+    sources = asyncio.run(
+        expand_matches(
+            [_cand("d1", 0, "Page 1 fact.", page=1, score=0.9)],
+            _SCOPE,
+            index,
+            fits=lambda _s: True,
+        )
     )
     messages, citations = generation.build_grounded_messages("What happened?", sources)
     user_text = str(messages[1]["content"])
@@ -299,7 +312,7 @@ def test_expand_off_unchanged(monkeypatch) -> None:
         classmethod(lambda cls: cls(expand=False, steps=False)),
     )
 
-    result = asyncio.run(retrieval.retrieve("Question?", k=5))
+    result = asyncio.run(retrieval.retrieve("Question?", _SCOPE, _FakeSearchIndex({}), k=5))
     assert not called
     assert result.items == expected
 
@@ -336,7 +349,9 @@ def test_adjacent_regions_drop_overlap_in_forward_and_reverse_order(tokenizer) -
         [_cand("d1", 0, left_text, score=0.9), _cand("d1", 1, right_text, score=0.8)],
         [_cand("d1", 1, right_text, score=0.9), _cand("d1", 0, left_text, score=0.8)],
     ):
-        sources = expand_matches(matches, index, fits=lambda _s: True, region_tokens=25)
+        sources = asyncio.run(
+            expand_matches(matches, _SCOPE, index, fits=lambda _s: True, region_tokens=25)
+        )
         assert len(sources) == 2
         combined = " ".join(s["text"] for s in sources)
         assert combined.count(shared) == 1
@@ -357,7 +372,7 @@ def test_expanded_page_uses_highest_ranked_included_match_metadata(tokenizer) ->
         _cand("d1", 2, "Page 2 match.", page=2, score=0.8),
     ]
 
-    sources = expand_matches(matches, index, fits=lambda _s: True)
+    sources = asyncio.run(expand_matches(matches, _SCOPE, index, fits=lambda _s: True))
     assert [s["page"] for s in sources] == [1, 2]
     assert sources[0]["chunk_id"] == 0 and sources[0]["score"] == 0.9
     assert sources[1]["chunk_id"] == 2 and sources[1]["score"] == 0.8
@@ -373,8 +388,10 @@ def test_match_already_covered_by_its_neighbours_uses_no_slot(tokenizer) -> None
 
     # A one-token region cap keeps the three neighbours apart.
     matches = [chunks[0], chunks[2], chunks[1], other]
-    sources = expand_matches(
-        matches, index, fits=lambda _sources: True, region_tokens=1, max_matches=3
+    sources = asyncio.run(
+        expand_matches(
+            matches, _SCOPE, index, fits=lambda _sources: True, region_tokens=1, max_matches=3
+        )
     )
 
     assert [source["document_id"] for source in sources] == ["d1", "d1", "d2"]

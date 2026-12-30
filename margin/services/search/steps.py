@@ -1,5 +1,6 @@
 """Run the original question plus planned queries and merge by weighted rank."""
 
+from margin.scope import SearchScope
 from margin.services.records import Candidate
 from margin.services.search.config import RetrievalConfig
 from margin.services.search.index import SearchIndex
@@ -19,7 +20,7 @@ def _merge_step_results(
 
     for result, weight in weighted_results:
         for rank, item in enumerate(result.items, start=1):
-            key = (item["document_id"], item["chunk_id"])
+            key = (item["version_id"], item["chunk_id"])
             rrf_scores[key] = rrf_scores.get(key, 0.0) + (weight / (STEP_RRF_K + rank))
             if key not in best_by_key or rank < best_by_key[key][0]:
                 best_by_key[key] = (rank, item.copy())
@@ -40,7 +41,7 @@ async def search_in_steps(
     question: str,
     queries: list[str],
     k: int,
-    document_id: str | None,
+    scope: SearchScope,
     config: RetrievalConfig,
     index: SearchIndex,
     query_vectors: dict[str, list[float]] | None = None,
@@ -48,14 +49,12 @@ async def search_in_steps(
     """Run original + planned searches with candidate_k each and merge by weighted rank."""
     vectors = query_vectors or {}
     if not queries:
-        return await search(
-            question, k, document_id, config, index, query_vector=vectors.get(question)
-        )
+        return await search(question, k, scope, config, index, query_vector=vectors.get(question))
 
     original = await search(
         question,
         config.candidate_k,
-        document_id,
+        scope,
         config,
         index,
         query_vector=vectors.get(question),
@@ -65,7 +64,7 @@ async def search_in_steps(
         step_result = await search(
             query,
             config.candidate_k,
-            document_id,
+            scope,
             config,
             index,
             query_vector=vectors.get(query),

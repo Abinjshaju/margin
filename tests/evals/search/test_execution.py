@@ -192,11 +192,22 @@ def test_speed_pass_runs_first_30_questions_without_candidate_or_embedding_cache
     tmp_path, monkeypatch
 ) -> None:
     items = [
-        {"document_id": doc, "document": doc, "text": doc, "page": 1, "chunk_id": 0, "score": 0.9}
+        {
+            "document_id": doc,
+            "version_id": doc,
+            "source_url": None,
+            "document": doc,
+            "text": doc,
+            "page": 1,
+            "chunk_id": 0,
+            "score": 0.9,
+        }
         for doc in ("a", "b")
     ]
     index = SimpleNamespace(
-        count=lambda: 2, dense_search=Mock(return_value=items), keyword_search=Mock(return_value=[])
+        has_passages=AsyncMock(return_value=True),
+        dense_search=AsyncMock(return_value=items),
+        keyword_search=AsyncMock(return_value=[]),
     )
     built = BuiltIndex(index, 2, 0, tmp_path / "complete.json")
     questions = [Question(f"q{i}", "unscorable", f"question{i}", (), "", ()) for i in range(35)]

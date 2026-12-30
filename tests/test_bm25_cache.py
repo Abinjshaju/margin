@@ -2,13 +2,22 @@ import asyncio
 import threading
 from pathlib import Path
 from unittest.mock import Mock, patch
+from uuid import UUID
 
 import chromadb
 import pytest
 
+from margin.scope import LibraryScope, SearchScope
 from margin.services.records import IndexedChunk
 from margin.services.search import ChromaBm25Index, RetrievalConfig, search
 from margin.services.search import bm25_cache as bm25_cache_module
+
+_SCOPE = SearchScope(library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000000")))
+
+
+def _kw(index: ChromaBm25Index, question: str, limit: int = 5, document_id: str | None = None):
+    scoped = ChromaBm25Index(index.collection, index.tokenizer, document_id=document_id)
+    return asyncio.run(scoped.keyword_search(_SCOPE, question, limit))
 
 
 def _chunk(doc_id: str, chunk_id: int, text: str, filename: str = "doc.pdf") -> IndexedChunk:
@@ -43,8 +52,16 @@ def test_second_question_reuses_bm25_without_reading_chroma_or_rebuilding(tmp_pa
             "margin.services.search.index.BM25Okapi", wraps=bm25_cache_module.BM25Okapi
         ) as bm25_spy,
     ):
-        first = ChromaBm25Index(collection, "whitespace").keyword_search("alpha", 5, "d1")
-        second = ChromaBm25Index(collection, "whitespace").keyword_search("beta", 5, "d1")
+        first = asyncio.run(
+            ChromaBm25Index(collection, "whitespace", document_id="d1").keyword_search(
+                _SCOPE, "alpha", 5
+            )
+        )
+        second = asyncio.run(
+            ChromaBm25Index(collection, "whitespace", document_id="d1").keyword_search(
+                _SCOPE, "beta", 5
+            )
+        )
     assert [row["chunk_id"] for row in first] == [0]
     assert [row["chunk_id"] for row in second] == [1]
     assert get_spy.call_count == 1
@@ -64,19 +81,19 @@ def test_add_and_delete_refresh_document_and_all_scopes(tmp_path: Path) -> None:
         [[1.0], [0.1], [0.2], [0.5]],
     )
 
-    assert [r["document_id"] for r in index.keyword_search("alpha", 5, "d1")] == ["d1"]
-    assert [r["document_id"] for r in index.keyword_search("alpha", 5, None)] == ["d1"]
+    assert [r["document_id"] for r in _kw(index, "alpha", 5, "d1")] == ["d1"]
+    assert [r["document_id"] for r in _kw(index, "alpha", 5, None)] == ["d1"]
 
     index.add([_chunk("d1", 3, "added gamma")], [[0.8]])
-    assert [r["chunk_id"] for r in index.keyword_search("gamma", 5, "d1")] == [3]
-    assert [r["chunk_id"] for r in index.keyword_search("gamma", 5, None)] == [3]
+    assert [r["chunk_id"] for r in _kw(index, "gamma", 5, "d1")] == [3]
+    assert [r["chunk_id"] for r in _kw(index, "gamma", 5, None)] == [3]
 
     index.delete("d1")
-    assert index.keyword_search("gamma", 5, "d1") == []
-    assert index.keyword_search("gamma", 5, None) == []
+    assert _kw(index, "gamma", 5, "d1") == []
+    assert _kw(index, "gamma", 5, None) == []
     # Add two more filler documents so beta has positive IDF in the all-documents scope.
     index.add([_chunk("d3", 0, "filler three"), _chunk("d4", 0, "filler four")], [[0.1], [0.2]])
-    assert [r["document_id"] for r in index.keyword_search("beta", 5, None)] == ["d2"]
+    assert [r["document_id"] for r in _kw(index, "beta", 5, None)] == ["d2"]
 
 
 def test_all_documents_scope_rebuilds_if_collection_count_changes_externally(
@@ -92,7 +109,7 @@ def test_all_documents_scope_rebuilds_if_collection_count_changes_externally(
         ],
         [[1.0], [0.2], [0.3]],
     )
-    assert len(index.keyword_search("alpha", 5, None)) == 1
+    assert len(_kw(index, "alpha", 5, None)) == 1
 
     # Bypass ChromaBm25Index.add to simulate another code path modifying the collection.
     collection.add(
@@ -101,7 +118,7 @@ def test_all_documents_scope_rebuilds_if_collection_count_changes_externally(
         documents=["zebra external"],
         metadatas=[{"document_id": "d2", "filename": "ext.pdf", "page": 1, "chunk_id": 0}],
     )
-    results = index.keyword_search("zebra", 5, None)
+    results = _kw(index, "zebra", 5, None)
     assert [row["document_id"] for row in results] == ["d2"]
 
 
@@ -118,10 +135,10 @@ def test_cached_scores_order_and_ties_match_fresh_build_exactly(tmp_path: Path) 
     index.add(chunks, [[1.0], [0.8], [0.2], [0.6], [0.1]])
 
     for doc_scope in ("d1", None):
-        cached_first = index.keyword_search("revenue grew", 5, doc_scope)
-        cached_second = index.keyword_search("revenue grew", 5, doc_scope)
+        cached_first = _kw(index, "revenue grew", 5, doc_scope)
+        cached_second = _kw(index, "revenue grew", 5, doc_scope)
         bm25_cache_module.clear_bm25_cache()
-        fresh = index.keyword_search("revenue grew", 5, doc_scope)
+        fresh = _kw(index, "revenue grew", 5, doc_scope)
         assert cached_first and cached_first == fresh
         assert cached_second == fresh
 
@@ -133,18 +150,18 @@ def test_lru_keeps_at_most_eight_scopes_in_memory(tmp_path: Path) -> None:
     index.add(chunks, [[float(i)] for i in range(10)])
 
     for i in range(8):
-        index.keyword_search(f"term{i}", 5, f"d{i}")
+        _kw(index, f"term{i}", 5, f"d{i}")
     assert bm25_cache_module.cache_size() == 8
 
     # Touch d0 so d1 becomes the least recently used scope.
-    index.keyword_search("term0", 5, "d0")
-    index.keyword_search("term8", 5, "d8")
+    _kw(index, "term0", 5, "d0")
+    _kw(index, "term8", 5, "d8")
     assert bm25_cache_module.cache_size() == 8
 
     with patch.object(collection, "get", wraps=collection.get) as get_spy:
-        index.keyword_search("term0", 5, "d0")
+        _kw(index, "term0", 5, "d0")
         assert get_spy.call_count == 0
-        index.keyword_search("term1", 5, "d1")
+        _kw(index, "term1", 5, "d1")
         assert get_spy.call_count == 1
 
 
@@ -173,12 +190,10 @@ def test_two_databases_with_same_document_id_and_collection_name_are_isolated(
         [[1.0], [0.1], [0.2]],
     )
 
-    assert [r["text"] for r in idx_a.keyword_search("alpha", 5, "doc-1")] == [
-        "alpha from database a"
-    ]
-    assert idx_a.keyword_search("beta", 5, "doc-1") == []
-    assert [r["text"] for r in idx_b.keyword_search("beta", 5, "doc-1")] == ["beta from database b"]
-    assert idx_b.keyword_search("alpha", 5, "doc-1") == []
+    assert [r["text"] for r in _kw(idx_a, "alpha", 5, "doc-1")] == ["alpha from database a"]
+    assert _kw(idx_a, "beta", 5, "doc-1") == []
+    assert [r["text"] for r in _kw(idx_b, "beta", 5, "doc-1")] == ["beta from database b"]
+    assert _kw(idx_b, "alpha", 5, "doc-1") == []
 
 
 def test_tokenizer_modes_and_document_vs_all_scopes_never_share_entries(tmp_path: Path) -> None:
@@ -196,9 +211,9 @@ def test_tokenizer_modes_and_document_vs_all_scopes_never_share_entries(tmp_path
         [[1.0], [0.2], [0.3], [0.5], [0.4]],
     )
 
-    assert ws.keyword_search("revenue", 5, "d1") == []
-    assert [r["document_id"] for r in norm.keyword_search("revenue", 5, "d1")] == ["d1"]
-    assert len(norm.keyword_search("revenue", 5, None)) == 2
+    assert _kw(ws, "revenue", 5, "d1") == []
+    assert [r["document_id"] for r in _kw(norm, "revenue", 5, "d1")] == ["d1"]
+    assert len(_kw(norm, "revenue", 5, None)) == 2
 
 
 def test_add_during_inflight_build_does_not_store_stale_entry() -> None:
@@ -231,7 +246,7 @@ def test_add_during_inflight_build_does_not_store_stale_entry() -> None:
 
     def run_search() -> None:
         try:
-            outcome.append(index.keyword_search("alpha", 5, "d1"))
+            outcome.append(_kw(index, "alpha", 5, "d1"))
         except BaseException as exc:  # pragma: no cover - surfaced below
             outcome.append(exc)
 
@@ -246,7 +261,7 @@ def test_add_during_inflight_build_does_not_store_stale_entry() -> None:
     assert len(outcome) == 1 and not isinstance(outcome[0], BaseException)
     assert [r["chunk_id"] for r in outcome[0]] == [0]  # type: ignore[union-attr]
     # Stale build must not be cached; next search must see omega.
-    assert [r["chunk_id"] for r in index.keyword_search("omega", 5, "d1")] == [3]
+    assert [r["chunk_id"] for r in _kw(index, "omega", 5, "d1")] == [3]
 
 
 def test_delete_during_inflight_build_does_not_store_stale_entry() -> None:
@@ -283,7 +298,7 @@ def test_delete_during_inflight_build_does_not_store_stale_entry() -> None:
 
     def run_search() -> None:
         try:
-            outcome.append(index.keyword_search("alpha", 5, "d1"))
+            outcome.append(_kw(index, "alpha", 5, "d1"))
         except BaseException as exc:  # pragma: no cover - surfaced below
             outcome.append(exc)
 
@@ -298,7 +313,7 @@ def test_delete_during_inflight_build_does_not_store_stale_entry() -> None:
     assert len(outcome) == 1 and not isinstance(outcome[0], BaseException)
     assert [r["document_id"] for r in outcome[0]] == ["d1"]  # type: ignore[union-attr]
     # Stale pre-delete build must not be cached.
-    assert index.keyword_search("alpha", 5, "d1") == []
+    assert _kw(index, "alpha", 5, "d1") == []
 
 
 def test_caller_mutating_returned_candidate_does_not_alter_cache(tmp_path: Path) -> None:
@@ -313,17 +328,23 @@ def test_caller_mutating_returned_candidate_does_not_alter_cache(tmp_path: Path)
         [[1.0], [0.2], [0.3]],
     )
 
-    first = index.keyword_search("alpha", 5, "d1")
+    first = _kw(index, "alpha", 5, "d1")
     first[0]["text"] = "mutated"
     first[0]["score"] = 0.0
 
-    second = index.keyword_search("alpha", 5, "d1")
+    second = _kw(index, "alpha", 5, "d1")
     assert second[0]["text"] == "alpha evidence"
     assert second[0]["score"] > 0.0
 
     # Also verify through search() fusion path.
     result = asyncio.run(
-        search("alpha", 5, "d1", RetrievalConfig(dense=False, rerank=False), index)
+        search(
+            "alpha",
+            5,
+            _SCOPE,
+            RetrievalConfig(dense=False, rerank=False),
+            ChromaBm25Index(index.collection, index.tokenizer, document_id="d1"),
+        )
     )
     assert result.items[0]["text"] == "alpha evidence"
 
@@ -339,12 +360,12 @@ def test_empty_document_id_uses_all_documents_scope_and_refreshes_on_add(tmp_pat
         ],
         [[1.0], [0.2], [0.3]],
     )
-    assert [r["document_id"] for r in index.keyword_search("alpha", 5, "")] == ["d1"]
-    index.keyword_search("alpha", 5, None)
+    assert [r["document_id"] for r in _kw(index, "alpha", 5, "")] == ["d1"]
+    _kw(index, "alpha", 5, None)
     assert bm25_cache_module.cache_size() == 1
 
     index.add([_chunk("d2", 0, "omega added")], [[0.5]])
-    assert [r["document_id"] for r in index.keyword_search("omega", 5, "")] == ["d2"]
+    assert [r["document_id"] for r in _kw(index, "omega", 5, "")] == ["d2"]
 
 
 def test_expected_count_uses_rows_read_not_subsequent_collection_count() -> None:
@@ -359,8 +380,8 @@ def test_expected_count_uses_rows_read_not_subsequent_collection_count() -> None
     collection.count.return_value = 4
 
     index = ChromaBm25Index(collection, "whitespace")
-    index.keyword_search("alpha", 5, None)
-    index.keyword_search("alpha", 5, None)
+    _kw(index, "alpha", 5, None)
+    _kw(index, "alpha", 5, None)
     assert collection.get.call_count == 2
 
 
@@ -375,7 +396,7 @@ def test_failed_add_or_delete_still_invalidates_cache(tmp_path: Path) -> None:
         ],
         [[1.0], [0.2], [0.3]],
     )
-    index.keyword_search("alpha", 5, "d1")
+    _kw(index, "alpha", 5, "d1")
     assert bm25_cache_module.cache_size() == 1
 
     with (
@@ -385,7 +406,7 @@ def test_failed_add_or_delete_still_invalidates_cache(tmp_path: Path) -> None:
         index.delete("d1")
     assert bm25_cache_module.cache_size() == 0
 
-    index.keyword_search("alpha", 5, "d1")
+    _kw(index, "alpha", 5, "d1")
     assert bm25_cache_module.cache_size() == 1
     with (
         patch.object(collection, "add", side_effect=RuntimeError("db add error")),

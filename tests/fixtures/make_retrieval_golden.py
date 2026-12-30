@@ -135,7 +135,7 @@ async def record_cases(config=None):
             patch.object(retrieval, "get_chroma_collection", return_value=collection)
         )
         if find_spec("margin.services.search") is not None:
-            from margin.services.search import ChromaBm25Index, pipeline, reranking
+            from margin.services.search import pipeline, reranking
 
             embed = AsyncMock(side_effect=lambda texts, kind: [vectors[text] for text in texts])
             stack.enter_context(patch.object(pipeline, "embed_texts", embed))
@@ -161,12 +161,15 @@ async def record_cases(config=None):
                         from dataclasses import replace
 
                         selected = replace(config, rerank=use_reranker)
+                        scope, index = retrieval.scope_and_index_for_document(
+                            document_id, selected.tokenizer
+                        )
                         result = await pipeline.search(
                             question,
                             5,
-                            document_id,
+                            scope,
                             selected,
-                            ChromaBm25Index(collection, selected.tokenizer),
+                            index,
                         )
                         items = result.items
                     cases.append({**arguments, "items": items})

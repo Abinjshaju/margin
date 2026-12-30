@@ -20,6 +20,8 @@ class Candidate(TypedDict):
     text: str
     document: str
     document_id: str
+    version_id: str
+    source_url: str | None
     page: int
     chunk_id: int
     score: float

@@ -3,22 +3,28 @@ from __future__ import annotations
 import asyncio
 import logging
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 from fastapi import HTTPException
 
+from margin.scope import LibraryScope, SearchScope
 from margin.services import planning, retrieval
 from margin.services.providers import ModelEndpoint
-from margin.services.records import Candidate, IndexedChunk
+from margin.services.records import Candidate
 from margin.services.search.config import RetrievalConfig
 from margin.services.search.pipeline import SearchResult
 from margin.services.search.steps import search_in_steps
+
+_SCOPE = SearchScope(library=LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000000")))
 
 
 def _cand(doc_id: str, chunk_id: int, score: float, text: str = "txt") -> Candidate:
     return {
         "document": f"{doc_id}.pdf",
         "document_id": doc_id,
+        "version_id": doc_id,
+        "source_url": None,
         "page": 1,
         "chunk_id": chunk_id,
         "score": score,
@@ -27,24 +33,24 @@ def _cand(doc_id: str, chunk_id: int, score: float, text: str = "txt") -> Candid
 
 
 class _EmptyIndex:
-    def add(self, chunks: list[IndexedChunk], embeddings: list[list[float]]) -> None:
-        raise NotImplementedError
+    async def has_passages(self, scope: SearchScope) -> bool:
+        del scope
+        return False
 
-    def delete(self, document_id: str) -> None:
-        raise NotImplementedError
-
-    def count(self) -> int:
-        return 0
-
-    def keyword_search(self, question: str, limit: int, document_id: str | None) -> list[Candidate]:
-        return []
-
-    def dense_search(
-        self, vector: list[float], limit: int, document_id: str | None
+    async def keyword_search(
+        self, scope: SearchScope, question: str, limit: int
     ) -> list[Candidate]:
+        del scope, question, limit
         return []
 
-    def document_chunks(self, document_id: str) -> list[Candidate]:
+    async def dense_search(
+        self, scope: SearchScope, vector: list[float], limit: int
+    ) -> list[Candidate]:
+        del scope, vector, limit
+        return []
+
+    async def document_chunks(self, scope: SearchScope, version_id: str) -> list[Candidate]:
+        del scope, version_id
         return []
 
 
@@ -192,11 +198,11 @@ def test_plan_searches_cancels_slow_provider_after_timeout(monkeypatch) -> None:
 
 
 def test_search_in_steps_weights_ties_best_score_and_reranked(monkeypatch) -> None:
-    calls: list[tuple[str, int, str | None]] = []
+    calls: list[tuple[str, int, SearchScope]] = []
 
-    async def fake_search(question, k, document_id, config, index, query_vector=None):
+    async def fake_search(question, k, scope, config, index, query_vector=None):
         del config, index, query_vector
-        calls.append((question, k, document_id))
+        calls.append((question, k, scope))
         if question == "orig":
             return SearchResult(
                 items=[_cand("d1", 0, 0.5), _cand("d2", 0, 0.4)],
@@ -239,13 +245,11 @@ def test_search_in_steps_weights_ties_best_score_and_reranked(monkeypatch) -> No
     monkeypatch.setattr("margin.services.search.steps.search", fake_search)
     config = RetrievalConfig(steps=True, candidate_k=25)
     result = asyncio.run(
-        search_in_steps(
-            "orig", ["q1", "q2"], k=3, document_id="scope-1", config=config, index=_EmptyIndex()
-        )
+        search_in_steps("orig", ["q1", "q2"], k=3, scope=_SCOPE, config=config, index=_EmptyIndex())
     )
 
-    # Every search ran with candidate_k=25 and document_id="scope-1"
-    assert calls == [("orig", 25, "scope-1"), ("q1", 25, "scope-1"), ("q2", 25, "scope-1")]
+    # Every search ran with candidate_k=25 and _SCOPE
+    assert calls == [("orig", 25, _SCOPE), ("q1", 25, _SCOPE), ("q2", 25, _SCOPE)]
     # Scores:
     # d2: 2/12 + 1/11 = 0.2576 (best rank 1 in q1 -> score 0.9)
     # d1: 2/11 = 0.1818 (score 0.5)
@@ -261,8 +265,8 @@ def test_search_in_steps_weights_ties_best_score_and_reranked(monkeypatch) -> No
 def test_search_in_steps_ties_preserve_first_seen_order_and_empty_equals_plain(
     monkeypatch,
 ) -> None:
-    async def fake_search(question, k, document_id, config, index, query_vector=None):
-        del k, document_id, config, index, query_vector
+    async def fake_search(question, k, scope, config, index, query_vector=None):
+        del k, scope, config, index, query_vector
         if question == "orig":
             return SearchResult(items=[], reranked=True, timings_ms={"total": 1.0})
         if question == "q1":
@@ -277,7 +281,7 @@ def test_search_in_steps_ties_preserve_first_seen_order_and_empty_equals_plain(
             "orig",
             ["q1", "q2"],
             k=2,
-            document_id=None,
+            scope=_SCOPE,
             config=RetrievalConfig(),
             index=_EmptyIndex(),
         )
@@ -286,7 +290,7 @@ def test_search_in_steps_ties_preserve_first_seen_order_and_empty_equals_plain(
 
     plain = asyncio.run(
         search_in_steps(
-            "orig", [], k=1, document_id=None, config=RetrievalConfig(), index=_EmptyIndex()
+            "orig", [], k=1, scope=_SCOPE, config=RetrievalConfig(), index=_EmptyIndex()
         )
     )
     assert plain.items == []
@@ -300,17 +304,15 @@ def test_retrieve_skips_planning_on_empty_index_and_when_disabled(monkeypatch) -
         plan_calls += 1
         return ["q1"]
 
-    async def fake_search(question, k, document_id, config, index, query_vector=None):
-        del question, k, document_id, config, index, query_vector
+    async def fake_search(question, k, scope, config, index, query_vector=None):
+        del question, k, scope, config, index, query_vector
         return SearchResult(items=[], reranked=None, timings_ms={"total": 1.0})
 
-    monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: object())
-    monkeypatch.setattr(retrieval, "ChromaBm25Index", lambda *_a, **_kw: _EmptyIndex())
     monkeypatch.setattr(retrieval, "plan_searches", fail_plan)
     monkeypatch.setattr(retrieval, "search", fake_search)
 
     # Disabled (default): no planning call
-    asyncio.run(retrieval.retrieve("Question?"))
+    asyncio.run(retrieval.retrieve("Question?", _SCOPE, _EmptyIndex()))
     assert plan_calls == 0
 
     # Enabled on empty index: still no planning call
@@ -319,25 +321,24 @@ def test_retrieve_skips_planning_on_empty_index_and_when_disabled(monkeypatch) -
         "app_default",
         classmethod(lambda cls: cls(steps=True)),
     )
-    res = asyncio.run(retrieval.retrieve("Question?"))
+    res = asyncio.run(retrieval.retrieve("Question?", _SCOPE, _EmptyIndex()))
     assert plan_calls == 0
     assert res.timings_ms["planning"] == 0.0
 
 
 def test_retrieve_populated_index_with_steps_disabled_never_calls_planner(monkeypatch) -> None:
     class _PopulatedIndex(_EmptyIndex):
-        def count(self) -> int:
-            return 3
+        async def has_passages(self, scope: SearchScope) -> bool:
+            del scope
+            return True
 
     async def fail_plan(_q: str) -> list[str]:
         raise AssertionError("plan_searches must not be called when steps is False")
 
-    async def fake_search(question, k, document_id, config, index, query_vector=None):
-        del question, k, document_id, config, index, query_vector
+    async def fake_search(question, k, scope, config, index, query_vector=None):
+        del question, k, scope, config, index, query_vector
         return SearchResult(items=[_cand("d1", 0, 0.9)], reranked=True, timings_ms={"total": 1.0})
 
-    monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: object())
-    monkeypatch.setattr(retrieval, "ChromaBm25Index", lambda *_a, **_kw: _PopulatedIndex())
     monkeypatch.setattr(retrieval, "plan_searches", fail_plan)
     monkeypatch.setattr(retrieval, "search", fake_search)
     monkeypatch.setattr(
@@ -346,6 +347,6 @@ def test_retrieve_populated_index_with_steps_disabled_never_calls_planner(monkey
         classmethod(lambda cls: cls(steps=False)),
     )
 
-    res = asyncio.run(retrieval.retrieve("Question?"))
+    res = asyncio.run(retrieval.retrieve("Question?", _SCOPE, _PopulatedIndex()))
     assert "planning" not in res.timings_ms
     assert len(res.items) == 1
