@@ -109,5 +109,5 @@ async def plan_searches(question: str) -> list[str]:
     try:
         return await request_search_plan(question)
     except (PlanningUnavailableError, UnusablePlanError) as exc:
-        logger.warning("Search planning failed: %s", type(exc).__name__)
+        logger.warning("Search planning failed, searching once: %s", exc)
         return []

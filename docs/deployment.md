@@ -73,7 +73,7 @@ Measured on 30 December 2026 on a laptop, with an 8B model (`gemma4`, Q4) and `n
 | Answer, median, one at a time | 33 s |
 | Answer, median, two at a time | 62 s |
 
-Nothing was restarted or killed. The invented documents are short, so this shows that the stack holds up under load, not how good the answers are. Long passages take longer to rerank, and a large library needs more memory in Qdrant and Postgres.
+Nothing was restarted or killed. With two questions at once, two of the 40 answers used one search instead of several, because the busy model did not plan the searches within 10 seconds. The invented documents are short, so this shows that the stack holds up under load, not how good the answers are. Long passages take longer to rerank, and a large library needs more memory in Qdrant and Postgres.
 
 ## Update
 
