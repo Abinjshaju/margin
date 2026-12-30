@@ -101,8 +101,8 @@ async def test_worker_recovers_after_crash_at_each_boundary(
     scope = LibraryScope(library_id=lib_id)
     engine = make_engine(db_pool, client, alias_name, tmp_path)
 
-    # > 32 chunks (40 paragraphs * ~1000 chars each -> > 32 chunks) to span multiple batches.
-    body = ("\n\n".join(f"Paragraph {i}: " + ("word " * 200) for i in range(120))).encode("utf-8")
+    # > 128 chunks to span both embedding batches (32) and index batches (128).
+    body = ("\n\n".join(f"Paragraph {i}: " + ("word " * 200) for i in range(550))).encode("utf-8")
 
     # 1. Uninterrupted baseline import.
     base_accepted = await accept_upload(
@@ -119,7 +119,7 @@ async def test_worker_recovers_after_crash_at_each_boundary(
     base_passages, base_vectors, base_pts = await _snapshot(
         db_pool, client, col_name, base_accepted.version_id
     )
-    assert len(base_passages) > 32
+    assert len(base_passages) > 128
     assert len(base_pts) == len(base_passages)
 
     # 2. Crashing import + fresh worker resume.

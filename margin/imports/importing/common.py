@@ -18,6 +18,7 @@ from margin.reading.formats import MediaType
 from margin.services.search.collections import DEFAULT_VECTOR_SIZE
 from margin.storage import jobs
 from margin.storage.jobs import ClaimedJob
+from margin.storage.locks import lock_document_for_share
 
 IMPORT_LEASE = timedelta(seconds=60)
 
@@ -28,6 +29,10 @@ Conn = asyncpg.Connection | PoolConnectionProxy
 
 class DocumentDeleted(Exception):
     pass
+
+
+class StorageIOError(Exception):
+    """Wraps local file-I/O OSError so it is not misclassified as a database outage."""
 
 
 class PermanentImportError(Exception):
@@ -58,10 +63,7 @@ def unpack_vector(raw: bytes) -> list[float]:
 
 
 async def lock_doc_share(conn: Conn, document_id: UUID) -> None:
-    row = await conn.fetchrow(
-        "SELECT deleted_at FROM documents WHERE id = $1 FOR SHARE", document_id
-    )
-    if row is None or row["deleted_at"] is not None:
+    if not await lock_document_for_share(conn, document_id):
         raise DocumentDeleted
 
 
@@ -99,6 +101,13 @@ async def passages_with_vectors(
         list(positions),
     )
     if len(rows) != len(positions):
+        doc_row = await conn.fetchrow(
+            "SELECT d.deleted_at FROM versions v "
+            "JOIN documents d ON d.id = v.document_id WHERE v.id = $1",
+            version_id,
+        )
+        if doc_row is None or doc_row["deleted_at"] is not None:
+            raise DocumentDeleted
         raise RuntimeError(
             f"Missing vector(s) for version {version_id}: "
             f"requested {len(positions)}, found {len(rows)}"

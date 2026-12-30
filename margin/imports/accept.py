@@ -18,6 +18,7 @@ from margin.reading.formats import HEAD_BYTES, MediaType, detect_format
 from margin.scope import LibraryScope
 from margin.storage import idempotency, usage, versions
 from margin.storage.files import StagedFile
+from margin.storage.locks import version_file_lock_key
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 GIB = 1024 * 1024 * 1024
@@ -122,6 +123,39 @@ async def _reuse_or_replace(
     return accepted
 
 
+async def _replay_idempotency(
+    conn: Conn, scope: LibraryScope, upload: Upload, digest: bytes
+) -> Accepted | None:
+    if upload.idempotency_key is None:
+        return None
+    await conn.execute(
+        "SELECT pg_advisory_xact_lock($1)",
+        _lock_key("idem", scope.library_id, upload.idempotency_key),
+    )
+    hit = await idempotency.lookup(conn, scope.library_id, upload.idempotency_key, digest)
+    if hit is None:
+        return None
+    return Accepted(hit.document_id, hit.version_id, hit.job_id, created=False)
+
+
+async def _find_existing_version(
+    conn: Conn, scope: LibraryScope, upload: Upload, staged: StagedFile
+) -> versions.ExistingVersion | None:
+    purpose = "source" if upload.source_id is not None else "content"
+    value = upload.source_id if upload.source_id is not None else staged.sha256.hex()
+    await conn.execute(
+        "SELECT pg_advisory_xact_lock($1)", _lock_key(purpose, scope.library_id, value)
+    )
+    if upload.source_id is not None:
+        existing = await versions.find_named_for_update(conn, scope.library_id, upload.source_id)
+        if existing is not None and not set(existing.access).intersection(scope.access):
+            raise Conflict("Document already exists with this source_id")
+        return existing
+    return await versions.find_unnamed_by_sha256_for_update(
+        conn, scope.library_id, staged.sha256, scope.access
+    )
+
+
 async def _decide_in_tx(
     conn: Conn,
     engine: Engine,
@@ -132,30 +166,11 @@ async def _decide_in_tx(
     staged: StagedFile,
     digest: bytes,
 ) -> Accepted:
-    if upload.idempotency_key is not None:
-        await conn.execute(
-            "SELECT pg_advisory_xact_lock($1)",
-            _lock_key("idem", scope.library_id, upload.idempotency_key),
-        )
-        hit = await idempotency.lookup(conn, scope.library_id, upload.idempotency_key, digest)
-        if hit is not None:
-            return Accepted(hit.document_id, hit.version_id, hit.job_id, created=False)
+    replay = await _replay_idempotency(conn, scope, upload, digest)
+    if replay is not None:
+        return replay
 
-    purpose = "source" if upload.source_id is not None else "content"
-    value = upload.source_id if upload.source_id is not None else staged.sha256.hex()
-    await conn.execute(
-        "SELECT pg_advisory_xact_lock($1)", _lock_key(purpose, scope.library_id, value)
-    )
-
-    if upload.source_id is not None:
-        existing = await versions.find_named_for_update(conn, scope.library_id, upload.source_id)
-        if existing is not None and not set(existing.access).intersection(scope.access):
-            raise Conflict("Document already exists with this source_id")
-    else:
-        existing = await versions.find_unnamed_by_sha256_for_update(
-            conn, scope.library_id, staged.sha256, scope.access
-        )
-
+    existing = await _find_existing_version(conn, scope, upload, staged)
     if existing is not None:
         return await _reuse_or_replace(
             conn, engine, scope, upload, existing, clean_name, media_type, staged, digest
@@ -222,6 +237,10 @@ async def accept_upload(engine: Engine, scope: LibraryScope, upload: Upload) -> 
                     conn, engine, scope, upload, clean_name, media_type, staged, digest
                 )
                 if accepted.created:
+                    await conn.execute(
+                        "SELECT pg_advisory_xact_lock($1)",
+                        version_file_lock_key(scope.library_id, accepted.version_id),
+                    )
                     keep_attempted = True
                     await engine.files.keep(staged, scope.library_id, accepted.version_id)
             except BaseException:

@@ -11,11 +11,12 @@ from margin.imports.importing.common import (
     VersionInfo,
     hit_hook,
     locked_doc_tx,
-    passages_with_vectors,
 )
+from margin.imports.importing.indexing import ensure_indexed
 from margin.services.search.qdrant_index import IndexWriter, VersionTarget
 from margin.storage import jobs
 from margin.storage.jobs import ClaimedJob
+from margin.storage.locks import lock_document_for_update
 
 
 async def publish_version(
@@ -27,21 +28,19 @@ async def publish_version(
     *,
     crash_hook: CrashHook | None,
 ) -> None:
+    # Ensure any newly added building collection has all batches before flipping live=true.
+    await ensure_indexed(
+        engine, writer, job, target, info.passage_count, stop=None, crash_hook=None
+    )
+
     async with locked_doc_tx(engine, job, info.document_id) as conn:
-        remaining = await writer.missing(conn, target)
-        if remaining:
-            positions, texts, vecs = await passages_with_vectors(conn, target.version_id, remaining)
-            await writer.write(conn, target, texts, vecs, positions=positions)
         await writer.publish(conn, target)
 
     hit_hook(crash_hook, "after_live")
 
     async with engine.pool.acquire() as conn, conn.transaction():
         await jobs.require_claim(conn, job)
-        doc_row = await conn.fetchrow(
-            "SELECT published_version_id, deleted_at FROM documents WHERE id = $1 FOR UPDATE",
-            info.document_id,
-        )
+        doc_row = await lock_document_for_update(conn, info.document_id)
         if doc_row is None or doc_row["deleted_at"] is not None:
             raise DocumentDeleted
 

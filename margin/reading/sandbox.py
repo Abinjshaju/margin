@@ -6,10 +6,14 @@ import asyncio
 import contextlib
 import json
 import logging
+import math
 import os
 import resource
+import signal
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 from margin.reading.formats import MediaType
@@ -44,13 +48,41 @@ def _minimal_env() -> dict[str, str]:
     return env
 
 
+def _start_child_watchdog(parent_pid: int, timeout_seconds: float) -> None:
+    """Terminate the child if its parent exits or the deadline passes (macOS + Linux)."""
+    if hasattr(signal, "alarm") and timeout_seconds > 0:
+        signal.signal(signal.SIGALRM, signal.SIG_DFL)
+        signal.alarm(max(1, math.ceil(timeout_seconds) + 1))
+
+    deadline = time.monotonic() + timeout_seconds
+    interval = min(0.2, max(0.05, timeout_seconds / 4.0))
+
+    def _watch() -> None:
+        while True:
+            time.sleep(interval)
+            if time.monotonic() >= deadline:
+                os._exit(124)
+            if os.getppid() != parent_pid:
+                os._exit(125)
+            try:
+                os.kill(parent_pid, 0)
+            except ProcessLookupError:
+                os._exit(125)
+            except PermissionError:
+                pass
+
+    threading.Thread(target=_watch, daemon=True).start()
+
+
 def _run_child(argv: list[str]) -> int:
-    if len(argv) != 5:
+    if len(argv) not in {5, 7}:
         return 1
     input_path = Path(argv[0])
     output_path = Path(argv[1])
     media_type = argv[2]
     limits = PdfLimits(max_pages=int(argv[3]), max_characters=int(argv[4]))
+    if len(argv) == 7:
+        _start_child_watchdog(parent_pid=int(argv[5]), timeout_seconds=float(argv[6]))
 
     _apply_memory_limit()
     try:
@@ -130,7 +162,10 @@ async def read_document(
             media_type,
             str(applied_limits.max_pages),
             str(applied_limits.max_characters),
+            str(os.getpid()),
+            str(timeout_seconds),
             env=_minimal_env(),
+            start_new_session=True,
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
         )

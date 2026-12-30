@@ -44,8 +44,8 @@ async def test_two_workers_never_claim_the_same_job(db_pool: asyncpg.Pool) -> No
     job_id = await _enqueue(db_pool, lib_id)
 
     first, second = await asyncio.gather(
-        jobs.claim(db_pool, timedelta(seconds=30)),
-        jobs.claim(db_pool, timedelta(seconds=30)),
+        asyncio.wait_for(jobs.claim(db_pool, timedelta(seconds=30)), timeout=5.0),
+        asyncio.wait_for(jobs.claim(db_pool, timedelta(seconds=30)), timeout=5.0),
     )
     claimed = [j for j in (first, second) if j is not None]
     assert len(claimed) == 1

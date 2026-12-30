@@ -9,6 +9,7 @@ from margin.errors import NotFound
 from margin.imports.importing.common import (
     CrashHook,
     PermanentImportError,
+    StorageIOError,
     VersionInfo,
     hit_hook,
     locked_doc_tx,
@@ -44,6 +45,8 @@ async def ensure_passages(
         path = engine.files.open(info.library_id, info.version_id)
     except NotFound as exc:
         raise PermanentImportError("missing_file", "The uploaded file is missing.") from exc
+    except OSError as exc:
+        raise StorageIOError(str(exc)) from exc
 
     try:
         pages = await read_document(
@@ -51,6 +54,8 @@ async def ensure_passages(
         )
     except UnreadableDocument as exc:
         raise PermanentImportError("unreadable_file", exc.reason) from exc
+    except OSError as exc:
+        raise StorageIOError(str(exc)) from exc
 
     chunking = RetrievalConfig.app_default().chunking
     chunks: list[Page] = []

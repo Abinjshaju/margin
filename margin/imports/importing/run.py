@@ -1,9 +1,8 @@
-"""Top-level import job orchestration, lease renewal, and error handling."""
+"""Top-level import job orchestration."""
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from datetime import timedelta
 from uuid import UUID
@@ -11,39 +10,31 @@ from uuid import UUID
 import asyncpg
 
 from margin.engine import Engine
-from margin.errors import ServiceUnavailable
 from margin.imports.importing.common import (
     IMPORT_LEASE,
     CrashHook,
     DocumentDeleted,
     EmbedFn,
-    PermanentImportError,
+    StorageIOError,
     VersionInfo,
 )
 from margin.imports.importing.embedding import ensure_vectors
+from margin.imports.importing.errors import (
+    MAX_UNEXPECTED_ATTEMPTS,
+    fail_version_and_job,
+    handle_import_error,
+)
 from margin.imports.importing.indexing import ensure_indexed
 from margin.imports.importing.publishing import publish_version
 from margin.imports.importing.reading import ensure_passages
-from margin.reading.sandbox import SANDBOX_TIMEOUT_SECONDS, SandboxStopped
+from margin.imports.lease import renew_lease
+from margin.reading.sandbox import SANDBOX_TIMEOUT_SECONDS
 from margin.services.providers import embed_texts
 from margin.services.search.qdrant_index import IndexWriter, VersionTarget
 from margin.storage import jobs
-from margin.storage.jobs import ClaimedJob, LostClaim
+from margin.storage.jobs import ClaimedJob
 
 logger = logging.getLogger(__name__)
-
-LEASE_RENEW_INTERVAL = 15.0
-MAX_UNEXPECTED_ATTEMPTS = 5
-
-
-async def _renew_loop(pool: asyncpg.Pool, job: ClaimedJob, lease: timedelta) -> None:
-    while True:
-        await asyncio.sleep(LEASE_RENEW_INTERVAL)
-        try:
-            if not await jobs.renew(pool, job, lease):
-                return
-        except (asyncpg.PostgresError, OSError, TimeoutError):
-            logger.warning("Lease renewal failed for job %s; will retry", job.id, exc_info=True)
 
 
 async def _load_version_info(pool: asyncpg.Pool, version_id: UUID) -> VersionInfo | None:
@@ -70,31 +61,23 @@ async def _load_version_info(pool: asyncpg.Pool, version_id: UUID) -> VersionInf
     )
 
 
-async def _fail_version_and_job(
-    pool: asyncpg.Pool, job: ClaimedJob, version_id: UUID, code: str, reason: str
+async def _cleanup_deleted_import(
+    engine: Engine, job: ClaimedJob, version_id: UUID, stop: asyncio.Event | None
 ) -> None:
     try:
-        async with pool.acquire() as conn, conn.transaction():
-            await jobs.require_claim(conn, job)
-            await conn.execute("UPDATE versions SET state = 'failed' WHERE id = $1", version_id)
-            await jobs.fail(conn, job, code, reason)
-    except LostClaim:
-        logger.info("Lost claim while failing import job %s", job.id)
-
-
-async def _cleanup_deleted_import(engine: Engine, job: ClaimedJob, version_id: UUID) -> None:
-    try:
         if engine.writer is not None:
-            with contextlib.suppress(ServiceUnavailable):
-                async with engine.pool.acquire() as conn, conn.transaction():
-                    await jobs.require_claim(conn, job)
-                    await engine.writer.remove(conn, [version_id])
-        await engine.files.delete(job.library_id, version_id)
+            async with engine.pool.acquire() as conn, conn.transaction():
+                await jobs.require_claim(conn, job)
+                await engine.writer.remove(conn, [version_id])
+        try:
+            await engine.files.delete(job.library_id, version_id)
+        except OSError as exc:
+            raise StorageIOError(str(exc)) from exc
         async with engine.pool.acquire() as conn, conn.transaction():
             await jobs.require_claim(conn, job)
             await jobs.finish(conn, job)
-    except LostClaim:
-        logger.info("Lost claim while cleaning up deleted import job %s", job.id)
+    except Exception as exc:
+        await handle_import_error(engine, job, version_id, exc, stop)
 
 
 async def _execute_import(
@@ -141,36 +124,6 @@ async def _execute_import(
     await publish_version(engine, writer, job, info, target, crash_hook=crash_hook)
 
 
-async def _handle_unexpected_error(engine: Engine, job: ClaimedJob, version_id: UUID) -> None:
-    logger.exception("Unexpected error during import job %s", job.id)
-    if (job.attempts - job.outage_waits) >= MAX_UNEXPECTED_ATTEMPTS:
-        await _fail_version_and_job(
-            engine.pool,
-            job,
-            version_id,
-            "unexpected_error",
-            "Unexpected error while importing",
-        )
-    else:
-        await jobs.retry_later(
-            engine.pool,
-            job,
-            "unexpected_error",
-            "Unexpected error while importing",
-            count_outage=False,
-        )
-
-
-async def _stop_renewer(renewer: asyncio.Task[None], job_id: UUID) -> None:
-    renewer.cancel()
-    try:
-        await renewer
-    except asyncio.CancelledError:
-        pass
-    except Exception:
-        logger.warning("Lease renewal task ended with error for job %s", job_id, exc_info=True)
-
-
 async def run_import(
     engine: Engine,
     job: ClaimedJob,
@@ -185,41 +138,28 @@ async def run_import(
     assert engine.writer is not None
 
     if (job.attempts - job.outage_waits) > MAX_UNEXPECTED_ATTEMPTS:
-        await _fail_version_and_job(
-            engine.pool,
+        await fail_version_and_job(
+            engine,
             job,
             job.version_id,
             "too_many_attempts",
             "The import stopped unexpectedly too many times.",
+            stop,
         )
         return
 
-    renewer = asyncio.create_task(_renew_loop(engine.pool, job, lease))
-    try:
-        await _execute_import(
-            engine,
-            engine.writer,
-            job,
-            embed_fn=embed_fn,
-            stop=stop,
-            crash_hook=crash_hook,
-            read_timeout=read_timeout,
-        )
-    except LostClaim:
-        logger.info("Lost claim on import job %s", job.id)
-    except SandboxStopped:
-        await jobs.requeue_on_shutdown(engine.pool, job)
-    except DocumentDeleted:
-        await _cleanup_deleted_import(engine, job, job.version_id)
-    except PermanentImportError as exc:
-        await _fail_version_and_job(engine.pool, job, job.version_id, exc.code, exc.reason)
-    except ServiceUnavailable as exc:
-        await jobs.retry_later(
-            engine.pool, job, "service_unavailable", exc.message, count_outage=True
-        )
-    except (asyncpg.PostgresConnectionError, asyncpg.InterfaceError):
-        logger.warning("Database connection lost during import job %s; leaving to lease", job.id)
-    except Exception:
-        await _handle_unexpected_error(engine, job, job.version_id)
-    finally:
-        await _stop_renewer(renewer, job.id)
+    async with renew_lease(engine.pool, job, lease):
+        try:
+            await _execute_import(
+                engine,
+                engine.writer,
+                job,
+                embed_fn=embed_fn,
+                stop=stop,
+                crash_hook=crash_hook,
+                read_timeout=read_timeout,
+            )
+        except DocumentDeleted:
+            await _cleanup_deleted_import(engine, job, job.version_id, stop)
+        except Exception as exc:
+            await handle_import_error(engine, job, job.version_id, exc, stop)

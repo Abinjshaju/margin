@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 import asyncpg
 import pytest
 from qdrant_client import AsyncQdrantClient, models
+from qdrant_client.common.client_exceptions import ResourceExhaustedResponse
 from qdrant_client.http.exceptions import (
     ResponseHandlingException,
     UnexpectedResponse,
@@ -324,6 +325,13 @@ async def test_missing_collection_with_published_document_refuses_to_start(
             db_pool, client, embedding_model="nomic-embed-text:latest", alias_name=alias_name
         )
 
+    # Also test the _create_new_collection path when the registry row itself is gone.
+    await db_pool.execute("DELETE FROM index_collections WHERE name = $1", col_name)
+    with pytest.raises(RuntimeError, match="margin index rebuild"):
+        await collections.ensure_collection(
+            db_pool, client, embedding_model="nomic-embed-text:latest", alias_name=alias_name
+        )
+
 
 @pytest.mark.asyncio
 async def test_missing_collection_without_published_documents_is_recreated(
@@ -496,11 +504,20 @@ async def test_qdrant_errors_map_503_and_connection_but_reraise_400() -> None:
 
     rate_limited_index = QdrantIndex(
         None,
-        _FakeClient(UnexpectedResponse(429, "Too Many Requests", b"", {})),  # type: ignore[arg-type]
+        _FakeClient(ResourceExhaustedResponse("rate limited", retry_after_s=1)),  # type: ignore[arg-type]
         "alias",
     )
     with pytest.raises(ServiceUnavailable):
         await rate_limited_index.dense_search(scope, vec, 5)
+
+    for status in (401, 403, 404):
+        err_index = QdrantIndex(
+            None,
+            _FakeClient(UnexpectedResponse(status, "Error", b"", {})),  # type: ignore[arg-type]
+            "alias",
+        )
+        with pytest.raises(ServiceUnavailable):
+            await err_index.dense_search(scope, vec, 5)
 
     bad_req_index = QdrantIndex(
         None,
@@ -585,6 +602,14 @@ async def test_writer_missing_remove_and_building_collection(
         library_id=lib_id, document_id=doc_id, version_id=ver_id, passage_count=3
     )
 
+    # Verify points exist in BOTH active and building collections before removal.
+    for col in (active_col, building_col):
+        pts = await client.retrieve(
+            collection_name=col,
+            ids=[point_id(ver_id, 0), point_id(ver_id, 1), point_id(ver_id, 2)],
+        )
+        assert len(pts) == 3
+
     # Delete point 1 from active_col -> missing() must report [1].
     await client.delete(
         collection_name=active_col,
@@ -605,10 +630,60 @@ async def test_writer_missing_remove_and_building_collection(
 
 
 @pytest.mark.asyncio
-async def test_concurrent_ensure_collection_and_writer_waits_for_lock(
+async def test_access_filter_isolates_passages_in_qdrant(
     db_pool: asyncpg.Pool, qdrant_env: tuple[AsyncQdrantClient, str, str]
 ) -> None:
     client, alias_name, _ = qdrant_env
+    writer = IndexWriter(client, alias_name)
+    index = QdrantIndex(db_pool, client, alias_name)
+    lib_id = await libraries.create(db_pool, f"acc-{uuid4().hex[:6]}")
+
+    doc_id = uuid4()
+    ver_id = uuid4()
+    async with db_pool.acquire() as conn, conn.transaction():
+        await conn.execute(
+            "INSERT INTO documents (id, library_id, newest_number, published_version_id, access) "
+            "VALUES ($1, $2, 1, $3, ARRAY['team-a'])",
+            doc_id,
+            lib_id,
+            ver_id,
+        )
+        await conn.execute(
+            "INSERT INTO versions (id, document_id, number, filename, media_type, sha256, "
+            "size_bytes, page_count, passage_count, state) "
+            "VALUES ($1, $2, 1, 'a.pdf', 'application/pdf', $3, 10, 1, 1, 'ready')",
+            ver_id,
+            doc_id,
+            hashlib.sha256(b"acc").digest(),
+        )
+        await conn.execute(
+            "INSERT INTO passages (version_id, position, page, text) VALUES ($1, 0, 1, 'secret')",
+            ver_id,
+        )
+        target = VersionTarget(
+            library_id=lib_id,
+            document_id=doc_id,
+            version_id=ver_id,
+            passage_count=1,
+            access=("team-a",),
+        )
+        await writer.write(conn, target, ["secret"], [_vec(1.0)], positions=[0])
+        await writer.publish(conn, target)
+
+    scope_b = SearchScope(library=LibraryScope(library_id=lib_id, access=("team-b",)))
+    assert await index.dense_search(scope_b, _vec(1.0), 5) == []
+    scope_a = SearchScope(library=LibraryScope(library_id=lib_id, access=("team-a",)))
+    assert len(await index.dense_search(scope_a, _vec(1.0), 5)) == 1
+
+
+@pytest.mark.asyncio
+async def test_concurrent_ensure_collection_and_writer_waits_for_lock(
+    db_pool: asyncpg.Pool, qdrant_env: tuple[AsyncQdrantClient, str, str]
+) -> None:
+    client, alias_name, col_name = qdrant_env
+    # Clear existing collection and registry row so all 4 callers race on creation.
+    await db_pool.execute("DELETE FROM index_collections WHERE name = $1", col_name)
+    await client.delete_collection(col_name)
     results = await asyncio.gather(
         *[
             collections.ensure_collection(
@@ -630,7 +705,7 @@ async def test_concurrent_ensure_collection_and_writer_waits_for_lock(
     async with db_pool.acquire() as lock_conn:
         tr = lock_conn.transaction()
         await tr.start()
-        await lock_conn.execute("LOCK TABLE index_collections IN ACCESS EXCLUSIVE MODE")
+        await collections.lock_collections_exclusive(lock_conn)
 
         async def _try_write() -> None:
             async with db_pool.acquire() as wconn, wconn.transaction():
