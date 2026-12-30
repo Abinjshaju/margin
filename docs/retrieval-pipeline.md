@@ -98,7 +98,9 @@ FlashRank uses `ms-marco-MiniLM-L-12-v2` to score the question and each fused pa
 
 Why: a cross-encoder can judge pairwise relevance more precisely than independent embedding vectors.
 
-Trade-off: it consumes CPU, downloads a model on first use, and each process loads its own ranker. Margin falls back to RRF if reranking fails.
+Passages are scored one at a time. Batches would need twice the memory without being faster, and in the quantized model a passage's score would depend on its neighbours.
+
+Trade-off: it consumes CPU, about 4 seconds for 25 long passages on two cores, and each process loads its own ranker. Margin falls back to RRF if reranking fails.
 
 The reranking service logs one warning with exception information on failure and
 preserves the fused candidate order. Chat JSON and the stream's initial

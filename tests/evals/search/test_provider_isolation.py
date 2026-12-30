@@ -18,8 +18,8 @@ def test_embed_texts_uses_explicit_endpoint_without_re_resolving(monkeypatch) ->
     called_with: list[tuple[str | None, str]] = []
 
     class FakeEmbeddings:
-        async def create(self, *, model: str, input: list[str]):
-            del model
+        async def create(self, *, model: str, input: list[str], dimensions: object):
+            del model, dimensions
             return SimpleNamespace(data=[SimpleNamespace(embedding=[1.0, 2.0]) for _ in input])
 
     def fake_get_client(ep: providers.ModelEndpoint):

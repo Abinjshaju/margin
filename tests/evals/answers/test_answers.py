@@ -853,10 +853,7 @@ def _setup_30_doc_cli_env(tmp_path: Path, monkeypatch) -> tuple[Path, list[list[
     class SpyRanker:
         def rerank(self, request):
             ranker_inputs.append([p["text"] for p in request.passages])
-            return [
-                {"id": p["id"], "text": p["text"], "meta": p["meta"], "score": 1.0 - idx * 0.01}
-                for idx, p in enumerate(request.passages)
-            ]
+            return [{**p, "score": 1.0 - p["id"] * 0.01} for p in request.passages]
 
     monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: SpyRanker())
     embed_ep = providers.ModelEndpoint("http://localhost:11434/v1", "ollama", "nomic-embed-text")
@@ -946,12 +943,10 @@ def test_answers_cli_defaults_match_explicit_5_heldout_and_cut_to_n_on_25_plus_c
     assert seen_calls["omitted"] == seen_calls["explicit"]
     assert all(len(docs) == 5 for _, _, docs in seen_calls["omitted"])
 
-    # N=10 sends 10 passages while reranker still receives the 25 candidates in groups of 4
+    # N=10 sends 10 passages while reranker still scores all 25 candidates, one at a time
     assert all(len(docs) == 10 for _, _, docs in seen_calls["p10"])
-    assert len(ranker_inputs) == 42  # 2 questions x 3 runs x 7 groups (4,4,4,4,4,4,1)
-    assert [len(cands) for cands in ranker_inputs[:7]] == [4, 4, 4, 4, 4, 4, 1]
-    assert ranker_inputs[:7] == ranker_inputs[28:35]
-    assert ranker_inputs[7:14] == ranker_inputs[35:42]
+    assert [len(cands) for cands in ranker_inputs] == [1] * 150  # 2 questions x 3 runs x 25
+    assert ranker_inputs[:50] == ranker_inputs[100:]
     assert [docs[:5] for _, _, docs in seen_calls["p10"]] == [
         docs for _, _, docs in seen_calls["explicit"]
     ]

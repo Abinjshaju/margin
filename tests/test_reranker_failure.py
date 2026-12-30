@@ -70,13 +70,14 @@ def test_success_reports_true_without_warning(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     def rerank(request):
-        return [{**passage, "score": 0.987654} for passage in reversed(request.passages)]
+        [passage] = request.passages
+        return [{**passage, "score": 0.987654 if passage["text"].endswith(" 0") else 0.5}]
 
     monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: SimpleNamespace(rerank=rerank))
     result = run_search([candidate(2), candidate(0)])
     assert result.reranked is True
     assert [item["chunk_id"] for item in result.items] == [0, 2]
-    assert all(item["score"] == 0.9877 for item in result.items)
+    assert [item["score"] for item in result.items] == [0.9877, 0.5]
     assert not caplog.records
 
 

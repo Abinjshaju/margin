@@ -22,11 +22,11 @@ def _candidate(chunk_id: int, score: float = 0.5) -> Candidate:
     }
 
 
-def test_reranks_in_groups_of_four(monkeypatch: pytest.MonkeyPatch) -> None:
-    group_sizes: list[int] = []
+def test_scores_one_passage_per_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    scored: list[list[str]] = []
 
     def rerank(request):
-        group_sizes.append(len(request.passages))
+        scored.append([passage["text"] for passage in request.passages])
         return [{**passage, "score": 0.5} for passage in request.passages]
 
     monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: SimpleNamespace(rerank=rerank))
@@ -36,10 +36,10 @@ def test_reranks_in_groups_of_four(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert status is True
     assert len(items) == 25
-    assert group_sizes == [4, 4, 4, 4, 4, 4, 1]
+    assert scored == [[f"Passage {i}"] for i in range(25)]
 
 
-def test_groups_are_merged_by_score(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_best_scores_come_first(monkeypatch: pytest.MonkeyPatch) -> None:
     scores_by_chunk = {
         0: 0.10,
         1: 0.90,
@@ -52,7 +52,7 @@ def test_groups_are_merged_by_score(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def rerank(request):
         return [
-            {**passage, "score": scores_by_chunk[passage["meta"]["chunk_id"]]}
+            {**passage, "score": scores_by_chunk[int(passage["text"].split()[1])]}
             for passage in request.passages
         ]
 
@@ -115,7 +115,7 @@ def test_reranking_does_not_block_the_event_loop(monkeypatch: pytest.MonkeyPatch
     assert loop_unblocked.is_set()
 
 
-def test_failure_in_third_group_returns_fused_order_and_false(
+def test_failure_at_the_third_passage_returns_fused_order_and_false(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls = 0
@@ -124,7 +124,7 @@ def test_failure_in_third_group_returns_fused_order_and_false(
         nonlocal calls
         calls += 1
         if calls == 3:
-            raise RuntimeError("third group failed")
+            raise RuntimeError("third passage failed")
         return [{**passage, "score": 0.9} for passage in request.passages]
 
     monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: SimpleNamespace(rerank=rerank))
@@ -189,7 +189,7 @@ def test_cancelled_rerank_does_not_let_another_run_beside_it(
 
     asyncio.run(run())
     assert max_active == 1
-    assert seen_queries == ["q1", "q2"]
+    assert seen_queries == ["q1"] * 4 + ["q2"] * 4  # one call per passage
 
 
 def test_reranking_works_from_two_event_loops_at_once(

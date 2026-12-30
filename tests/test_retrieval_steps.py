@@ -123,7 +123,7 @@ def test_reranked_status_and_timings(monkeypatch, rerank, count, expected):
         isinstance(ms, float) and ms >= 0 for ms in result.timings_ms.values()
     )
     assert "total" in result.timings_ms
-    assert ranker.rerank.call_count == (1 if expected else 0)
+    assert ranker.rerank.call_count == (count if expected else 0)
 
 
 def test_reranker_failure_keeps_fused_order_and_reports_false(monkeypatch):
