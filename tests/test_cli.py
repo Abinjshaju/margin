@@ -91,6 +91,7 @@ def test_cli_key_create_prints_only_secret_on_stdout(
     captured = capsys.readouterr()
     assert captured.out == "margin_secret123\n"
     assert str(key_id) in captured.err
+    assert "margin_secret123" not in captured.err
 
 
 def test_cli_list_commands_print_rows_to_stdout(

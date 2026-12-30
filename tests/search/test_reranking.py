@@ -93,26 +93,26 @@ def test_one_rerank_runs_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_reranking_does_not_block_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    loop_unblocked = threading.Event()
+
     def rerank(request):
-        time.sleep(0.05)
+        assert loop_unblocked.wait(timeout=2)
         return [{**passage, "score": 0.5} for passage in request.passages]
 
     monkeypatch.setattr(reranking, "get_flashrank_ranker", lambda: SimpleNamespace(rerank=rerank))
-    ticks = 0
-
-    async def ticker() -> None:
-        nonlocal ticks
-        for _ in range(5):
-            await asyncio.sleep(0.005)
-            ticks += 1
 
     async def run() -> None:
-        task = asyncio.create_task(ticker())
-        await reranking.rerank_candidates("q", [_candidate(i) for i in range(4)], 4, True)
-        await task
+        task = asyncio.create_task(
+            reranking.rerank_candidates("q", [_candidate(i) for i in range(4)], 4, True)
+        )
+        await asyncio.sleep(0)
+        loop_unblocked.set()
+        items, status = await task
+        assert status is True
+        assert len(items) == 4
 
     asyncio.run(run())
-    assert ticks >= 2
+    assert loop_unblocked.is_set()
 
 
 def test_failure_in_third_group_returns_fused_order_and_false(

@@ -23,9 +23,14 @@ RERANK_GROUP_SIZE = 4
 _rerank_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="rerank")
 
 
-def _rerank_groups(question: str, candidates: list[Candidate], k: int) -> list[Candidate]:
+def _rerank_groups(
+    question: str, candidates: list[Candidate], k: int, chunking: str
+) -> list[Candidate]:
     from flashrank import RerankRequest
 
+    limit = RetrievalConfig(chunking=chunking).token_limit
+    if limit is not None:
+        question = shorten(question, RERANKER_TOKEN_LIMIT - PAIR_SPECIAL_TOKENS - limit)
     ranker = get_flashrank_ranker()
     scored: list[tuple[float, int, Candidate]] = []
     for start in range(0, len(candidates), RERANK_GROUP_SIZE):
@@ -50,12 +55,9 @@ async def rerank_candidates(
     if not enabled or len(candidates) <= 1:
         return candidates[:k], None
     try:
-        limit = RetrievalConfig(chunking=chunking).token_limit
-        if limit is not None:
-            question = shorten(question, RERANKER_TOKEN_LIMIT - PAIR_SPECIAL_TOKENS - limit)
         loop = asyncio.get_running_loop()
         items = await loop.run_in_executor(
-            _rerank_executor, _rerank_groups, question, candidates, k
+            _rerank_executor, _rerank_groups, question, candidates, k, chunking
         )
         return items, True
     except Exception:
