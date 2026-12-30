@@ -1,0 +1,21 @@
+{
+  "after": "stage2-tuning",
+  "after_commit": "9261ae053df2e45212231bef09b42511c49e3d9b",
+  "before": "baseline-tuning",
+  "max_drop": 0.01,
+  "metrics": {
+    "recall@25": {
+      "after": 0.8758020938872002,
+      "before": 0.8554120229652146,
+      "passed": true
+    },
+    "recall@5": {
+      "after": 0.7716227625802093,
+      "before": 0.7658603512326917,
+      "passed": true
+    }
+  },
+  "passed": true,
+  "question_count": 188,
+  "status": "complete"
+}

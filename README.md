@@ -58,7 +58,7 @@ The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample
 
 | | Stage 1 storage | Postgres + Qdrant |
 | --- | ---: | ---: |
-| Recall@5 | 0.766 | 0.782 |
+| Recall@5 | 0.766 | 0.772 |
 | Recall@25 | 0.855 | 0.876 |
 
 The small gains may be chance. All 20,000 documents ran inside the Compose memory limits.
