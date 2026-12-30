@@ -1,11 +1,14 @@
 import asyncio
+import json
 from contextlib import asynccontextmanager
 from dataclasses import FrozenInstanceError
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import httpx
 import pytest
 from fastapi import HTTPException
+from openai import AsyncOpenAI, omit
 
 from margin.services import generation, providers
 
@@ -220,10 +223,36 @@ def test_embedding_prefixes_batching_and_order(monkeypatch, model, kind):
     assert create.call_args_list[0].kwargs == {
         "model": model,
         "input": [prefix + text for text in texts[:100]],
+        "dimensions": 768 if model == "text-embedding-3-small" else omit,
     }
     assert create.call_args_list[1].kwargs["input"] == [prefix + texts[100]]
     assert result == [[float(i)] for i in range(100)] + [[0.0]]
     assert texts[0] == "text 0"
+
+
+@pytest.mark.parametrize(
+    "model, size", [("text-embedding-3-small", 768), ("nomic-embed-text:latest", None)]
+)
+def test_only_models_that_can_shorten_are_asked_for_a_size(monkeypatch, model, size):
+    sent = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        data = [{"object": "embedding", "index": 0, "embedding": [0.5]}]
+        usage = {"prompt_tokens": 1, "total_tokens": 1}
+        return httpx.Response(
+            200, json={"object": "list", "data": data, "model": model, "usage": usage}
+        )
+
+    client = AsyncOpenAI(
+        api_key="test",
+        base_url="http://model.test/v1",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(answer)),
+    )
+    monkeypatch.setattr(providers, "get_client", lambda endpoint: client)
+    endpoint = providers.ModelEndpoint("http://model.test/v1", "test", model)
+    asyncio.run(providers.embed_texts(["text"], "query", endpoint))
+    assert sent[0].get("dimensions") == size
 
 
 @pytest.mark.parametrize("streaming", [False, True])

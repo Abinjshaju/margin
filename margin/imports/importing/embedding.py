@@ -23,7 +23,13 @@ EMBED_BATCH_SIZE = 32
 
 
 def _pack_vector(vector: list[float]) -> bytes:
-    if len(vector) != DEFAULT_VECTOR_SIZE or not all(math.isfinite(x) for x in vector):
+    if len(vector) != DEFAULT_VECTOR_SIZE:
+        raise PermanentImportError(
+            "invalid_vector",
+            f"The embedding model returns {len(vector)} numbers per text; "
+            f"Margin needs a model with {DEFAULT_VECTOR_SIZE}.",
+        )
+    if not all(math.isfinite(x) for x in vector):
         raise PermanentImportError("invalid_vector", "Embedding model returned an invalid vector.")
     return struct.pack(f"<{DEFAULT_VECTOR_SIZE}f", *vector)
 

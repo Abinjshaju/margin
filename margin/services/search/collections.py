@@ -10,6 +10,7 @@ import asyncpg
 from asyncpg.pool import PoolConnectionProxy
 from qdrant_client import AsyncQdrantClient, models
 
+from margin.services.providers import VECTOR_SIZE
 from margin.services.search.config import RetrievalConfig
 from margin.services.search.qdrant_errors import qdrant_call
 from margin.services.search.sparse import SPARSE_AVERAGE_LENGTH, SPARSE_B, SPARSE_K1
@@ -17,7 +18,7 @@ from margin.services.search.sparse import SPARSE_AVERAGE_LENGTH, SPARSE_B, SPARS
 logger = logging.getLogger(__name__)
 
 ALIAS_NAME = "margin_passages"
-DEFAULT_VECTOR_SIZE = 768
+DEFAULT_VECTOR_SIZE = VECTOR_SIZE
 COLLECTION_LOCK_ID = 7_421_904
 
 Conn = asyncpg.Connection | PoolConnectionProxy

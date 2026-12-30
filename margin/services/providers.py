@@ -10,9 +10,12 @@ from urllib.parse import urlsplit
 
 import httpx
 from fastapi import HTTPException
-from openai import APIError, APIStatusError, AsyncOpenAI
+from openai import APIError, APIStatusError, AsyncOpenAI, Omit, omit
 
 from margin.errors import ServiceUnavailable
+
+# Numbers per embedding; every stored vector has this size.
+VECTOR_SIZE = 768
 
 
 class ModelUnavailable(ServiceUnavailable):
@@ -89,6 +92,11 @@ def model_errors(role: str) -> Iterator[None]:
         raise ModelUnavailable(f"{role} is unavailable") from exc
 
 
+def _requested_size(model: str) -> int | Omit:
+    """Ask models that can shorten their vectors for the size the index stores."""
+    return VECTOR_SIZE if model.startswith("text-embedding-3") else omit
+
+
 async def embed_texts(
     texts: list[str],
     kind: Literal["document", "query"],
@@ -103,6 +111,7 @@ async def embed_texts(
             response = await client.embeddings.create(
                 model=resolved.model,
                 input=[prefix + text for text in texts[start : start + 100]],
+                dimensions=_requested_size(resolved.model),
             )
         embeddings.extend(item.embedding for item in response.data)
     return embeddings

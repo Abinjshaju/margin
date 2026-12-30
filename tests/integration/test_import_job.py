@@ -96,6 +96,30 @@ async def test_paused_worker_changes_nothing_after_losing_its_lease(
 
 
 @pytest.mark.asyncio
+async def test_a_model_with_another_vector_size_fails_and_says_so(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"size-{uuid4().hex[:6]}")
+    engine = _make_engine(db_pool, client, alias_name, tmp_path)
+    accepted = await accept_upload(
+        engine, LibraryScope(lib_id), Upload(_chunks(b"some text"), "a.txt")
+    )
+
+    async def large_vectors(texts: list[str], _kind: str) -> list[list[float]]:
+        return [[0.1] * 1536 for _ in texts]
+
+    job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert job is not None
+    await run_import(engine, job, embed_fn=large_vectors)
+    row = await db_pool.fetchrow("SELECT state, reason FROM jobs WHERE id = $1", accepted.job_id)
+    assert row is not None and row["state"] == "failed"
+    assert "returns 1536 numbers per text; Margin needs a model with 768" in row["reason"]
+
+
+@pytest.mark.asyncio
 async def test_model_outage_waits_and_then_finishes(
     db_pool: asyncpg.Pool,
     qdrant_env: tuple[AsyncQdrantClient, str, str],
