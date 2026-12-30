@@ -30,11 +30,11 @@ cd frontend && npm test && npm run build
 docker compose config --quiet
 ```
 
-The full RAG benchmark uses OpenAI and spends API credits:
+The full RAG benchmark asks a running Margin, needs `MARGIN_BENCHMARK_KEY`, and spends API credits with a paid provider (see [Testing](docs/testing.md#live-rag-benchmark)):
 
 ```bash
-uv run pytest tests/test_rag_benchmark.py
-uv run python eval_benchmark.py
+uv run --group evals pytest tests/test_rag_benchmark.py
+uv run --group evals python eval_benchmark.py
 ```
 
 ## Pull request expectations

@@ -1,6 +1,6 @@
 # Docker notes
 
-Docker Compose is Margin's supported showcase runtime. The complete setup guide lives in [Getting started](../docs/getting-started.md); architecture and security details are in [Architecture](../docs/architecture.md) and [Security](../docs/security.md).
+Docker Compose is Margin's supported runtime. The complete setup guide lives in [Getting started](../docs/getting-started.md); architecture and security details are in [Architecture](../docs/architecture.md) and [Security](../docs/security.md).
 
 ## Commands
 
@@ -13,17 +13,17 @@ docker compose ps
 docker compose logs -f
 ```
 
-- Frontend: `http://localhost:3000`
-- Backend docs: `http://localhost:8000/docs`
+- Web app: `http://localhost:3000`
+- API documentation: `http://localhost:8000/docs`
 
-Both published ports bind to host loopback by default.
+Both ports bind to host loopback by default. Postgres and Qdrant publish none.
 
 ```bash
-# Preserve the Chroma volume
+# Keep all documents
 docker compose down
 
-# Delete containers and indexed vector data
+# Delete the containers and every library, document and key
 docker compose down -v
 ```
 
-The frontend image uses Node only as a build stage and Nginx at runtime. The backend image uses `uv` only as a build stage and runs Uvicorn as an unprivileged user.
+The web image uses Node only to build and runs Nginx. The API and the worker share one image, built with `uv`, that includes the reranker model. Every container runs unprivileged on a read-only file system.

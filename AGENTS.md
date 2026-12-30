@@ -26,6 +26,7 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `margin/services/tokens.py`, `ranker.py`: cloned untruncated tokenizer and shared FlashRank lifecycle.
 - `tests/test_chunking.py`: offline token limits, Unicode, tables and reranking budgets.
 - `margin/services/search/`: configuration, Qdrant index, keyword weights, fusion, reranking and pipeline; `rebuild.py` and `index_check.py` rebuild and check the Qdrant collection.
+- `docker-compose.yml`, `tests/test_compose.py`: the five services, their memory limits and published ports; `scripts/measure_stack.py` loads a running stack.
 - `margin/cli/`: the `margin` command; `margin/imports/bulk.py` holds the folder import.
 - `margin/services/retrieval.py`: `retrieve` returns search results for the answers route.
 - `margin/services/records.py`: typed page, candidate and citation contracts.
@@ -65,7 +66,7 @@ Do not move frontend rendering or state into FastAPI. Do not serve the React sou
 - Run `uv run pytest tests/test_security_boundaries.py tests/test_core_behaviors.py` for backend boundary changes.
 - Run `.venv/bin/ruff check .` and `.venv/bin/mypy margin` for Python changes.
 - Run the provider and retrieval step tests after changing those services.
-- Run `.venv/bin/mypy margin evals eval_benchmark.py scripts/generate_synthetic_fixture.py` and `.venv/bin/python -m pytest tests/evals tests/test_core_behaviors.py tests/test_security_boundaries.py -q` for evaluation changes.
+- Run `.venv/bin/mypy margin evals eval_benchmark.py scripts/generate_synthetic_fixture.py scripts/measure_stack.py` and `.venv/bin/python -m pytest tests/evals tests/test_core_behaviors.py tests/test_security_boundaries.py -q` for evaluation changes.
 - Run `npm test` and `npm run build` from `frontend/` for frontend changes.
 - Run `docker compose config --quiet` for Compose changes.
 - Run the paid RAG benchmark only when credentials and model calls are intended.

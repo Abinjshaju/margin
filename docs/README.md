@@ -4,12 +4,13 @@ This directory is the durable public knowledge base for Margin. It describes the
 
 ## Reading paths
 
-### I want to run the showcase
+### I want to run it
 
 1. [Getting started](getting-started.md)
-2. [Operations and CLI commands](operations.md)
-3. [Troubleshooting](troubleshooting.md)
-4. [Security model](security.md)
+2. [Deployment on a private server](deployment.md)
+3. [Operations and CLI commands](operations.md)
+4. [Troubleshooting](troubleshooting.md)
+5. [Security model](security.md)
 
 ### I want to understand the RAG design
 
@@ -31,7 +32,7 @@ This directory is the durable public knowledge base for Margin. It describes the
 ## Source of truth
 
 - Pydantic models in `margin/api/schemas.py` define request and response fields.
-- `docker-compose.yml` defines the supported showcase runtime.
+- `docker-compose.yml` defines the supported runtime.
 - `.env.example` defines public configuration.
 - `uv.lock` and `frontend/package-lock.json` define reproducible dependency graphs.
 - Automated tests define security boundaries and benchmark expectations.

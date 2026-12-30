@@ -1,8 +1,8 @@
 # Margin
 
-Margin is a citation-first PDF question-answering showcase. It combines layout-aware document ingestion, hybrid retrieval, local cross-encoder reranking, grounded LLM generation (OpenAI by default, with local/OpenAI-compatible providers supported via `MARGIN_*` settings), and a React PDF workspace that takes every citation back to highlighted source text.
+Margin is a citation-first question-answering engine for your own documents (PDF, text and Markdown). It combines layout-aware reading, hybrid retrieval, local cross-encoder reranking, grounded LLM generation (OpenAI by default, with local/OpenAI-compatible providers supported via `MARGIN_*` settings), and a React PDF workspace that takes every citation back to highlighted source text.
 
-This repository is designed to be **cloned and run locally with Docker Compose**. It is not hosted as a public service and is not presented as a production-ready multi-user platform.
+Clone it and run it with Docker Compose: five services in 2 GB of memory. Other projects can use the same engine through its [API](docs/api-reference.md), each with its own library and key. There is no hosted version, and it is not built for the public internet.
 
 ## Demo
 
@@ -54,11 +54,20 @@ The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample
 - **Decision:** answers did not improve, so at the end of Stage 1 the app kept the original settings (the original pipeline without search in steps or expansion). A separate AI judge (`openai/gpt-oss-120b`) marked 54.5% of the original answers correct and 50.0% of the answers from the best alternative, which sends 12 short passages. That gap could be chance (99 and 100 answers graded; one grade failed). The app's default has since changed to search in steps with the text around each match, and its public held-out test has not run yet.
 - **A person checked the AI judge.** The project owner marked 50 of those answers without seeing the grades or which setup wrote them, and agreed with the judge on 48 (96%).
 
+**Stage 2 moved the data to Postgres and Qdrant without losing search quality.** The rule was fixed beforehand: with the same passages, vectors and reranking, neither score below may drop by more than 0.01. On the 188 tuning questions:
+
+| | Stage 1 storage | Postgres + Qdrant |
+| --- | ---: | ---: |
+| Recall@5 | 0.766 | 0.782 |
+| Recall@25 | 0.855 | 0.876 |
+
+The small gains may be chance. All 20,000 documents ran inside the Compose memory limits.
+
 The [Stage 1 report](docs/evaluation/stage-1.md) has every setup we tried, the confidence intervals and the method.
 
 ## Quick start with Docker
 
-Requirements: Docker Engine with Docker Compose and an OpenAI API key (or a local/OpenAI-compatible endpoint configured via `MARGIN_*` settings).
+Requirements: Docker Engine with Docker Compose, 2 GB of free memory, and an OpenAI API key (or a local/OpenAI-compatible endpoint configured via `MARGIN_*` settings).
 
 ```bash
 git clone <your-fork-or-clone-url>
@@ -72,13 +81,15 @@ Put your key in `.env`:
 OPENAI_API_KEY=your_openai_api_key_here
 ```
 
-Build and start Margin:
+Build and start Margin, then create a library and its key:
 
 ```bash
 docker compose up --build -d
+docker compose exec api margin library create my-library
+docker compose exec api margin key create my-library --write
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The API documentation is available locally at [http://localhost:8000/docs](http://localhost:8000/docs).
+Open [http://localhost:3000](http://localhost:3000) and enter the key. The API documentation is available locally at [http://localhost:8000/docs](http://localhost:8000/docs).
 
 ```bash
 # Inspect service health and logs
@@ -92,13 +103,13 @@ docker compose down
 docker compose down -v
 ```
 
-The first retrieval can take longer because FlashRank downloads its reranking model. With the default OpenAI configuration, uploading and asking questions call OpenAI and may incur API charges; configuring local `MARGIN_*` endpoints keeps model calls local.
+With the default OpenAI configuration, uploading and asking questions call OpenAI and may incur API charges; configuring local `MARGIN_*` endpoints keeps model calls local.
 
 ## How a question moves through Margin
 
 ```text
-PDF upload
-  → read_pdf: page-preserving extraction with tables and line joins
+Upload → job queue → worker
+  → page-preserving reading with tables and line joins, in a separate process
   → structure-preserving chunks
   → embeddings (OpenAI by default)
   → Postgres (text) + Qdrant (vectors)
@@ -119,6 +130,7 @@ Start with [the documentation map](docs/README.md), or go directly to:
 | Document | Use it for |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Docker setup, configuration, first run, and teardown |
+| [Deployment](docs/deployment.md) | Private server setup, connecting projects, limits and updates |
 | [Operations](docs/operations.md) | Index rebuild and check, and bulk folder import |
 | [Architecture](docs/architecture.md) | Components, search steps and index adapter, model providers and credential scope, request flows, persistence, and boundaries |
 | [Retrieval pipeline](docs/retrieval-pipeline.md) | Why each RAG stage exists and its trade-offs |
@@ -168,15 +180,15 @@ scripts/                 Synthetic fixture generator and optional document downl
 docker/                  Container-specific run documentation
 docs/                    Architecture, operations, and maintenance guides
 Dockerfile               Multi-stage FastAPI image
-docker-compose.yml       Local services and their volumes
+docker-compose.yml       The five services, their limits and volumes
 eval_benchmark.py        Human-readable benchmark scorecard
 LICENSE / NOTICE         Apache-2.0 terms and project attribution
 ```
 
 ## Important scope and limitations
 
-- Margin is single-user and has no authentication or tenant isolation.
-- Uploaded text and vector data persist in a local Docker volume until it is deleted.
+- A key opens one whole library; there are no users or permissions within it.
+- Documents, text and vectors stay in local Docker volumes until you delete them. There are no backups yet.
 - With the default OpenAI provider, document content is sent to OpenAI for embeddings and selected context is sent for answer generation; configuring local `MARGIN_*` endpoints keeps model calls on your machine.
 - Prompt injection resistance is instruction-based, not a security boundary.
 - Postgres and Qdrant each run as one instance; there is no replication.

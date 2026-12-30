@@ -1,5 +1,7 @@
 # Operations and CLI commands
 
+In the Compose setup, run each command in the API container: `docker compose exec api margin …`. For the disk, memory and server settings, see [Deployment](deployment.md).
+
 ## Index rebuild and check
 
 Postgres keeps every passage's embedding (`passage_vectors`), so index settings other than the embedding model or vector size can be changed without embedding again:
@@ -25,6 +27,12 @@ Import every `.pdf`, `.txt` and `.md` file of a local folder into a library:
 
 ```bash
 margin import LIBRARY FOLDER [--wait]
+```
+
+With Compose, mount the folder into a container of its own:
+
+```bash
+docker compose run --rm -v /path/to/documents:/import:ro worker margin import LIBRARY /import --wait
 ```
 
 - Walks `FOLDER` in sorted order. Each document's `source_id` is its relative path with `/` separators, in Unicode NFC form; of two names that differ only in that form, one is skipped.

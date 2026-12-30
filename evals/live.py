@@ -5,6 +5,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
+from typing import Any
 
 import httpx
 
@@ -12,10 +13,17 @@ from margin.services.records import CitationReference
 
 IMPORT_TIMEOUT_SECONDS = 300.0
 ANSWER_TIMEOUT_SECONDS = 300.0
+POLL_SECONDS = 0.5
 
 
 class LiveMarginError(RuntimeError):
     pass
+
+
+@dataclass(frozen=True)
+class LiveUpload:
+    document_id: str
+    job_id: str
 
 
 @dataclass(frozen=True)
@@ -53,32 +61,46 @@ class LiveMargin:
     ) -> None:
         self._client.close()
 
+    def _send(self, method: str, path: str, **request: Any) -> Any:
+        response = self._client.request(method, path, **request)
+        response.raise_for_status()
+        return response.json()
+
+    def start_upload(self, path: Path) -> LiveUpload:
+        with path.open("rb") as stream:
+            accepted = self._send("POST", "/v1/documents", files={"file": (path.name, stream)})
+        return LiveUpload(accepted["document"]["id"], accepted["job"]["id"])
+
+    def wait_for(self, uploads: list[LiveUpload]) -> None:
+        """Return once every document can be searched."""
+        for upload in uploads:
+            deadline = time.monotonic() + IMPORT_TIMEOUT_SECONDS
+            while (job := self._send("GET", f"/v1/jobs/{upload.job_id}"))["status"] != "ready":
+                if job["status"] == "failed":
+                    reason = (job["reason"] or {}).get("message")
+                    raise LiveMarginError(f"The import failed: {reason}")
+                if time.monotonic() > deadline:
+                    raise LiveMarginError("The import did not finish; is the worker running?")
+                time.sleep(POLL_SECONDS)
+
     def upload(self, path: Path) -> str:
         """Upload one file and return its document ID once it can be searched."""
-        with path.open("rb") as stream:
-            response = self._client.post("/v1/documents", files={"file": (path.name, stream)})
-        response.raise_for_status()
-        accepted = response.json()
-        job = accepted["job"]
-        deadline = time.monotonic() + IMPORT_TIMEOUT_SECONDS
-        while job["status"] not in {"ready", "failed"}:
-            if time.monotonic() > deadline:
-                raise LiveMarginError("The import did not finish; is the worker running?")
-            time.sleep(1)
-            polled = self._client.get(f"/v1/jobs/{job['id']}")
-            polled.raise_for_status()
-            job = polled.json()
-        if job["status"] == "failed":
-            raise LiveMarginError(f"The import failed: {(job['reason'] or {}).get('message')}")
-        return str(accepted["document"]["id"])
+        upload = self.start_upload(path)
+        self.wait_for([upload])
+        return upload.document_id
 
-    def ask(self, question: str, document_id: str, limit: int = 5) -> LiveAnswer:
-        response = self._client.post(
-            "/v1/answers",
-            json={"question": question, "document_ids": [document_id], "limit": limit},
-        )
-        response.raise_for_status()
-        body = response.json()
+    def search(self, question: str) -> list[dict[str, Any]]:
+        passages: list[dict[str, Any]] = self._send(
+            "POST", "/v1/search", json={"question": question}
+        )["passages"]
+        return passages
+
+    def ask(self, question: str, document_id: str | None = None) -> LiveAnswer:
+        """Ask about one document, or about the key's whole library."""
+        request: dict[str, Any] = {"question": question}
+        if document_id is not None:
+            request["document_ids"] = [document_id]
+        body = self._send("POST", "/v1/answers", json=request)
         return LiveAnswer(
             answer=body["answer"],
             citations=[CitationReference.model_validate(row) for row in body["citations"]],

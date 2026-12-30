@@ -63,7 +63,7 @@ Do not duplicate API calls across components; keep the boundary in `api.ts`.
 ```bash
 docker compose up --build -d
 docker compose ps
-docker compose logs -f frontend backend
+docker compose logs -f web api worker
 ```
 
 Source is copied into images; Compose does not mount source for hot reload. Rebuild the changed service.

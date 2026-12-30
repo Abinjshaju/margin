@@ -2,7 +2,7 @@
 
 ## Supported status
 
-Margin is a local showcase, not a hosted multi-user service. The current codebase receives security fixes on the latest branch only.
+Margin runs on your own computer or private network; there is no hosted service. The current codebase receives security fixes on the latest branch only.
 
 ## Reporting a vulnerability
 
@@ -18,4 +18,4 @@ Include:
 
 ## Explicit deployment warning
 
-Do not expose the current Compose stack to an untrusted network. It has no authentication, authorization, tenant isolation, malware scanning, TLS termination, or usage quotas tied to identity. See [the complete security model](docs/security.md).
+Do not expose Margin to the public internet or an untrusted network. Library keys separate projects, but there is no TLS, no user accounts, no malware scanning and no quota per key. See [the complete security model](docs/security.md).
