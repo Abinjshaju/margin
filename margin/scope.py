@@ -11,6 +11,13 @@ class LibraryScope:
 
 
 @dataclass(frozen=True)
+class Principal:
+    scope: LibraryScope
+    key_id: UUID
+    can_write: bool
+
+
+@dataclass(frozen=True)
 class SearchScope:
     library: LibraryScope
     document_ids: tuple[UUID, ...] | None = None

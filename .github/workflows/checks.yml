@@ -8,9 +8,30 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: margin_test
+          POSTGRES_PASSWORD: margin_test
+          POSTGRES_DB: margin_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U margin_test -d margin_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      qdrant:
+        image: qdrant/qdrant:v1.21.0
+        ports:
+          - 56333:6333
     env:
       PYTHON_DOTENV_DISABLED: "1"
       ANONYMIZED_TELEMETRY: "False"
+      MARGIN_TEST_DATABASE_URL: postgresql://margin_test:margin_test@127.0.0.1:55432/margin_test
+      MARGIN_TEST_QDRANT_URL: http://127.0.0.1:56333
+      MARGIN_REQUIRE_INTEGRATION: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
