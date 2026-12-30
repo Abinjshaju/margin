@@ -66,6 +66,13 @@ class StorageFull(_StatusError):
     default_status = 507
 
 
+class StorageFailed(_StatusError):
+    """The data folder can't be written. Waiting doesn't help."""
+
+    default_code = "internal_error"
+    default_status = 500
+
+
 class ServiceUnavailable(_StatusError):
     default_code = "service_unavailable"
     default_status = 503

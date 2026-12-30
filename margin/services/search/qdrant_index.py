@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from uuid import UUID, uuid5
 
@@ -90,6 +90,55 @@ def _scope_filter(scope: SearchScope) -> models.Filter:
             )
         )
     return models.Filter(must=must)
+
+
+async def count_live_points(
+    client: AsyncQdrantClient, collection: str, version_ids: Sequence[UUID] | None = None
+) -> int:
+    """Count searchable points exactly, in the whole collection or in these versions only."""
+    must: list[models.Condition] = [
+        models.FieldCondition(key="live", match=models.MatchValue(value=True))
+    ]
+    if version_ids is not None:
+        must.append(
+            models.FieldCondition(
+                key="version_id",
+                match=models.MatchAny(any=[str(vid) for vid in version_ids]),
+            )
+        )
+    async with qdrant_call():
+        result = await client.count(
+            collection_name=collection, count_filter=models.Filter(must=must), exact=True
+        )
+    return int(result.count)
+
+
+async def scroll_version_ids(
+    client: AsyncQdrantClient, collection: str
+) -> AsyncIterator[list[UUID]]:
+    """Yield, batch by batch, each version that has points in the collection once."""
+    offset: int | str | UUID | None = None
+    seen: set[UUID] = set()
+    while True:
+        async with qdrant_call():
+            records, offset = await client.scroll(
+                collection_name=collection,
+                limit=SCROLL_PAGE_SIZE,
+                offset=offset,
+                with_payload=["version_id"],
+                with_vectors=False,
+            )
+        batch: list[UUID] = []
+        for record in records:
+            if record.payload and "version_id" in record.payload:
+                version_id = UUID(str(record.payload["version_id"]))
+                if version_id not in seen:
+                    seen.add(version_id)
+                    batch.append(version_id)
+        if batch:
+            yield batch
+        if offset is None:
+            return
 
 
 class IndexWriter:

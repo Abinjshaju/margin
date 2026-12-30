@@ -13,7 +13,6 @@ from margin.engine import Engine
 from margin.imports.importing.common import (
     IMPORT_LEASE,
     CrashHook,
-    DocumentDeleted,
     EmbedFn,
     StorageIOError,
     VersionInfo,
@@ -36,6 +35,7 @@ from margin.services.search.qdrant_index import IndexWriter, VersionTarget
 from margin.storage import jobs
 from margin.storage.database import is_db_outage
 from margin.storage.jobs import ClaimedJob
+from margin.storage.passages import DocumentDeleted
 
 logger = logging.getLogger(__name__)
 

@@ -25,7 +25,8 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `margin/services/chunking.py`: `chunk_text` character baseline and token options; app defaults to `chars-4000` via `RetrievalConfig.app_default()`.
 - `margin/services/tokens.py`, `ranker.py`: cloned untruncated tokenizer and shared FlashRank lifecycle.
 - `tests/test_chunking.py`: offline token limits, Unicode, tables and reranking budgets.
-- `margin/services/search/`: configuration, index adapter, BM25 cache, keyword tokens, fusion, reranking and pipeline.
+- `margin/services/search/`: configuration, index adapter, BM25 cache, keyword tokens, fusion, reranking and pipeline; `rebuild.py` and `index_check.py` rebuild and check the Qdrant collection.
+- `margin/cli/`: the `margin` command; `margin/imports/bulk.py` holds the folder import.
 - `margin/services/search/bm25_cache.py`: process-wide LRU cache (8 scopes) for BM25 indexes.
 - `tests/test_bm25_cache.py`: offline BM25 cache reuse, invalidation, eviction and concurrency tests.
 - `margin/services/search/keywords.py`: whitespace baseline and optional normalized keyword matching (app defaults to `whitespace` via `RetrievalConfig.app_default()`).

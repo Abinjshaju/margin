@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -18,11 +19,13 @@ from qdrant_client import AsyncQdrantClient
 from margin.imports.accept import Upload, accept_upload
 from margin.imports.delete import run_delete
 from margin.imports.importing import IMPORT_LEASE, run_import
+from margin.reporting import noop_report
 from margin.scope import LibraryScope, SearchScope
 from margin.services import providers
 from margin.services.search import collections
+from margin.services.search.index_check import check_index
 from margin.services.search.qdrant_index import QdrantIndex, point_id
-from margin.services.search.rebuild import check_index, rebuild_index
+from margin.services.search.rebuild import rebuild_index
 from margin.storage import jobs, libraries
 from tests.integration.conftest import make_engine
 
@@ -313,10 +316,10 @@ async def test_switch_is_refused_when_entries_differ(
         engine = make_engine(db_pool, client, alias_name, tmp_path)
         await _seed_published(db_pool, client, alias_name, tmp_path, lib_id, "mismatch test")
 
-        async def wrong_count(_client, _col):
-            return 999
+        async def wrong_count(_client, _col, version_ids=None):
+            return 999 if version_ids is None else 0
 
-        monkeypatch.setattr(rebuild_mod, "_live_point_count", wrong_count)
+        monkeypatch.setattr(rebuild_mod, "count_live_points", wrong_count)
         with pytest.raises(RuntimeError, match="refused to switch"):
             await rebuild_index(engine)
         assert await collections.find_alias_target(client, alias_name) == orig_col
@@ -381,6 +384,157 @@ async def test_rebuild_rejects_model_change_and_concurrent_rebuild_and_check_ind
         )
 
 
+class _Died(BaseException):
+    """Ends an import the way a killed worker would: nothing records it."""
+
+
+@pytest.mark.asyncio
+async def test_an_import_stopped_between_live_and_published_does_not_block_rebuild_or_check(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    async with asyncio.timeout(30):
+        client, alias_name, _ = qdrant_env
+        lib_id = await libraries.create(db_pool, f"reb-half-{uuid4().hex[:6]}")
+        engine = make_engine(db_pool, client, alias_name, tmp_path)
+        await _seed_published(db_pool, client, alias_name, tmp_path, lib_id, "published")
+        # A rebuild under way: the import below writes its points to this collection too.
+        building = f"{alias_name}_88"
+        await collections.create_qdrant_collection(client, building)
+        await db_pool.execute(
+            "INSERT INTO index_collections (name, state, profile) "
+            "VALUES ($1, 'building', $2::jsonb)",
+            building,
+            json.dumps(collections.expected_profile("nomic-embed-text:latest")),
+        )
+        await accept_upload(engine, LibraryScope(lib_id), Upload(_chunks(b"half done"), "h.txt"))
+        job = await jobs.claim(db_pool, IMPORT_LEASE)
+        assert job is not None
+
+        def die(stage: str) -> None:
+            if stage == "after_live":
+                raise _Died
+
+        with pytest.raises(_Died):
+            await run_import(engine, job, embed_fn=_ok_embed, crash_hook=die)
+
+        assert (await check_index(engine)).ok
+        res = await rebuild_index(engine)
+        assert res.collection == building
+        assert await collections.find_alias_target(client, alias_name) == building
+
+
+@pytest.mark.asyncio
+async def test_documents_imported_during_the_copy_are_caught_up_before_the_lock(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from margin.services.search import rebuild as rebuild_mod
+
+    async with asyncio.timeout(30):
+        client, alias_name, _ = qdrant_env
+        lib_id = await libraries.create(db_pool, f"reb-catch-{uuid4().hex[:6]}")
+        engine = make_engine(db_pool, client, alias_name, tmp_path)
+        monkeypatch.setattr(rebuild_mod, "CATCH_UP_OVERLAP", timedelta(0))
+        real_clean_up = rebuild_mod._remove_stale_versions
+        added = []
+
+        async def clean_up_then_import(build):
+            # After both copy passes, before the switch.
+            await real_clean_up(build)
+            added.append(
+                await _seed_published(db_pool, client, alias_name, tmp_path, lib_id, "late")
+            )
+
+        compared_under_lock = 0
+        real_compare = rebuild_mod._compare_under_lock
+
+        async def counting_compare(build, conn, since):
+            nonlocal compared_under_lock
+            published, _ = await rebuild_mod.fetch_changed_documents_since(conn, since)
+            compared_under_lock += len(published)
+            return await real_compare(build, conn, since)
+
+        monkeypatch.setattr(rebuild_mod, "_remove_stale_versions", clean_up_then_import)
+        monkeypatch.setattr(rebuild_mod, "_compare_under_lock", counting_compare)
+        res = await rebuild_index(engine)
+
+        assert compared_under_lock == 0
+        assert len(await client.retrieve(res.collection, [point_id(added[0].version_id, 0)])) == 1
+
+
+@pytest.mark.asyncio
+async def test_check_names_versions_with_hidden_or_stray_points(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    async with asyncio.timeout(30):
+        client, alias_name, col_name = qdrant_env
+        lib_id = await libraries.create(db_pool, f"reb-name-{uuid4().hex[:6]}")
+        engine = make_engine(db_pool, client, alias_name, tmp_path)
+        hidden = await _seed_published(db_pool, client, alias_name, tmp_path, lib_id, "hidden")
+        stray = await _seed_published(db_pool, client, alias_name, tmp_path, lib_id, "stray")
+        await client.set_payload(
+            col_name, payload={"live": False}, points=[point_id(hidden.version_id, 0)]
+        )
+        # Gone from Postgres with no delete job left to remove the points.
+        await db_pool.execute(
+            "UPDATE documents SET deleted_at = clock_timestamp() WHERE id = $1", stray.document_id
+        )
+
+        result = await check_index(engine)
+
+        assert result.missing_versions == [str(hidden.version_id)]
+        assert result.stray_versions == [str(stray.version_id)]
+        assert not result.ok
+
+
+@pytest.mark.asyncio
+async def test_rebuild_deletes_only_its_own_abandoned_collections(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    async with asyncio.timeout(30):
+        client, alias_name, _ = qdrant_env
+        engine = make_engine(db_pool, client, alias_name, tmp_path)
+        retired, unregistered = f"{alias_name}_70", f"{alias_name}_71"
+        foreign = f"{alias_name}_other_1"
+        for name in (retired, unregistered, foreign):
+            await collections.create_qdrant_collection(client, name)
+        await db_pool.execute(
+            "INSERT INTO index_collections (name, state, profile) "
+            "VALUES ($1, 'retired', $2::jsonb)",
+            retired,
+            json.dumps(collections.expected_profile("nomic-embed-text:latest")),
+        )
+        try:
+            await rebuild_index(engine)
+
+            assert not await client.collection_exists(retired)
+            assert not await client.collection_exists(unregistered)
+            assert await client.collection_exists(foreign)
+        finally:
+            await client.delete_collection(foreign)
+
+
+@pytest.mark.asyncio
+async def test_the_queries_of_a_rebuild_have_indexes(db_pool: asyncpg.Pool) -> None:
+    rows = await db_pool.fetch("SELECT indexname FROM pg_indexes")
+    assert {
+        "documents_published_version_idx",
+        "documents_deleted_at_idx",
+        "versions_created_at_idx",
+        "versions_superseded_at_idx",
+        "versions_importing_idx",
+        "jobs_finished_at_idx",
+    } <= {row["indexname"] for row in rows}
+
+
 @pytest.mark.asyncio
 async def test_rebuild_does_not_delete_points_of_importing_version_before_publish(
     db_pool: asyncpg.Pool,
@@ -412,7 +566,9 @@ async def test_rebuild_does_not_delete_points_of_importing_version_before_publis
 
         async def clean_up_then_publish(conn, version):
             # The import has checked for missing points and not yet set them live.
-            await rebuild_mod._remove_stale_versions(engine, writer, building)
+            await rebuild_mod._remove_stale_versions(
+                rebuild_mod._Build(engine, client, writer, building, noop_report)
+            )
             await orig_publish(conn, version)
 
         writer.publish = clean_up_then_publish  # type: ignore[method-assign]
@@ -442,21 +598,22 @@ async def test_rebuild_finishes_when_documents_are_deleted_during_switch(
             await _seed_published(
                 db_pool, client, alias_name, tmp_path, lib_id, f"delete me {number}"
             )
-            # One for the clean-up before the first attempt and one after each attempt.
-            for number in range(rebuild_mod.MAX_SWITCH_ATTEMPTS + 1)
+            # One before each attempt.
+            for number in range(rebuild_mod.MAX_SWITCH_ATTEMPTS)
         ]
         remaining = list(victims)
-        real_clean_up = rebuild_mod._remove_stale_versions
+        real_catch_up = rebuild_mod._catch_up
 
-        async def clean_up_then_delete(*args):
-            # Runs before every attempt: after this clean-up, before the exclusive lock.
-            await real_clean_up(*args)
+        async def catch_up_then_delete(*args):
+            # Runs before every attempt: after the catch-up, before the exclusive lock.
+            since = await real_catch_up(*args)
             await db_pool.execute(
                 "UPDATE documents SET deleted_at = clock_timestamp() WHERE id = $1",
                 remaining.pop(0).document_id,
             )
+            return since
 
-        monkeypatch.setattr(rebuild_mod, "_remove_stale_versions", clean_up_then_delete)
+        monkeypatch.setattr(rebuild_mod, "_catch_up", catch_up_then_delete)
         res = await rebuild_index(engine)
         gone = victims[0]
         assert (
@@ -500,17 +657,20 @@ async def test_rebuild_repairs_count_mismatch_on_full_pass_before_next_attempt(
             doc.version_id,
         )
 
-        orig_count = rebuild_mod._live_point_count
+        orig_count = rebuild_mod.count_live_points
         calls = 0
 
-        async def delete_point_once(cli, col):
+        async def delete_point_once(cli, col, version_ids=None):
             nonlocal calls
-            calls += 1
-            if calls == 1:
-                await cli.delete(collection_name=col, points_selector=[point_id(doc.version_id, 0)])
-            return await orig_count(cli, col)
+            if version_ids is None:
+                calls += 1
+                if calls == 1:
+                    await cli.delete(
+                        collection_name=col, points_selector=[point_id(doc.version_id, 0)]
+                    )
+            return await orig_count(cli, col, version_ids)
 
-        monkeypatch.setattr(rebuild_mod, "_live_point_count", delete_point_once)
+        monkeypatch.setattr(rebuild_mod, "count_live_points", delete_point_once)
         res = await rebuild_index(engine)
         assert calls >= 2
         assert (

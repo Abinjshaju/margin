@@ -247,7 +247,9 @@ async def accept_upload(engine: Engine, scope: LibraryScope, upload: Upload) -> 
                 with contextlib.suppress(Exception):
                     await tr.rollback()
                 if keep_attempted and accepted is not None:
-                    await engine.files.delete(scope.library_id, accepted.version_id)
+                    # A folder that refused the file may refuse this too; keep the first error.
+                    with contextlib.suppress(OSError):
+                        await engine.files.delete(scope.library_id, accepted.version_id)
                 raise
 
             try:

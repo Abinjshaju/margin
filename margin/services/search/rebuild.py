@@ -1,19 +1,22 @@
-"""Zero-downtime index rebuild and read-only index consistency check."""
+"""Zero-downtime index rebuild: copy, catch up, compare under the lock and switch."""
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from qdrant_client import AsyncQdrantClient, models
+import asyncpg
+from asyncpg.pool import PoolConnectionProxy
+from qdrant_client import AsyncQdrantClient
 
 from margin.engine import Engine
-from margin.imports.importing.common import DocumentDeleted, passages_with_vectors
+from margin.reporting import ReportFn, noop_report
 from margin.services.providers import get_model_name
 from margin.services.search.collections import (
     DEFAULT_VECTOR_SIZE,
@@ -26,12 +29,19 @@ from margin.services.search.collections import (
     set_alias,
 )
 from margin.services.search.qdrant_errors import qdrant_call
-from margin.services.search.qdrant_index import SCROLL_PAGE_SIZE, IndexWriter, VersionTarget
-from margin.storage.locks import lock_document_for_share
+from margin.services.search.qdrant_index import (
+    IndexWriter,
+    VersionTarget,
+    count_live_points,
+    scroll_version_ids,
+)
+from margin.storage.passages import DocumentDeleted, passages_with_vectors
 from margin.storage.rebuild import (
     PublishedVersionRow,
     fetch_changed_documents_since,
+    fetch_importing_version_page,
     fetch_published_page,
+    lock_published_version,
     published_passage_total,
 )
 
@@ -40,20 +50,16 @@ logger = logging.getLogger(__name__)
 REBUILD_LOCK_ID = 7_421_905
 DOC_PAGE_SIZE = 100
 PASSAGE_BATCH_SIZE = 128
+VERSION_BATCH_SIZE = 500
 MAX_SWITCH_ATTEMPTS = 5
-MAX_CHECK_REPORTED = 20
+# Rows stamped before a time was read can commit after it, so every look back reaches further.
+CATCH_UP_OVERLAP = timedelta(minutes=5)
+# Catch-up without the lock ends when a round finds this little, or after this many rounds.
+CATCH_UP_SMALL_ROUND = 100
+MAX_CATCH_UP_ROUNDS = 5
 
-ReportFn = Callable[[str], None]
 CrashHook = Callable[[str], None]
-
-
-def _noop_report(_message: str) -> None:
-    pass
-
-
-def _hit(hook: CrashHook | None, stage: str) -> None:
-    if hook is not None:
-        hook(stage)
+Conn = asyncpg.Connection | PoolConnectionProxy
 
 
 @dataclass(frozen=True)
@@ -65,16 +71,43 @@ class RebuildResult:
 
 
 @dataclass(frozen=True)
-class CheckResult:
-    collection: str
-    checked_versions: int
-    missing_versions: list[str]
-    expected_passages: int
-    actual_passages: int
+class _Build:
+    """The collection being filled and what is needed to switch to it."""
 
-    @property
-    def ok(self) -> bool:
-        return not self.missing_versions and self.expected_passages == self.actual_passages
+    engine: Engine
+    client: AsyncQdrantClient
+    writer: IndexWriter
+    collection: str
+    report: ReportFn
+
+
+@dataclass(frozen=True)
+class _Difference:
+    """Why the new collection can't be switched to yet."""
+
+    to_repair: list[PublishedVersionRow]
+    expected: int
+    actual: int
+
+    def __str__(self) -> str:
+        if self.to_repair:
+            return f"{len(self.to_repair)} version(s) missing points"
+        return f"expected {self.expected} live passages, found {self.actual}"
+
+
+def _hit(hook: CrashHook | None, stage: str) -> None:
+    if hook is not None:
+        hook(stage)
+
+
+def _target(row: PublishedVersionRow) -> VersionTarget:
+    return VersionTarget(
+        library_id=row.library_id,
+        document_id=row.document_id,
+        version_id=row.version_id,
+        access=row.access,
+        passage_count=row.passage_count,
+    )
 
 
 def _parse_profile(raw: Any) -> dict[str, Any]:
@@ -93,370 +126,327 @@ def _check_vector_compatibility(stored: dict[str, Any], expected: dict[str, Any]
         )
 
 
+async def _require_compatible_vectors(conn: Conn, prefix: str, expected: dict[str, Any]) -> None:
+    newest = await conn.fetchrow(
+        "SELECT profile FROM index_collections WHERE starts_with(name, $1) "
+        "ORDER BY created_at DESC LIMIT 1",
+        prefix,
+    )
+    if newest is not None:
+        _check_vector_compatibility(_parse_profile(newest["profile"]), expected)
+
+
+async def _drop_old_collections(
+    conn: Conn, client: AsyncQdrantClient, prefix: str, alias_target: str | None, report: ReportFn
+) -> None:
+    """Delete what an interrupted rebuild left behind: retired and never registered collections."""
+    rows = await conn.fetch(
+        "SELECT name, state FROM index_collections WHERE starts_with(name, $1)", prefix
+    )
+    states = {str(row["name"]): str(row["state"]) for row in rows}
+    ours = re.compile(rf"{re.escape(prefix)}\d+")
+    async with qdrant_call():
+        for collection in (await client.get_collections()).collections:
+            name = collection.name
+            if name == alias_target or not ours.fullmatch(name):
+                continue
+            if states.get(name, "retired") == "retired":
+                await client.delete_collection(name)
+                report(f"Deleted old collection {name}")
+
+
+async def _active_collection(
+    conn: Conn, client: AsyncQdrantClient, prefix: str, alias_target: str | None
+) -> str | None:
+    """Return the collection searches use, retiring a registry row Qdrant no longer has."""
+    row = await follow_existing_alias(conn, prefix, alias_target)
+    if row is None:
+        return None
+    name = str(row["name"])
+    async with qdrant_call():
+        if await client.collection_exists(name):
+            return name
+    await conn.execute("UPDATE index_collections SET state = 'retired' WHERE name = $1", name)
+    return None
+
+
+async def _resumable_collection(
+    conn: Conn, client: AsyncQdrantClient, prefix: str, expected: dict[str, Any]
+) -> str | None:
+    """Return a half-built collection worth continuing; drop one built for other settings."""
+    row = await conn.fetchrow(
+        "SELECT name, profile FROM index_collections "
+        "WHERE state = 'building' AND starts_with(name, $1) "
+        "ORDER BY created_at DESC LIMIT 1",
+        prefix,
+    )
+    if row is None:
+        return None
+    name = str(row["name"])
+    async with qdrant_call():
+        exists = await client.collection_exists(name)
+    if exists and _parse_profile(row["profile"]) == expected:
+        return name
+    await conn.execute("UPDATE index_collections SET state = 'retired' WHERE name = $1", name)
+    if exists:
+        async with qdrant_call():
+            await client.delete_collection(name)
+    return None
+
+
 async def _prepare_building_collection(
     engine: Engine,
     client: AsyncQdrantClient,
-    alias_name: str,
     expected: dict[str, Any],
     report: ReportFn,
-) -> tuple[str, str | None, bool]:
-    prefix = f"{alias_name}_"
-    vector_size = int(expected["vector_size"])
+) -> tuple[str, str | None]:
+    """Return the collection to fill and the one it will replace."""
+    prefix = f"{engine.alias_name}_"
     async with engine.pool.acquire() as conn, conn.transaction():
         await lock_collections_exclusive(conn)
-        alias_target = await find_alias_target(client, alias_name)
-        active_row = await follow_existing_alias(conn, prefix, alias_target)
+        alias_target = await find_alias_target(client, engine.alias_name)
+        retired = await _active_collection(conn, client, prefix, alias_target)
+        await _require_compatible_vectors(conn, prefix, expected)
+        await _drop_old_collections(conn, client, prefix, alias_target, report)
 
-        newest = await conn.fetchrow(
-            "SELECT profile FROM index_collections WHERE starts_with(name, $1) "
-            "ORDER BY created_at DESC LIMIT 1",
-            prefix,
-        )
-        if newest is not None:
-            _check_vector_compatibility(_parse_profile(newest["profile"]), expected)
+        building = await _resumable_collection(conn, client, prefix, expected)
+        if building is not None:
+            report(f"Resuming building collection {building}")
+            return building, retired
 
-        retired_name: str | None = str(active_row["name"]) if active_row is not None else None
-        if retired_name is not None:
-            async with qdrant_call():
-                if not await client.collection_exists(retired_name):
-                    await conn.execute(
-                        "UPDATE index_collections SET state = 'retired' WHERE name = $1",
-                        retired_name,
-                    )
-                    retired_name = None
-
-        building_row = await conn.fetchrow(
-            "SELECT name, profile FROM index_collections "
-            "WHERE state = 'building' AND starts_with(name, $1) "
-            "ORDER BY created_at DESC LIMIT 1",
-            prefix,
-        )
-        if building_row is not None:
-            b_name = str(building_row["name"])
-            b_profile = _parse_profile(building_row["profile"])
-            async with qdrant_call():
-                exists = await client.collection_exists(b_name)
-            if b_profile == expected and exists:
-                report(f"Resuming building collection {b_name}")
-                return b_name, retired_name, True
-            await conn.execute(
-                "UPDATE index_collections SET state = 'retired' WHERE name = $1", b_name
-            )
-            if exists:
-                async with qdrant_call():
-                    await client.delete_collection(b_name)
-
-        new_name = await next_collection_name(conn, client, prefix)
-        await create_qdrant_collection(client, new_name, vector_size)
+        building = await next_collection_name(conn, client, prefix)
+        await create_qdrant_collection(client, building, int(expected["vector_size"]))
         await conn.execute(
             "INSERT INTO index_collections (name, state, profile) "
             "VALUES ($1, 'building', $2::jsonb)",
-            new_name,
+            building,
             json.dumps(expected),
         )
-        report(f"Created building collection {new_name}")
-        return new_name, retired_name, False
+        report(f"Created building collection {building}")
+        return building, retired
 
 
-async def _copy_version_to_collection(
-    engine: Engine,
-    writer: IndexWriter,
-    row: PublishedVersionRow,
-    collection: str,
-) -> int:
-    """Copy missing passages of one published version into `collection` and set live=true."""
+async def _copy_version(build: _Build, row: PublishedVersionRow) -> int:
+    """Copy the missing passages of one still published version and set it live."""
+    writer, collections = build.writer, [build.collection]
+    target = _target(row)
     written = 0
-    async with engine.pool.acquire() as conn, conn.transaction():
-        if not await lock_document_for_share(conn, row.document_id):
+    async with build.engine.pool.acquire() as conn, conn.transaction():
+        if not await lock_published_version(conn, row.document_id, row.version_id):
             return 0
-        current_pub = await conn.fetchval(
-            "SELECT published_version_id FROM documents WHERE id = $1", row.document_id
-        )
-        if current_pub != row.version_id:
-            return 0
-
-        target = VersionTarget(
-            library_id=row.library_id,
-            document_id=row.document_id,
-            version_id=row.version_id,
-            access=row.access,
-            passage_count=row.passage_count,
-        )
-        missing = await writer.missing(conn, target, collections=[collection])
+        missing = await writer.missing(conn, target, collections=collections)
         for start in range(0, len(missing), PASSAGE_BATCH_SIZE):
-            batch_pos = missing[start : start + PASSAGE_BATCH_SIZE]
             try:
                 positions, texts, vecs = await passages_with_vectors(
-                    conn, row.version_id, batch_pos
+                    conn, row.version_id, missing[start : start + PASSAGE_BATCH_SIZE]
                 )
             except DocumentDeleted:
                 return 0
             await writer.write(
-                conn, target, texts, vecs, positions=positions, collections=[collection]
+                conn, target, texts, vecs, positions=positions, collections=collections
             )
             written += len(positions)
-        await writer.publish(conn, target, collections=[collection])
+        await writer.publish(conn, target, collections=collections)
     return written
 
 
-async def _copy_all_published(
-    engine: Engine, writer: IndexWriter, collection: str, report: ReportFn
-) -> tuple[int, int]:
+async def _copy_all_published(build: _Build, report: ReportFn = noop_report) -> tuple[int, int]:
     versions_copied = 0
     passages_copied = 0
     after_id: UUID | None = None
     while True:
-        page = await fetch_published_page(engine.pool, after_id, DOC_PAGE_SIZE)
+        page = await fetch_published_page(build.engine.pool, after_id, DOC_PAGE_SIZE)
         if not page:
-            break
+            return versions_copied, passages_copied
         for row in page:
-            passages_copied += await _copy_version_to_collection(engine, writer, row, collection)
+            passages_copied += await _copy_version(build, row)
             versions_copied += 1
             if versions_copied % 50 == 0:
                 report(f"Copied {versions_copied} versions ({passages_copied} passages)")
         after_id = page[-1].document_id
-    return versions_copied, passages_copied
 
 
-async def _remove_stale_versions(engine: Engine, writer: IndexWriter, collection: str) -> None:
-    """Remove any points in `collection` whose version is no longer published and non-deleted."""
-    assert engine.qdrant is not None
-    client = engine.qdrant
-    offset: int | str | UUID | None = None
-    checked: set[UUID] = set()
+async def _remove_versions(build: _Build, conn: Conn, version_ids: Sequence[UUID]) -> None:
+    for start in range(0, len(version_ids), VERSION_BATCH_SIZE):
+        batch = version_ids[start : start + VERSION_BATCH_SIZE]
+        await build.writer.remove(conn, batch, collections=[build.collection])
+
+
+async def _remove_stale_versions(build: _Build) -> None:
+    """Remove points whose version is neither published nor still being imported."""
     stale: list[UUID] = []
-
-    async with qdrant_call():
-        while True:
-            records, offset = await client.scroll(
-                collection_name=collection,
-                limit=SCROLL_PAGE_SIZE,
-                offset=offset,
-                with_payload=["version_id"],
-                with_vectors=False,
-            )
-            batch_ids: list[UUID] = []
-            for rec in records:
-                if rec.payload and "version_id" in rec.payload:
-                    vid = UUID(str(rec.payload["version_id"]))
-                    if vid not in checked:
-                        checked.add(vid)
-                        batch_ids.append(vid)
-            if batch_ids:
-                keep_rows = await engine.pool.fetch(
-                    """
-                    SELECT v.id AS vid
-                    FROM versions v
-                    JOIN documents d ON d.id = v.document_id
-                    WHERE v.id = ANY($1::uuid[])
-                      AND d.deleted_at IS NULL
-                      AND (d.published_version_id = v.id OR v.state = 'importing')
-                    """,
-                    batch_ids,
-                )
-                keep_set = {r["vid"] for r in keep_rows}
-                stale.extend(vid for vid in batch_ids if vid not in keep_set)
-            if offset is None:
-                break
+    async for batch in scroll_version_ids(build.client, build.collection):
+        rows = await build.engine.pool.fetch(
+            """
+            SELECT v.id AS vid
+            FROM versions v
+            JOIN documents d ON d.id = v.document_id
+            WHERE v.id = ANY($1::uuid[])
+              AND d.deleted_at IS NULL
+              AND (d.published_version_id = v.id OR v.state = 'importing')
+            """,
+            batch,
+        )
+        keep = {r["vid"] for r in rows}
+        stale.extend(vid for vid in batch if vid not in keep)
 
     if stale:
-        async with engine.pool.acquire() as conn, conn.transaction():
-            await writer.remove(conn, stale, collections=[collection])
+        async with build.engine.pool.acquire() as conn, conn.transaction():
+            await _remove_versions(build, conn, stale)
 
 
-async def _live_point_count(client: AsyncQdrantClient, collection: str) -> int:
-    live_filter = models.Filter(
-        must=[models.FieldCondition(key="live", match=models.MatchValue(value=True))]
-    )
-    async with qdrant_call():
-        res = await client.count(collection_name=collection, count_filter=live_filter, exact=True)
-    return int(res.count)
+async def _catch_up(build: _Build, since: datetime) -> datetime:
+    """Apply changes without the lock until few are left; return when the last round began."""
+    for _round in range(MAX_CATCH_UP_ROUNDS):
+        round_started: datetime = await build.engine.pool.fetchval("SELECT clock_timestamp()")
+        published, gone = await fetch_changed_documents_since(
+            build.engine.pool, since - CATCH_UP_OVERLAP
+        )
+        if gone:
+            async with build.engine.pool.acquire() as conn, conn.transaction():
+                await _remove_versions(build, conn, gone)
+        for row in published:
+            await _copy_version(build, row)
+        since = round_started
+        if len(published) + len(gone) <= CATCH_UP_SMALL_ROUND:
+            break
+    return since
 
 
-async def _verify_and_switch(
-    engine: Engine,
-    writer: IndexWriter,
-    client: AsyncQdrantClient,
-    alias_name: str,
-    building_name: str,
-    since_ts: datetime,
-    crash_hook: CrashHook | None,
-    report: ReportFn,
+async def _published_live_points(build: _Build, conn: Conn) -> int:
+    """Count live points without those of imports between "live" and "published"."""
+    total = await count_live_points(build.client, build.collection)
+    after_id: UUID | None = None
+    while True:
+        importing = await fetch_importing_version_page(conn, after_id, VERSION_BATCH_SIZE)
+        if not importing:
+            return total
+        total -= await count_live_points(build.client, build.collection, importing)
+        after_id = importing[-1]
+
+
+async def _compare_under_lock(build: _Build, conn: Conn, since: datetime) -> _Difference | None:
+    """Compare what changed since `since`, then the totals; None means the two agree."""
+    published, gone = await fetch_changed_documents_since(conn, since - CATCH_UP_OVERLAP)
+    await _remove_versions(build, conn, gone)
+    to_repair = [
+        row
+        for row in published
+        if await build.writer.missing(conn, _target(row), collections=[build.collection])
+    ]
+    expected = await published_passage_total(conn)
+    actual = await _published_live_points(build, conn)
+    if not to_repair and expected == actual:
+        return None
+    return _Difference(to_repair, expected, actual)
+
+
+async def _switch_alias(
+    build: _Build, conn: Conn, alias_name: str, crash_hook: CrashHook | None
 ) -> None:
-    prefix = f"{alias_name}_"
-    overlap = timedelta(minutes=5)
+    _hit(crash_hook, "before_alias_switch")
+    alias_target = await find_alias_target(build.client, alias_name)
+    await set_alias(
+        build.client, alias_name, build.collection, replace_existing=alias_target is not None
+    )
+    _hit(crash_hook, "after_alias_switch")
+    await conn.execute(
+        "UPDATE index_collections SET state = 'retired' "
+        "WHERE state = 'active' AND starts_with(name, $1)",
+        f"{alias_name}_",
+    )
+    await conn.execute(
+        "UPDATE index_collections SET state = 'active' WHERE name = $1", build.collection
+    )
+
+
+async def _verify_and_switch(build: _Build, since: datetime, crash_hook: CrashHook | None) -> None:
     for attempt in range(1, MAX_SWITCH_ATTEMPTS + 1):
-        to_repair: list[PublishedVersionRow] = []
-        count_mismatch = False
-        mismatch_detail = ""
-        next_since = since_ts
-
-        async with engine.pool.acquire() as conn, conn.transaction():
+        since = await _catch_up(build, since)
+        async with build.engine.pool.acquire() as conn, conn.transaction():
             await lock_collections_exclusive(conn)
-            published_recent, gone_recent = await fetch_changed_documents_since(
-                conn, since_ts - overlap
-            )
-            if gone_recent:
-                await writer.remove(conn, gone_recent, collections=[building_name])
-
-            for row in published_recent:
-                target = VersionTarget(
-                    library_id=row.library_id,
-                    document_id=row.document_id,
-                    version_id=row.version_id,
-                    access=row.access,
-                    passage_count=row.passage_count,
-                )
-                if await writer.missing(conn, target, collections=[building_name]):
-                    to_repair.append(row)
-
-            expected_total = await published_passage_total(conn)
-            actual_total = await _live_point_count(client, building_name)
-            next_since = await conn.fetchval("SELECT clock_timestamp()")
-
-            if to_repair:
-                mismatch_detail = f"{len(to_repair)} version(s) missing points"
-            elif expected_total != actual_total:
-                count_mismatch = True
-                mismatch_detail = f"expected {expected_total} live passages, found {actual_total}"
-            else:
-                _hit(crash_hook, "before_alias_switch")
-                alias_target = await find_alias_target(client, alias_name)
-                await set_alias(
-                    client,
-                    alias_name,
-                    building_name,
-                    replace_existing=alias_target is not None,
-                )
-                _hit(crash_hook, "after_alias_switch")
-                await conn.execute(
-                    "UPDATE index_collections SET state = 'retired' "
-                    "WHERE state = 'active' AND starts_with(name, $1)",
-                    prefix,
-                )
-                await conn.execute(
-                    "UPDATE index_collections SET state = 'active' WHERE name = $1",
-                    building_name,
-                )
+            locked_at: datetime = await conn.fetchval("SELECT clock_timestamp()")
+            difference = await _compare_under_lock(build, conn, since)
+            if difference is None:
+                await _switch_alias(build, conn, build.engine.alias_name, crash_hook)
                 return
 
-        report(
-            f"Verify mismatch on attempt {attempt}/{MAX_SWITCH_ATTEMPTS}: "
-            f"{mismatch_detail}; repairing"
+        build.report(
+            f"Verify mismatch on attempt {attempt}/{MAX_SWITCH_ATTEMPTS}: {difference}; repairing"
         )
-        since_ts = next_since
-        for row in to_repair:
-            await _copy_version_to_collection(engine, writer, row, building_name)
-        if count_mismatch:
-            await _copy_all_published(engine, writer, building_name, _noop_report)
-        await _remove_stale_versions(engine, writer, building_name)
+        since = locked_at
+        for row in difference.to_repair:
+            await _copy_version(build, row)
+        if not difference.to_repair:
+            await _copy_all_published(build)
+        await _remove_stale_versions(build)
 
     raise RuntimeError(
-        f"Index rebuild refused to switch after {MAX_SWITCH_ATTEMPTS} attempts: {mismatch_detail}"
+        f"Index rebuild refused to switch after {MAX_SWITCH_ATTEMPTS} attempts: {difference}"
     )
+
+
+async def _finish(build: _Build, retired: str | None) -> None:
+    """Prove the alias answers, then delete the collection it left."""
+    alias_name = build.engine.alias_name
+    async with qdrant_call():
+        await build.client.query_points(
+            collection_name=alias_name,
+            query=[0.0] * DEFAULT_VECTOR_SIZE,
+            using="dense",
+            limit=1,
+        )
+    if retired is not None and retired != build.collection:
+        async with qdrant_call():
+            if await build.client.collection_exists(retired):
+                await build.client.delete_collection(retired)
+    build.report(f"Switched alias {alias_name} to {build.collection}")
+
+
+async def _rebuild(engine: Engine, report: ReportFn, crash_hook: CrashHook | None) -> RebuildResult:
+    assert engine.qdrant is not None
+    assert engine.writer is not None
+    expected = expected_profile(get_model_name("embedding"), DEFAULT_VECTOR_SIZE)
+    building, retired = await _prepare_building_collection(engine, engine.qdrant, expected, report)
+    build = _Build(engine, engine.qdrant, engine.writer, building, report)
+    since: datetime = await engine.pool.fetchval("SELECT clock_timestamp()")
+    versions, passages = await _copy_all_published(build, report)
+    await _copy_all_published(build)
+    await _remove_stale_versions(build)
+    await _verify_and_switch(build, since, crash_hook)
+    await _finish(build, retired)
+    return RebuildResult(building, versions, passages, retired)
+
+
+async def _release_rebuild_lock(
+    pool: asyncpg.Pool, lock_conn: PoolConnectionProxy, *, held: bool
+) -> None:
+    """Never raise: a lost connection has dropped the lock, and the real outcome matters more."""
+    try:
+        if held:
+            await lock_conn.execute("SELECT pg_advisory_unlock($1)", REBUILD_LOCK_ID)
+    except Exception:
+        logger.warning("Could not unlock the rebuild lock", exc_info=True)
+    # Release even then: the pool can't close while a connection is checked out.
+    try:
+        await pool.release(lock_conn)
+    except Exception:
+        logger.warning("Could not release the rebuild lock's connection", exc_info=True)
 
 
 async def rebuild_index(
     engine: Engine,
-    report: ReportFn = _noop_report,
+    report: ReportFn = noop_report,
     *,
     crash_hook: CrashHook | None = None,
 ) -> RebuildResult:
     """Rebuild the active Qdrant collection from Postgres without interrupting searches."""
-    assert engine.qdrant is not None
-    assert engine.writer is not None
-    client = engine.qdrant
-    writer = engine.writer
-    alias_name = engine.alias_name
-
     lock_conn = await engine.pool.acquire()
+    held = False
     try:
-        acquired = await lock_conn.fetchval("SELECT pg_try_advisory_lock($1)", REBUILD_LOCK_ID)
-        if not acquired:
+        held = bool(await lock_conn.fetchval("SELECT pg_try_advisory_lock($1)", REBUILD_LOCK_ID))
+        if not held:
             raise RuntimeError("Another index rebuild is already running.")
-        try:
-            model_name = get_model_name("embedding")
-            expected = expected_profile(model_name, DEFAULT_VECTOR_SIZE)
-            building_name, retired_name, resumed = await _prepare_building_collection(
-                engine, client, alias_name, expected, report
-            )
-            since_ts: datetime = await engine.pool.fetchval("SELECT clock_timestamp()")
-            versions_copied, passages_copied = await _copy_all_published(
-                engine, writer, building_name, report
-            )
-            await _copy_all_published(engine, writer, building_name, _noop_report)
-            await _remove_stale_versions(engine, writer, building_name)
-            await _verify_and_switch(
-                engine, writer, client, alias_name, building_name, since_ts, crash_hook, report
-            )
-            async with qdrant_call():
-                await client.query_points(
-                    collection_name=alias_name,
-                    query=[0.0] * DEFAULT_VECTOR_SIZE,
-                    using="dense",
-                    limit=1,
-                )
-            if retired_name is not None and retired_name != building_name:
-                async with qdrant_call():
-                    if await client.collection_exists(retired_name):
-                        await client.delete_collection(retired_name)
-            report(f"Switched alias {alias_name} to {building_name}")
-            return RebuildResult(
-                collection=building_name,
-                versions=versions_copied,
-                passages=passages_copied,
-                retired=retired_name,
-            )
-        finally:
-            await lock_conn.execute("SELECT pg_advisory_unlock($1)", REBUILD_LOCK_ID)
+        return await _rebuild(engine, report, crash_hook)
     finally:
-        await engine.pool.release(lock_conn)
-
-
-async def check_index(engine: Engine, report: ReportFn = _noop_report) -> CheckResult:
-    """Compare published documents in Postgres with the active Qdrant collection."""
-    assert engine.qdrant is not None
-    assert engine.writer is not None
-    client = engine.qdrant
-    writer = engine.writer
-    alias_name = engine.alias_name
-
-    target_col = await find_alias_target(client, alias_name)
-    if target_col is None:
-        raise RuntimeError(f"Search index alias {alias_name!r} is missing.")
-
-    checked = 0
-    missing_versions: list[str] = []
-    after_id: UUID | None = None
-    while True:
-        page = await fetch_published_page(engine.pool, after_id, DOC_PAGE_SIZE)
-        if not page:
-            break
-        for row in page:
-            checked += 1
-            target = VersionTarget(
-                library_id=row.library_id,
-                document_id=row.document_id,
-                version_id=row.version_id,
-                access=row.access,
-                passage_count=row.passage_count,
-            )
-            async with engine.pool.acquire() as conn, conn.transaction():
-                gaps = await writer.missing(conn, target, collections=[target_col])
-            if gaps and len(missing_versions) < MAX_CHECK_REPORTED:
-                missing_versions.append(str(row.version_id))
-        after_id = page[-1].document_id
-
-    expected_total = await published_passage_total(engine.pool)
-    actual_total = await _live_point_count(client, target_col)
-    report(
-        f"Checked {checked} versions in {target_col}: "
-        f"expected {expected_total} passages, found {actual_total}"
-    )
-    return CheckResult(
-        collection=target_col,
-        checked_versions=checked,
-        missing_versions=missing_versions,
-        expected_passages=expected_total,
-        actual_passages=actual_total,
-    )
+        await _release_rebuild_lock(engine.pool, lock_conn, held=held)

@@ -8,9 +8,13 @@ import signal
 import sys
 from pathlib import Path
 
+from margin.cli.output import stderr_report
 from margin.imports.bulk import import_folder
 from margin.settings import Settings
 from margin.startup import open_engine
+
+# What a shell reports for a command ended by Ctrl+C.
+INTERRUPTED_EXIT_CODE = 130
 
 
 def register_import_command(
@@ -26,22 +30,31 @@ def register_import_command(
     )
 
 
-def _stderr_report(message: str) -> None:
-    print(message, file=sys.stderr)
+def _stop_on_first_signal(stop: asyncio.Event) -> None:
+    """Finish the current file on the first signal; let a second one end the process at once."""
+    loop = asyncio.get_running_loop()
+    signals = (signal.SIGINT, signal.SIGTERM)
+
+    def request_stop() -> None:
+        stop.set()
+        for sig in signals:
+            loop.remove_signal_handler(sig)
+            signal.signal(sig, signal.SIG_DFL)
+
+    for sig in signals:
+        loop.add_signal_handler(sig, request_stop)
 
 
 async def handle_import(args: argparse.Namespace, settings: Settings) -> int:
     stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, stop.set)
+    _stop_on_first_signal(stop)
 
     async with open_engine(settings) as engine:
         result = await import_folder(
             engine,
             args.library,
             Path(args.folder),
-            report=_stderr_report,
+            report=stderr_report,
             wait=bool(args.wait),
             stop=stop,
         )
@@ -49,4 +62,6 @@ async def handle_import(args: argparse.Namespace, settings: Settings) -> int:
         print(f"Skipped: {line}", file=sys.stderr)
     for line in result.failed_examples:
         print(f"Failed: {line}", file=sys.stderr)
+    if result.interrupted:
+        return INTERRUPTED_EXIT_CODE
     return 1 if result.failed > 0 else 0

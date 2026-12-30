@@ -36,6 +36,26 @@ CREATE TABLE versions (
     UNIQUE (document_id, number)
 );
 
+-- An index rebuild asks what changed since a time, and which versions are still importing.
+CREATE INDEX documents_published_version_idx
+    ON documents (published_version_id)
+    WHERE published_version_id IS NOT NULL;
+
+CREATE INDEX documents_deleted_at_idx
+    ON documents (deleted_at)
+    WHERE deleted_at IS NOT NULL;
+
+CREATE INDEX versions_created_at_idx
+    ON versions (created_at);
+
+CREATE INDEX versions_superseded_at_idx
+    ON versions (superseded_at)
+    WHERE superseded_at IS NOT NULL;
+
+CREATE INDEX versions_importing_idx
+    ON versions (id)
+    WHERE state = 'importing';
+
 CREATE TABLE passages (
     version_id UUID NOT NULL REFERENCES versions(id) ON DELETE CASCADE,
     position INT NOT NULL,
@@ -79,6 +99,10 @@ CREATE INDEX jobs_claimable_idx
 
 CREATE INDEX jobs_version_idx
     ON jobs (version_id, created_at DESC, id DESC);
+
+CREATE INDEX jobs_finished_at_idx
+    ON jobs (finished_at)
+    WHERE finished_at IS NOT NULL;
 
 CREATE TABLE idempotency_keys (
     library_id UUID NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,

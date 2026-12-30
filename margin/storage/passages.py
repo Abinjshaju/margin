@@ -1,11 +1,13 @@
-"""Scoped passage hydration for published document versions."""
+"""Passage reads: scoped hydration for search, and stored vectors for indexing."""
 
 from __future__ import annotations
 
+import struct
 from collections.abc import Sequence
 from uuid import UUID
 
 import asyncpg
+from asyncpg.pool import PoolConnectionProxy
 
 from margin.scope import LibraryScope
 from margin.services.records import Candidate
@@ -26,6 +28,49 @@ _PASSAGE_VISIBLE_WHERE = """
     AND d.access && $2::text[]
     AND d.published_version_id = v.id
 """
+
+
+class DocumentDeleted(Exception):
+    """The document went away while its passages were being worked on."""
+
+
+def _unpack_vector(raw: bytes) -> list[float]:
+    return list(struct.unpack(f"<{len(raw) // 4}f", raw))
+
+
+async def passages_with_vectors(
+    conn: asyncpg.Connection | PoolConnectionProxy, version_id: UUID, positions: Sequence[int]
+) -> tuple[list[int], list[str], list[list[float]]]:
+    """Return positions, texts and stored vectors; every requested position must exist."""
+    rows = await conn.fetch(
+        """
+        SELECT p.position, p.text, pv.vector
+        FROM passages p
+        JOIN passage_vectors pv
+            ON pv.version_id = p.version_id AND pv.position = p.position
+        WHERE p.version_id = $1 AND p.position = ANY($2::int[])
+        ORDER BY p.position ASC
+        """,
+        version_id,
+        list(positions),
+    )
+    if len(rows) != len(positions):
+        doc_row = await conn.fetchrow(
+            "SELECT d.deleted_at FROM versions v "
+            "JOIN documents d ON d.id = v.document_id WHERE v.id = $1",
+            version_id,
+        )
+        if doc_row is None or doc_row["deleted_at"] is not None:
+            raise DocumentDeleted
+        raise RuntimeError(
+            f"Missing vector(s) for version {version_id}: "
+            f"requested {len(positions)}, found {len(rows)}"
+        )
+    return (
+        [int(r["position"]) for r in rows],
+        [str(r["text"]) for r in rows],
+        [_unpack_vector(bytes(r["vector"])) for r in rows],
+    )
 
 
 def _row_to_candidate(row: asyncpg.Record) -> Candidate:

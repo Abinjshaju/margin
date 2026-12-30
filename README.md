@@ -119,6 +119,7 @@ Start with [the documentation map](docs/README.md), or go directly to:
 | Document | Use it for |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Docker setup, configuration, first run, and teardown |
+| [Operations](docs/operations.md) | Index rebuild and check, and bulk folder import |
 | [Architecture](docs/architecture.md) | Components, search steps and index adapter, model providers and credential scope, request flows, persistence, and boundaries |
 | [Retrieval pipeline](docs/retrieval-pipeline.md) | Why each RAG stage exists and its trade-offs |
 | [API reference](docs/api-reference.md) | HTTP contracts, reranking status, SSE events, and example requests |

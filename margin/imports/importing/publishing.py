@@ -7,17 +7,16 @@ from uuid import UUID
 from margin.engine import Engine
 from margin.imports.importing.common import (
     CrashHook,
-    DocumentDeleted,
     VersionInfo,
     hit_hook,
     locked_doc_tx,
-    passages_with_vectors,
 )
 from margin.imports.importing.indexing import INDEX_BATCH_SIZE, ensure_indexed
 from margin.services.search.qdrant_index import IndexWriter, VersionTarget
 from margin.storage import jobs
 from margin.storage.jobs import ClaimedJob
 from margin.storage.locks import lock_document_for_update
+from margin.storage.passages import DocumentDeleted, passages_with_vectors
 
 
 async def publish_version(

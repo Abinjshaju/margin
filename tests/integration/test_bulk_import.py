@@ -14,7 +14,7 @@ import pytest
 from qdrant_client import AsyncQdrantClient
 
 from margin.errors import StorageFull
-from margin.imports.bulk import _check_entry, import_folder
+from margin.imports.bulk import Rejected, _check_entry, import_folder
 from margin.imports.importing import IMPORT_LEASE, run_import
 from margin.storage import jobs, libraries
 from tests.integration.conftest import make_engine
@@ -39,17 +39,19 @@ def test_cli_help_and_check_entry_offline(tmp_path: Path) -> None:
     folder.mkdir()
     link_out = folder / "escape.txt"
     link_out.symlink_to(outside)
-    assert _check_entry(folder.resolve(), link_out, "escape.txt") == "symlink leads outside folder"
+    assert _check_entry(folder.resolve(), link_out, "escape.txt") == Rejected(
+        "symlink leads outside folder"
+    )
 
     empty = folder / "empty.txt"
     empty.write_bytes(b"")
-    assert _check_entry(folder.resolve(), empty, "empty.txt") == "empty file"
+    assert _check_entry(folder.resolve(), empty, "empty.txt") == Rejected("empty file")
 
     sub_dir = folder / "sub"
     sub_dir.mkdir()
     link_dir = folder / "link_sub"
     link_dir.symlink_to(sub_dir)
-    assert _check_entry(folder.resolve(), link_dir, "link_sub") == "symlink to folder"
+    assert _check_entry(folder.resolve(), link_dir, "link_sub") == Rejected("symlink to folder")
 
 
 @pytest.mark.asyncio

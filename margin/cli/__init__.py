@@ -68,6 +68,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ValueError,
         OSError,
         asyncpg.PostgresError,
+        asyncpg.InterfaceError,
         TimeoutError,
     ) as exc:
         detail = redact_secret(str(exc) or type(exc).__name__, database_url)

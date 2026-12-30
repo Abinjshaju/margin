@@ -7,8 +7,9 @@ This directory is the durable public knowledge base for Margin. It describes the
 ### I want to run the showcase
 
 1. [Getting started](getting-started.md)
-2. [Troubleshooting](troubleshooting.md)
-3. [Security model](security.md)
+2. [Operations and CLI commands](operations.md)
+3. [Troubleshooting](troubleshooting.md)
+4. [Security model](security.md)
 
 ### I want to understand the RAG design
 

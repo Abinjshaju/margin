@@ -9,11 +9,11 @@ from margin.imports.importing.common import (
     CrashHook,
     hit_hook,
     locked_doc_tx,
-    passages_with_vectors,
     set_progress,
 )
 from margin.services.search.qdrant_index import IndexWriter, VersionTarget
 from margin.storage.jobs import ClaimedJob
+from margin.storage.passages import passages_with_vectors
 
 INDEX_BATCH_SIZE = 128
 
