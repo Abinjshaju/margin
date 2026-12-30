@@ -94,7 +94,7 @@ def provenance(
                 "flashrank",
                 "openai",
                 "rank-bm25",
-                "pymupdf",
+                "pypdfium2",
                 "pyarrow",
                 "tokenizers",
             )

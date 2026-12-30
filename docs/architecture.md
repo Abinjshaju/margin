@@ -12,7 +12,7 @@ Nginx + React frontend (:3000)
   │ /api/* on the Compose network
   ▼
 FastAPI backend (:8000)
-  ├─ PyMuPDF4LLM / PyMuPDF
+  ├─ pypdfium2
   ├─ embedded ChromaDB → named Docker volume
   ├─ BM25 in application memory
   ├─ FlashRank ONNX model in application process
@@ -36,7 +36,7 @@ Routes translate HTTP failures but delegate domain work to services.
 
 - `providers.py`: per-job model settings, cached clients, embedding batching/prefixes and collection names.
 - `vector_store.py`: local Chroma paths and model-specific collections.
-- `extraction.py`: page-preserving PDF extraction and the plain-text fallback.
+- `margin/reading/pdf.py`: page-preserving pypdfium2 text extraction with line-end word joins, ligature normalisation, Markdown tables, limits, and safe `UnreadableDocument` reasons.
 - `ingestion.py`: file validation, embedding and indexing.
 - `chunking.py`: page-local character baseline and optional token-bounded chunks.
 - `tokens.py`: cloned untruncated tokenizer, counts and exact prefixes.
@@ -129,8 +129,8 @@ Refreshing the browser clears that UI session.
 2. Nginx enforces a 26 MiB multipart-envelope limit and rate limit.
 3. FastAPI validates the `.pdf` suffix.
 4. Ingestion reads at most 25 MB plus one byte and validates the `%PDF-` signature.
-5. PyMuPDF opens the document.
-6. PyMuPDF4LLM extracts page-scoped Markdown; plain PyMuPDF text is the fallback.
+5. pypdfium2 opens the document.
+6. The reader extracts page-scoped text, joins words split at line ends, normalises ligatures and other control characters, and renders aligned table rows as Markdown.
 7. Pages are chunked without crossing page boundaries.
 8. The configured embedding provider (OpenAI by default) embeds every chunk.
 9. Chroma stores text, embedding, document ID, filename, page, and chunk ID.
@@ -151,7 +151,7 @@ Refreshing the browser clears that UI session.
 
 ## Failure and fallback behavior
 
-- Layout-aware extraction failure falls back to plain text extraction.
+- Encrypted, damaged, or limit-exceeding PDFs return a safe HTTP 400 reason; there is no second PDF library fallback.
 - FlashRank failure logs one warning with exception information, falls back to the RRF order, and reports `reranked=false` to API clients.
 - Empty retrieval returns an explicit no-context answer, including when no API keys are configured.
 - API and stream failures appear as an assistant error message in the UI.

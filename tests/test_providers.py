@@ -305,7 +305,7 @@ def test_ingestion_and_search_use_correct_embedding_kind(monkeypatch):
     )
     index.keyword_search = AsyncMock(return_value=[])
     monkeypatch.setattr(
-        ingestion, "extract_pages", lambda contents: [{"text": "document", "page": 1}]
+        ingestion, "read_pdf", lambda contents, limits: [{"text": "document", "page": 1}]
     )
     monkeypatch.setattr(ingestion, "get_chroma_collection", lambda: None)
     monkeypatch.setattr(ingestion, "ChromaBm25Index", lambda collection, tokenizer: index)
@@ -337,7 +337,7 @@ def test_switching_embedding_model_isolates_indexed_chunks(monkeypatch):
         vector_store, "_chroma_client", SimpleNamespace(get_or_create_collection=get_collection)
     )
     monkeypatch.setattr(
-        ingestion, "extract_pages", lambda contents: [{"page": 1, "text": "old evidence"}]
+        ingestion, "read_pdf", lambda contents, limits: [{"page": 1, "text": "old evidence"}]
     )
     monkeypatch.setattr(ingestion, "embed_texts", AsyncMock(return_value=[[0.1, 0.2]]))
     upload = UploadFile(filename="test.pdf", file=BytesIO(b"%PDF-test"))
