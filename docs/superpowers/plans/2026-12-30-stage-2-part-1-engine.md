@@ -109,15 +109,21 @@ class LibraryScope:
     library_id: UUID
     access: tuple[str, ...] = ("library",)
 
+
 @dataclass(frozen=True)
 class SearchScope:
     library: LibraryScope
-    document_ids: tuple[UUID, ...] | None = None   # None = whole library; () raises ValueError
+    document_ids: tuple[UUID, ...] | None = None  # None = whole library; () raises ValueError
+
 
 class SearchIndex(Protocol):
     async def has_passages(self, scope: SearchScope) -> bool: ...
-    async def dense_search(self, scope: SearchScope, vector: list[float], limit: int) -> list[Candidate]: ...
-    async def keyword_search(self, scope: SearchScope, question: str, limit: int) -> list[Candidate]: ...
+    async def dense_search(
+        self, scope: SearchScope, vector: list[float], limit: int
+    ) -> list[Candidate]: ...
+    async def keyword_search(
+        self, scope: SearchScope, question: str, limit: int
+    ) -> list[Candidate]: ...
     async def document_chunks(self, scope: SearchScope, version_id: str) -> list[Candidate]: ...
 ```
 
