@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import signal
 import sys
 from collections.abc import Awaitable, Callable, Sequence
 from urllib.parse import urlparse
@@ -11,11 +12,18 @@ from uuid import UUID
 
 import asyncpg
 import uvicorn
+from qdrant_client import AsyncQdrantClient
 
+from margin.engine import Engine
 from margin.errors import MarginError, NotFound
+from margin.services.providers import get_model_name
+from margin.services.search.collections import ensure_collection
+from margin.services.search.qdrant_index import IndexWriter
 from margin.settings import Settings
 from margin.storage import keys, libraries
 from margin.storage.database import migrate, open_database
+from margin.storage.files import FileStore
+from margin.worker.loop import run_worker
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -23,6 +31,7 @@ def _build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("serve", help="Start the Margin HTTP API")
+    subparsers.add_parser("worker", help="Run the background import and cleanup worker")
 
     lib_parser = subparsers.add_parser("library", help="Manage document libraries")
     lib_sub = lib_parser.add_subparsers(dest="library_command", required=True)
@@ -109,6 +118,33 @@ def _redact_secret(message: str, database_url: str) -> str:
     return " ".join(message.splitlines())
 
 
+async def _run_worker_cli(settings: Settings) -> int:
+    if not settings.database_url:
+        print("MARGIN_DATABASE_URL is required", file=sys.stderr)
+        return 1
+    pool = await open_database(settings.database_url)
+    client = AsyncQdrantClient(url=settings.qdrant_url)
+    try:
+        await migrate(pool)
+        await ensure_collection(pool, client, embedding_model=get_model_name("embedding"))
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, stop.set)
+        engine = Engine(
+            pool=pool,
+            files=FileStore(settings.data_dir),
+            settings=settings,
+            qdrant=client,
+            writer=IndexWriter(client),
+        )
+        await run_worker(engine, stop)
+        return 0
+    finally:
+        await client.close()
+        await pool.close()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     database_url = ""
@@ -118,6 +154,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "serve":
             uvicorn.run("margin.main:app", host=settings.host, port=settings.port, reload=False)
             return 0
+        if args.command == "worker":
+            return asyncio.run(_run_worker_cli(settings))
         if args.command == "library":
             return asyncio.run(_with_pool(settings, lambda pool: _handle_library(args, pool)))
         if args.command == "key":

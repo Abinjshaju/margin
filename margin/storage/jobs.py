@@ -8,6 +8,9 @@ from datetime import timedelta
 from uuid import UUID
 
 import asyncpg
+from asyncpg.pool import PoolConnectionProxy
+
+Conn = asyncpg.Pool | asyncpg.Connection | PoolConnectionProxy
 
 
 class LostClaim(Exception):
@@ -22,6 +25,7 @@ class ClaimedJob:
     document_id: UUID | None
     version_id: UUID | None
     attempts: int
+    outage_waits: int
     claim: int
     phase: str | None
     done: int
@@ -56,7 +60,7 @@ async def claim(pool: asyncpg.Pool, lease: timedelta) -> ClaimedJob | None:
             WHERE j.id = c.id
             RETURNING
                 j.id, j.library_id, j.kind, j.document_id, j.version_id,
-                j.attempts, j.claim, j.phase, j.done, j.total
+                j.attempts, j.outage_waits, j.claim, j.phase, j.done, j.total
             """,
             lease,
         )
@@ -69,6 +73,7 @@ async def claim(pool: asyncpg.Pool, lease: timedelta) -> ClaimedJob | None:
         document_id=row["document_id"],
         version_id=row["version_id"],
         attempts=int(row["attempts"]),
+        outage_waits=int(row["outage_waits"]),
         claim=int(row["claim"]),
         phase=row["phase"],
         done=int(row["done"]),
@@ -94,7 +99,7 @@ async def renew(pool: asyncpg.Pool, job: ClaimedJob, lease: timedelta) -> bool:
     return row is not None
 
 
-async def require_claim(conn: asyncpg.Connection, job: ClaimedJob) -> None:
+async def require_claim(conn: asyncpg.Connection | PoolConnectionProxy, job: ClaimedJob) -> None:
     row = await conn.fetchrow(
         """
         SELECT claim, state, (lease_until > clock_timestamp()) AS lease_valid
@@ -113,16 +118,25 @@ async def require_claim(conn: asyncpg.Connection, job: ClaimedJob) -> None:
         raise LostClaim(f"Claim {job.claim} for job {job.id} is no longer current")
 
 
-async def retry_later(pool: asyncpg.Pool, job: ClaimedJob, code: str, reason: str) -> bool:
-    delay = retry_delay(job.attempts)
-    row = await pool.fetchrow(
+async def retry_later(
+    conn: Conn,
+    job: ClaimedJob,
+    code: str,
+    reason: str,
+    *,
+    count_outage: bool = False,
+) -> bool:
+    step = (job.outage_waits + 1) if count_outage else max(1, job.attempts - job.outage_waits)
+    delay = retry_delay(step)
+    row = await conn.fetchrow(
         """
         UPDATE jobs
         SET state = 'queued',
             lease_until = NULL,
             run_after = clock_timestamp() + $5::interval,
             reason_code = $3,
-            reason = $4
+            reason = $4,
+            outage_waits = outage_waits + CASE WHEN $6 THEN 1 ELSE 0 END
         WHERE id = $1
           AND claim = $2
           AND state = 'processing'
@@ -134,12 +148,33 @@ async def retry_later(pool: asyncpg.Pool, job: ClaimedJob, code: str, reason: st
         code,
         reason,
         delay,
+        count_outage,
     )
     return row is not None
 
 
-async def fail(pool: asyncpg.Pool, job: ClaimedJob, code: str, reason: str) -> bool:
-    row = await pool.fetchrow(
+async def requeue_on_shutdown(conn: Conn, job: ClaimedJob) -> bool:
+    row = await conn.fetchrow(
+        """
+        UPDATE jobs
+        SET state = 'queued',
+            lease_until = NULL,
+            run_after = clock_timestamp(),
+            attempts = GREATEST(0, attempts - 1)
+        WHERE id = $1
+          AND claim = $2
+          AND state = 'processing'
+          AND lease_until > clock_timestamp()
+        RETURNING id
+        """,
+        job.id,
+        job.claim,
+    )
+    return row is not None
+
+
+async def fail(conn: Conn, job: ClaimedJob, code: str, reason: str) -> bool:
+    row = await conn.fetchrow(
         """
         UPDATE jobs
         SET state = 'failed',
@@ -161,13 +196,15 @@ async def fail(pool: asyncpg.Pool, job: ClaimedJob, code: str, reason: str) -> b
     return row is not None
 
 
-async def finish(pool: asyncpg.Pool, job: ClaimedJob) -> bool:
-    row = await pool.fetchrow(
+async def finish(conn: Conn, job: ClaimedJob) -> bool:
+    row = await conn.fetchrow(
         """
         UPDATE jobs
         SET state = 'ready',
             lease_until = NULL,
-            finished_at = clock_timestamp()
+            finished_at = clock_timestamp(),
+            reason_code = NULL,
+            reason = NULL
         WHERE id = $1
           AND claim = $2
           AND state = 'processing'

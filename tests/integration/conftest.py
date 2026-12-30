@@ -3,17 +3,24 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 from uuid import uuid4
 
 import asyncpg
 import pytest
 import pytest_asyncio
-from qdrant_client import QdrantClient
+from qdrant_client import AsyncQdrantClient, models
 
+from margin.engine import Engine
+from margin.services.search import collections
+from margin.services.search.qdrant_index import IndexWriter
+from margin.settings import Settings
 from margin.storage.database import migrate, open_database
+from margin.storage.files import FileStore
 
 
 def _require_env(name: str) -> str:
@@ -69,6 +76,8 @@ def test_qdrant_prefix() -> Iterator[str]:
     try:
         yield prefix
     finally:
+        from qdrant_client import QdrantClient
+
         client = QdrantClient(url=qdrant_url)
         try:
             for collection in client.get_collections().collections:
@@ -76,6 +85,47 @@ def test_qdrant_prefix() -> Iterator[str]:
                     client.delete_collection(collection.name)
         finally:
             client.close()
+
+
+@pytest_asyncio.fixture
+async def qdrant_env(
+    db_pool: asyncpg.Pool, test_qdrant_prefix: str
+) -> AsyncIterator[tuple[AsyncQdrantClient, str, str]]:
+    url = os.environ["MARGIN_TEST_QDRANT_URL"]
+    alias_name = f"{test_qdrant_prefix}passages"
+    client = AsyncQdrantClient(url=url)
+    try:
+        col_name = await collections.ensure_collection(
+            db_pool, client, embedding_model="nomic-embed-text:latest", alias_name=alias_name
+        )
+        yield client, alias_name, col_name
+    finally:
+        with contextlib.suppress(Exception):
+            await client.update_collection_aliases(
+                change_aliases_operations=[
+                    models.DeleteAliasOperation(
+                        delete_alias=models.DeleteAlias(alias_name=alias_name)
+                    )
+                ]
+            )
+        with contextlib.suppress(Exception):
+            for col in (await client.get_collections()).collections:
+                if col.name.startswith(test_qdrant_prefix):
+                    await client.delete_collection(col.name)
+        await client.close()
+
+
+def make_engine(
+    pool: asyncpg.Pool, client: AsyncQdrantClient, alias_name: str, data_dir: Path
+) -> Engine:
+    return Engine(
+        pool=pool,
+        files=FileStore(data_dir),
+        settings=Settings.from_env(),
+        qdrant=client,
+        writer=IndexWriter(client, alias_name),
+        alias_name=alias_name,
+    )
 
 
 @pytest_asyncio.fixture

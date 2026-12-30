@@ -10,7 +10,6 @@ from uuid import UUID, uuid4
 
 import asyncpg
 import pytest
-import pytest_asyncio
 from qdrant_client import AsyncQdrantClient, models
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
@@ -26,32 +25,6 @@ from margin.services.search.qdrant_index import (
 )
 from margin.services.search.sparse import sparse_query
 from margin.storage import libraries
-
-
-@pytest_asyncio.fixture
-async def qdrant_env(db_pool: asyncpg.Pool, test_qdrant_prefix: str):
-    url = os.environ["MARGIN_TEST_QDRANT_URL"]
-    alias_name = f"{test_qdrant_prefix}passages"
-    client = AsyncQdrantClient(url=url)
-    try:
-        col_name = await collections.ensure_collection(
-            db_pool, client, embedding_model="nomic-embed-text:latest", alias_name=alias_name
-        )
-        yield client, alias_name, col_name
-    finally:
-        with contextlib.suppress(Exception):
-            await client.update_collection_aliases(
-                change_aliases_operations=[
-                    models.DeleteAliasOperation(
-                        delete_alias=models.DeleteAlias(alias_name=alias_name)
-                    )
-                ]
-            )
-        with contextlib.suppress(Exception):
-            for col in (await client.get_collections()).collections:
-                if col.name.startswith(test_qdrant_prefix):
-                    await client.delete_collection(col.name)
-        await client.close()
 
 
 async def _seed_and_index(

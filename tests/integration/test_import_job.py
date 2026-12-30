@@ -1,0 +1,430 @@
+"""Integration tests for import execution, leases, outages, versions, and sweep."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from collections.abc import AsyncIterator
+from datetime import timedelta
+from pathlib import Path
+from uuid import uuid4
+
+import asyncpg
+import httpx
+import openai
+import pytest
+from qdrant_client import AsyncQdrantClient
+
+from margin.imports.accept import Upload, accept_upload
+from margin.imports.run import IMPORT_LEASE, run_import
+from margin.imports.sweep import sweep
+from margin.scope import LibraryScope, SearchScope
+from margin.services import providers
+from margin.services.providers import ModelEndpoint, ModelUnavailable
+from margin.services.search.qdrant_index import QdrantIndex
+from margin.storage import documents, jobs, libraries
+from margin.worker.loop import run_worker
+from tests.integration.conftest import make_engine
+
+
+async def _chunks(data: bytes) -> AsyncIterator[bytes]:
+    yield data
+
+
+async def _ok_embed(texts: list[str], kind: str) -> list[list[float]]:
+    del kind
+    return [[1.0] + [0.0] * 767 for _ in texts]
+
+
+def _make_engine(pool: asyncpg.Pool, client: AsyncQdrantClient, alias_name: str, tmp_path: Path):
+    return make_engine(pool, client, alias_name, tmp_path)
+
+
+@pytest.mark.asyncio
+async def test_paused_worker_changes_nothing_after_losing_its_lease(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"lease-{uuid4().hex[:6]}")
+    engine = _make_engine(db_pool, client, alias_name, tmp_path)
+    accepted = await accept_upload(
+        engine, LibraryScope(lib_id), Upload(_chunks(b"hello world"), "a.txt")
+    )
+
+    old_job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert old_job is not None
+    await db_pool.execute(
+        "UPDATE jobs SET lease_until = clock_timestamp() - interval '5 seconds' WHERE id = $1",
+        old_job.id,
+    )
+    new_job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert new_job is not None and new_job.claim == old_job.claim + 1
+
+    await run_import(engine, old_job, embed_fn=_ok_embed)
+    assert (
+        await db_pool.fetchval("SELECT state FROM jobs WHERE id = $1", accepted.job_id)
+        == "processing"
+    )
+    assert (
+        await db_pool.fetchval(
+            "SELECT published_version_id FROM documents WHERE id = $1", accepted.document_id
+        )
+        is None
+    )
+
+
+@pytest.mark.asyncio
+async def test_model_outage_waits_and_then_finishes(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"outage-{uuid4().hex[:6]}")
+    engine = _make_engine(db_pool, client, alias_name, tmp_path)
+    accepted = await accept_upload(
+        engine, LibraryScope(lib_id), Upload(_chunks(b"outage recovery"), "a.txt")
+    )
+
+    async def failing_embed(_texts: list[str], _kind: str) -> list[list[float]]:
+        raise ModelUnavailable("embedding server down")
+
+    for expected_waits in range(1, 7):
+        job = await jobs.claim(db_pool, IMPORT_LEASE)
+        assert job is not None
+        await run_import(engine, job, embed_fn=failing_embed)
+        row = await db_pool.fetchrow(
+            "SELECT state, outage_waits FROM jobs WHERE id = $1", accepted.job_id
+        )
+        assert row is not None and row["state"] == "queued"
+        assert row["outage_waits"] == expected_waits
+        await db_pool.execute(
+            "UPDATE jobs SET run_after = clock_timestamp() - interval '1 second' WHERE id = $1",
+            accepted.job_id,
+        )
+
+    final_job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert final_job is not None
+    await run_import(engine, final_job, embed_fn=_ok_embed)
+    assert (
+        await db_pool.fetchval("SELECT state FROM jobs WHERE id = $1", accepted.job_id) == "ready"
+    )
+
+
+@pytest.mark.asyncio
+async def test_bad_file_and_failed_new_version_keep_old_one(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"ver-{uuid4().hex[:6]}")
+    scope = LibraryScope(lib_id)
+    engine = _make_engine(db_pool, client, alias_name, tmp_path)
+
+    v1 = await accept_upload(engine, scope, Upload(_chunks(b"good v1"), "doc.txt", source_id="s1"))
+    j1 = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert j1 is not None
+    await run_import(engine, j1, embed_fn=_ok_embed)
+
+    v2 = await accept_upload(
+        engine, scope, Upload(_chunks(b"%PDF-1.4 broken"), "doc.pdf", source_id="s1")
+    )
+    j2 = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert j2 is not None
+    await run_import(engine, j2, embed_fn=_ok_embed)
+
+    assert await db_pool.fetchval("SELECT state FROM jobs WHERE id = $1", v2.job_id) == "failed"
+    assert (
+        await db_pool.fetchval("SELECT state FROM versions WHERE id = $1", v2.version_id)
+        == "failed"
+    )
+    assert (
+        await db_pool.fetchval(
+            "SELECT published_version_id FROM documents WHERE id = $1", v1.document_id
+        )
+        == v1.version_id
+    )
+
+
+@pytest.mark.asyncio
+async def test_newer_version_wins_in_either_finishing_order(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"order-{uuid4().hex[:6]}")
+    scope = LibraryScope(lib_id)
+    engine = _make_engine(db_pool, client, alias_name, tmp_path)
+
+    v1 = await accept_upload(engine, scope, Upload(_chunks(b"v1 text"), "doc.txt", source_id="s1"))
+    v2 = await accept_upload(engine, scope, Upload(_chunks(b"v2 text"), "doc.txt", source_id="s1"))
+
+    j1 = await jobs.claim(db_pool, IMPORT_LEASE)
+    j2 = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert j1 is not None and j2 is not None
+
+    # Finish v2 first, then v1.
+    await run_import(engine, j2, embed_fn=_ok_embed)
+    await run_import(engine, j1, embed_fn=_ok_embed)
+
+    assert (
+        await db_pool.fetchval(
+            "SELECT published_version_id FROM documents WHERE id = $1", v1.document_id
+        )
+        == v2.version_id
+    )
+    assert (
+        await db_pool.fetchval("SELECT state FROM versions WHERE id = $1", v1.version_id)
+        == "superseded"
+    )
+    assert await db_pool.fetchval("SELECT state FROM jobs WHERE id = $1", v1.job_id) == "ready"
+
+
+@pytest.mark.asyncio
+async def test_replaced_file_opens_for_24_hours_then_goes_and_unclaimed_files_sweep(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"sweep-{uuid4().hex[:6]}")
+    scope = LibraryScope(lib_id)
+    engine = _make_engine(db_pool, client, alias_name, tmp_path)
+
+    v1 = await accept_upload(engine, scope, Upload(_chunks(b"old text"), "doc.txt", source_id="s1"))
+    j1 = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert j1 is not None
+    await run_import(engine, j1, embed_fn=_ok_embed)
+
+    v2 = await accept_upload(engine, scope, Upload(_chunks(b"new text"), "doc.txt", source_id="s1"))
+    j2 = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert j2 is not None
+    await run_import(engine, j2, embed_fn=_ok_embed)
+
+    # Immediately after replacement: sweep purges index/passages/vectors, keeps file for 24h.
+    await sweep(engine)
+    assert engine.files.open(lib_id, v1.version_id).is_file()
+    assert (
+        await db_pool.fetchval("SELECT count(*) FROM passages WHERE version_id = $1", v1.version_id)
+        == 0
+    )
+
+    # After 24h: sweep removes file and row of v1.
+    await db_pool.execute(
+        "UPDATE versions SET superseded_at = clock_timestamp() - interval '25 hours' WHERE id = $1",
+        v1.version_id,
+    )
+    orphan_file = tmp_path / "libraries" / str(lib_id) / str(uuid4())
+    orphan_file.write_bytes(b"orphan")
+
+    old_time = os.path.getmtime(orphan_file) - 7200
+    os.utime(orphan_file, (old_time, old_time))
+
+    await sweep(engine)
+    assert not orphan_file.exists()
+    assert await db_pool.fetchval("SELECT 1 FROM versions WHERE id = $1", v1.version_id) is None
+    assert engine.files.open(lib_id, v2.version_id).is_file()
+
+
+@pytest.mark.asyncio
+async def test_worker_stops_cleanly_on_stop_event(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"stop-{uuid4().hex[:6]}")
+    engine = _make_engine(db_pool, client, alias_name, tmp_path)
+    accepted = await accept_upload(
+        engine, LibraryScope(lib_id), Upload(_chunks(b"stop cleanly"), "a.txt")
+    )
+
+    stop = asyncio.Event()
+
+    async def stop_after_embed(texts: list[str], kind: str) -> list[list[float]]:
+        stop.set()
+        return await _ok_embed(texts, kind)
+
+    await run_worker(engine, stop, embed_fn=stop_after_embed)
+    row = await db_pool.fetchrow("SELECT state, attempts FROM jobs WHERE id = $1", accepted.job_id)
+    assert row is not None
+    assert row["state"] == "queued"
+    assert row["attempts"] == 0
+    assert await documents.get(db_pool, LibraryScope(lib_id), accepted.document_id) is not None
+    q_index = QdrantIndex(db_pool, client, alias_name)
+    assert await q_index.has_passages(SearchScope(LibraryScope(lib_id))) is False
+
+
+@pytest.mark.asyncio
+async def test_repeatedly_crashing_job_fails_after_five_expired_leases(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"toomany-{uuid4().hex[:6]}")
+    engine = make_engine(db_pool, client, alias_name, tmp_path)
+    accepted = await accept_upload(
+        engine, LibraryScope(lib_id), Upload(_chunks(b"oom doc"), "oom.txt")
+    )
+
+    await db_pool.execute("UPDATE jobs SET attempts = 5 WHERE id = $1", accepted.job_id)
+    job = await jobs.claim(db_pool, IMPORT_LEASE)
+    assert job is not None and job.attempts == 6
+
+    await run_import(engine, job, embed_fn=_ok_embed)
+    row = await db_pool.fetchrow("SELECT state, reason FROM jobs WHERE id = $1", accepted.job_id)
+    assert row is not None and row["state"] == "failed"
+    assert row["reason"] == "The import stopped unexpectedly too many times."
+
+
+@pytest.mark.asyncio
+async def test_renewal_survives_short_db_error(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from margin.imports.importing import run as run_mod
+
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"renew-{uuid4().hex[:6]}")
+    engine = make_engine(db_pool, client, alias_name, tmp_path)
+    accepted = await accept_upload(
+        engine, LibraryScope(lib_id), Upload(_chunks(b"renew doc"), "a.txt")
+    )
+    job = await jobs.claim(db_pool, timedelta(seconds=2))
+    assert job is not None
+
+    monkeypatch.setattr(run_mod, "LEASE_RENEW_INTERVAL", 0.05)
+    real_renew = jobs.renew
+    calls = 0
+
+    async def flaky_renew(pool, claimed, lease):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise asyncpg.PostgresConnectionError("brief blip")
+        return await real_renew(pool, claimed, lease)
+
+    monkeypatch.setattr(jobs, "renew", flaky_renew)
+
+    async def slow_embed(texts: list[str], kind: str) -> list[list[float]]:
+        await asyncio.sleep(0.15)
+        return await _ok_embed(texts, kind)
+
+    await run_import(engine, job, embed_fn=slow_embed, lease=timedelta(seconds=2))
+    assert calls >= 2
+    assert (
+        await db_pool.fetchval("SELECT state FROM jobs WHERE id = $1", accepted.job_id) == "ready"
+    )
+
+
+@pytest.mark.asyncio
+async def test_worker_survives_claim_db_outage(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from margin.worker import loop as loop_mod
+
+    client, alias_name, _ = qdrant_env
+    engine = make_engine(db_pool, client, alias_name, tmp_path)
+    stop = asyncio.Event()
+    calls = 0
+    real_claim = jobs.claim
+
+    async def flaky_claim(pool, lease):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise asyncpg.PostgresConnectionError("db down")
+        stop.set()
+        return await real_claim(pool, lease)
+
+    monkeypatch.setattr(jobs, "claim", flaky_claim)
+    monkeypatch.setattr(loop_mod, "MAX_ERROR_BACKOFF_SECONDS", 0.05)
+
+    async def fast_wait(ev, _sec):
+        await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(loop_mod, "_wait_for_stop", fast_wait)
+    await run_worker(engine, stop)
+    assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_embedding_404_is_retried_as_model_unavailable(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"e404-{uuid4().hex[:6]}")
+    engine = make_engine(db_pool, client, alias_name, tmp_path)
+    accepted = await accept_upload(
+        engine, LibraryScope(lib_id), Upload(_chunks(b"embed 404"), "a.txt")
+    )
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": {"message": "model not found"}})
+
+    endpoint = ModelEndpoint("http://localhost/v1", "ollama", "missing-model")
+    monkeypatch.setattr(providers, "resolve_endpoint", lambda _job: endpoint)
+
+    async with openai.AsyncOpenAI(
+        api_key="ollama",
+        base_url=endpoint.base_url,
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    ) as oai_client:
+        monkeypatch.setattr(providers, "get_client", lambda _ep: oai_client)
+        job = await jobs.claim(db_pool, IMPORT_LEASE)
+        assert job is not None
+        await run_import(engine, job)
+
+    row = await db_pool.fetchrow(
+        "SELECT state, reason, outage_waits FROM jobs WHERE id = $1", accepted.job_id
+    )
+    assert row is not None
+    assert row["state"] == "queued"
+    assert "404" in row["reason"]
+    assert row["outage_waits"] == 1
+
+
+@pytest.mark.asyncio
+async def test_sweep_purges_failed_version_passages_and_vectors(
+    db_pool: asyncpg.Pool,
+    qdrant_env: tuple[AsyncQdrantClient, str, str],
+    tmp_path: Path,
+) -> None:
+    client, alias_name, _ = qdrant_env
+    lib_id = await libraries.create(db_pool, f"failpurge-{uuid4().hex[:6]}")
+    engine = make_engine(db_pool, client, alias_name, tmp_path)
+    accepted = await accept_upload(
+        engine, LibraryScope(lib_id), Upload(_chunks(b"will fail"), "a.txt")
+    )
+    await db_pool.execute(
+        "INSERT INTO passages (version_id, position, page, text) VALUES ($1, 0, 1, 'x')",
+        accepted.version_id,
+    )
+    await db_pool.execute("UPDATE versions SET state = 'failed' WHERE id = $1", accepted.version_id)
+
+    await sweep(engine)
+    assert (
+        await db_pool.fetchval(
+            "SELECT count(*) FROM passages WHERE version_id = $1", accepted.version_id
+        )
+        == 0
+    )
+    assert (
+        await db_pool.fetchval(
+            "SELECT index_purged FROM versions WHERE id = $1", accepted.version_id
+        )
+        is True
+    )

@@ -9,7 +9,13 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException
-from openai import AsyncOpenAI
+from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpenAI
+
+from margin.errors import ServiceUnavailable
+
+
+class ModelUnavailable(ServiceUnavailable):
+    """Raised when an embedding or chat model endpoint is unreachable or overloaded."""
 
 
 @dataclass(frozen=True)
@@ -74,10 +80,19 @@ async def embed_texts(
     prefix = f"search_{kind}: " if resolved.model.split(":", 1)[0] == "nomic-embed-text" else ""
     embeddings: list[list[float]] = []
     for start in range(0, len(texts), 100):
-        response = await client.embeddings.create(
-            model=resolved.model,
-            input=[prefix + text for text in texts[start : start + 100]],
-        )
+        try:
+            response = await client.embeddings.create(
+                model=resolved.model,
+                input=[prefix + text for text in texts[start : start + 100]],
+            )
+        except (APIConnectionError, APITimeoutError) as exc:
+            raise ModelUnavailable("Embedding model is unavailable") from exc
+        except APIStatusError as exc:
+            if exc.status_code in {401, 403, 404, 429} or exc.status_code >= 500:
+                raise ModelUnavailable(
+                    f"Embedding model is unavailable (HTTP {exc.status_code})"
+                ) from exc
+            raise
         embeddings.extend(item.embedding for item in response.data)
     return embeddings
 

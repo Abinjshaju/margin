@@ -12,7 +12,13 @@ from typing import Literal, TypeVar
 from openai import APIConnectionError, APIStatusError, APITimeoutError
 
 from evals.budget import check_budget
-from margin.services.providers import ModelEndpoint, embed_texts
+from margin.services.providers import (
+    ModelEndpoint,
+    embed_texts,
+)
+from margin.services.providers import (
+    ModelUnavailable as ProviderModelUnavailable,
+)
 
 T = TypeVar("T")
 Kind = Literal["document", "query"]
@@ -27,7 +33,7 @@ async def model_call(operation: Callable[[], Awaitable[T]]) -> T:
         # The shared OpenAI client retries transient failures twice with growing waits:
         # three HTTP attempts total. An outer retry would multiply those attempts.
         return await operation()
-    except (APIConnectionError, APITimeoutError, APIStatusError):
+    except (APIConnectionError, APITimeoutError, APIStatusError, ProviderModelUnavailable):
         raise ModelUnavailable("Model service unavailable; this run can be resumed") from None
 
 
