@@ -1,6 +1,6 @@
 # Margin platform: roadmap
 
-Status: approved · 2026-12-27 · updated 2026-12-29 (Stage 1 results, Stages 1b and 2b added)
+Status: approved · 2026-12-27 · updated 2026-12-30 (Margin as a shared engine for the owner's projects; Stage 2b and the PDF reader change move into Stage 2)
 
 ## Intent
 
@@ -18,7 +18,8 @@ Why: it is the lead portfolio project for landing a well-paid AI engineering job
 
 ## Non-goals
 
-- Hosting many customers in one install, or billing.
+- Hosting many customers in one install, or billing. Several projects of one owner can share an install, each with its own library.
+- A public demo site. The repository and a research article are the public side.
 - Live connectors to Slack, Gmail and similar. The API makes these possible later.
 - Building agents. Agents use Margin through the API or MCP.
 - Proving a billion documents. We publish a plan, not a claim.
@@ -93,7 +94,7 @@ Most wrong answers came from missing part of the evidence, or from failing to us
 **Shows:** you can find out why a RAG system fails and fix the cause.
 
 ### Stage 2: Growing library
-Postgres, Qdrant, a background worker, the core API with API keys, multi-document search and a library screen.
+Postgres, Qdrant, a background worker, the core API with a library and keys per project, multi-document search and a library screen. The PDF reader is replaced here too (see Licences). Design: `2026-12-30-stage-2-growing-library-design.md`.
 **Done when:**
 - The full 500,000+ document EnterpriseRAG-Bench corpus is imported with every document accounted for and no duplicates.
 - Killing the worker mid-import loses nothing.
@@ -105,7 +106,7 @@ Postgres, Qdrant, a background worker, the core API with API keys, multi-documen
 **Shows:** data engineering and a leaderboard-comparable score.
 
 ### Stage 2b: Easy to connect
-A Python client and an MCP server, both using only the public API and its keys. Moved up from Stage 4 so that other apps and AI agents can use Margin early.
+A Python client and an MCP server, both using only the public API and its keys. Built as Part 3 of Stage 2, before the full-corpus import, so that other apps and AI agents can use Margin early.
 **Done when:**
 - A new user can start Margin, add a document and get a cited answer from the Python client by following one short page.
 - An MCP client can search and ask, and gets the same citations as the API.
@@ -115,7 +116,6 @@ A Python client and an MCP server, both using only the public API and its keys. 
 ### Stage 3: File types
 Word, PowerPoint, Excel, HTML, email, images and scanned PDFs through OCR. Unsupported files fail with a clear reason.
 **Done when:** each type has a labelled test set, a published accuracy figure and a citation that opens at the right place.
-**Also:** replace PyMuPDF (see Licences).
 
 ### Stage 4: Production
 Users, groups, document permissions, audit log, webhooks, monitoring, usage limits, backup and restore, upgrades, and a load test.
@@ -144,7 +144,7 @@ Source: https://qdrant.tech/documentation/operations/distributed_deployment/
 
 | Item | Licence | Decision |
 |---|---|---|
-| PyMuPDF (used today) | AGPL-3.0 or paid commercial | Replace before any customer install. Candidates: Docling (MIT), pypdfium2 (BSD/Apache) |
+| PyMuPDF (used today) | AGPL-3.0 or paid commercial | Replace in Stage 2. Candidates: pypdfium2 (BSD/Apache), pdfplumber (MIT), Docling (MIT) |
 | Qdrant, FlashRank | Apache-2.0 | Use |
 | EnterpriseRAG-Bench | MIT | Main benchmark |
 | CUAD | CC BY 4.0 | For contract extraction, later |
