@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useDecodedText } from '../hooks/useDecodedText'
 import { useOriginal } from '../hooks/useOriginal'
 import type { Citation, DocumentInfo } from '../types'
 import { PdfWorkspace } from './PdfWorkspace'
@@ -15,22 +15,11 @@ type Props = {
   onRejectedKey: () => void
 }
 
-function useDecodedText(blob: Blob | null): string | null {
-  const [decoded, setDecoded] = useState<{ blob: Blob; text: string } | null>(null)
-  useEffect(() => {
-    if (!blob) return
-    let current = true
-    // Blob.text() always decodes UTF-8.
-    void blob.text().then((text) => { if (current) setDecoded({ blob, text }) })
-    return () => { current = false }
-  }, [blob])
-  return decoded && decoded.blob === blob ? decoded.text : null
-}
-
 export function PreviewPane({ apiKey, document, versionId, activeCitation, onClearHighlight, onShowCurrent, onRejectedKey }: Props) {
   const state = useOriginal(apiKey, document.id, versionId, onRejectedKey)
-  const isPdf = document.media_type === 'application/pdf'
   const original = state?.original ?? null
+  // A cited older version may be of another type than the current one.
+  const isPdf = original?.blob.type === 'application/pdf'
   const text = useDecodedText(!isPdf && original ? original.blob : null)
 
   if (original && isPdf) {

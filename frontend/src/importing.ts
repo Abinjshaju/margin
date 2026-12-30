@@ -41,10 +41,10 @@ function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-/** Reads until the value is final. Passing failures are retried, not reported. */
+/** Reads until the value is final, waiting between reads. Passing failures are retried, not reported. */
 async function poll<T>(read: () => Promise<T>, isFinal: (value: T) => boolean, signal: AbortSignal): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
-    await wait(pollDelay(attempt), signal)
+    if (attempt > 1) await wait(pollDelay(attempt), signal)
     try {
       const value = await read()
       signal.throwIfAborted()
@@ -75,7 +75,12 @@ export async function importDocument({ key, file, idempotencyKey, signal, onJob 
     onJob(latest)
     return latest
   }
-  const finished = isFinished(job) ? job : await poll(readJob, isFinished, signal)
+  let finished = job
+  if (!isFinished(job)) {
+    // The upload has just answered with the job, so the first read of it waits.
+    await wait(pollDelay(1), signal)
+    finished = await poll(readJob, isFinished, signal)
+  }
   if (finished.status === 'failed') {
     throw new ImportFailed(finished.reason?.message ?? 'The document could not be imported.')
   }

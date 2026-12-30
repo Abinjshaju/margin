@@ -16,18 +16,24 @@ const documentInfo = (status: DocumentInfo['status']): DocumentInfo => ({
 })
 
 /** A server whose job answers follow `jobAnswers`; the last one repeats. */
-function fakeServer(jobAnswers: Array<() => Response>, uploaded: DocumentInfo['status'] = 'importing') {
+function fakeServer(
+  jobAnswers: Array<() => Response>,
+  uploaded: DocumentInfo['status'] = 'importing',
+  documentAnswers: Array<() => Response> = [() => Response.json(documentInfo('ready'))],
+) {
   const polls: number[] = []
+  const reads: number[] = []
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     if (init.method === 'POST') return Response.json({ document: documentInfo(uploaded), job: job() }, { status: 202 })
     if (url.includes('/v1/jobs/')) {
       polls.push(Date.now())
       return jobAnswers[Math.min(polls.length, jobAnswers.length) - 1]()
     }
-    return Response.json(documentInfo('ready'))
+    reads.push(Date.now())
+    return documentAnswers[Math.min(reads.length, documentAnswers.length) - 1]()
   })
   vi.stubGlobal('fetch', fetch)
-  return { polls, fetch }
+  return { polls, reads, fetch }
 }
 
 const answer = (changes: Partial<Job>) => () => Response.json(job(changes))
@@ -61,6 +67,30 @@ describe('importDocument', () => {
 
     const gaps = polls.map((time, index) => time - (polls[index - 1] ?? 0))
     expect(gaps).toEqual([...Array<number>(10).fill(1000), 2000, 3000, 4000, 5000, 5000, 5000])
+    expect(await outcome).toEqual({ value: documentInfo('ready') })
+  })
+
+  it('reads the document as soon as the job is ready', async () => {
+    const { reads } = fakeServer([answer({ status: 'ready' })])
+    const { outcome } = start()
+
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(reads).toEqual([1000])
+    expect(vi.getTimerCount()).toBe(0)
+    expect(await outcome).toEqual({ value: documentInfo('ready') })
+  })
+
+  it('waits between two reads of the document when the first one fails', async () => {
+    const { reads } = fakeServer([answer({ status: 'ready' })], 'importing', [
+      () => new Response('', { status: 503 }),
+      () => Response.json(documentInfo('ready')),
+    ])
+    const { outcome } = start()
+
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(reads).toEqual([1000, 2000])
     expect(await outcome).toEqual({ value: documentInfo('ready') })
   })
 
