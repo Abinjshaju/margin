@@ -39,7 +39,7 @@ class Settings:
     def from_env(cls) -> Settings:
         return cls(
             database_url=os.getenv("MARGIN_DATABASE_URL", "").strip(),
-            qdrant_url=os.getenv("MARGIN_QDRANT_URL", "http://localhost:6333").strip(),
+            qdrant_url=os.getenv("MARGIN_QDRANT_URL", "http://127.0.0.1:6333").strip(),
             data_dir=Path(os.getenv("MARGIN_DATA_DIR", "data").strip() or "data"),
             cors_origins=_cors_origins(),
             host=os.getenv("MARGIN_HOST", "127.0.0.1").strip() or "127.0.0.1",
