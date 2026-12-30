@@ -31,6 +31,9 @@ class Settings:
     cors_origins: tuple[str, ...]
     host: str
     port: int
+    max_queued_imports: int
+    max_disk_gb: int
+    min_free_disk_gb: int
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -41,4 +44,7 @@ class Settings:
             cors_origins=_cors_origins(),
             host=os.getenv("MARGIN_HOST", "127.0.0.1").strip() or "127.0.0.1",
             port=_positive_int("MARGIN_PORT", 8000),
+            max_queued_imports=_positive_int("MARGIN_MAX_QUEUED_IMPORTS", 1000),
+            max_disk_gb=_positive_int("MARGIN_MAX_DISK_GB", 40),
+            min_free_disk_gb=_positive_int("MARGIN_MIN_FREE_DISK_GB", 2),
         )
