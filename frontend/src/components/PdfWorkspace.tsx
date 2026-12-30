@@ -2,13 +2,14 @@ import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, FileText, Minus, Plus } from 'lucide-react'
 import { Document, Page, pdfjs } from 'react-pdf'
 import { pdfNavigationReducer, resolveVisiblePage } from '../pdfNavigation'
-import { renderPdfText } from '../pdfText'
+import { citedText, renderPdfText } from '../pdfText'
 import type { Citation } from '../types'
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
 
 type Props = {
-  file: File
+  /** An object URL of the original. */
+  file: string
   filename: string
   activeCitation: Citation | null
   onClearHighlight: () => void
@@ -19,7 +20,7 @@ export function PdfWorkspace({ file, filename, activeCitation, onClearHighlight 
   const [page, dispatchPage] = useReducer(pdfNavigationReducer, 1)
   const [scale, setScale] = useState(1)
   const viewportRef = useRef<HTMLDivElement>(null)
-  const highlightedSnippet = useMemo(() => activeCitation?.snippet.replace(/^\.\.\.|\.\.\.$/g, '') ?? '', [activeCitation])
+  const highlightedSnippet = useMemo(() => citedText(activeCitation?.snippet ?? ''), [activeCitation])
   const visiblePage = resolveVisiblePage(page, activeCitation)
 
   const clearHighlight = useCallback(() => {

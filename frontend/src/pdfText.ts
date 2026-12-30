@@ -18,13 +18,16 @@ const containsWholeWords = (text: string, phrase: string) => {
   return new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, 'u').test(text)
 }
 
-export function renderPdfText(str: string, citationSnippet: string): string {
-  const escapedText = escapeHtml(str)
+/** A citation's snippet without the dots that mark it as cut. */
+export const citedText = (snippet: string): string => snippet.replace(/^\.\.\.|\.\.\.$/g, '')
+
+/** The highlight rule: whether a piece of the document belongs to the cited snippet. */
+export function isCitedText(str: string, citationSnippet: string): boolean {
   const highlightedSnippet = normalize(citationSnippet)
-  if (!highlightedSnippet) return escapedText
+  if (!highlightedSnippet) return false
 
   const item = normalize(str)
-  if (item.length < MIN_ITEM_LENGTH) return escapedText
+  if (item.length < MIN_ITEM_LENGTH) return false
 
   // PDF.js keeps the hyphen on a line-ending fragment, while citations use the
   // word joined by the reader. Match the fragment without its trailing hyphen.
@@ -42,6 +45,17 @@ export function renderPdfText(str: string, citationSnippet: string): string {
     : highlightedSnippet.includes(item) || coverage >= 0.65
 
   return isCited || matchesJoinedFragment
+}
+
+/** A text file's line can be a whole paragraph, longer than the snippet cited from it. */
+export function isCitedLine(line: string, citationSnippet: string): boolean {
+  const snippet = normalize(citationSnippet)
+  return snippet !== '' && (isCitedText(line, snippet) || normalize(line).includes(snippet))
+}
+
+export function renderPdfText(str: string, citationSnippet: string): string {
+  const escapedText = escapeHtml(str)
+  return isCitedText(str, citationSnippet)
     ? `<mark class="pdf-highlight">${escapedText}</mark>`
     : escapedText
 }

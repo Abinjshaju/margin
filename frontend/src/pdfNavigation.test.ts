@@ -10,6 +10,8 @@ const citationOnPage4: Citation = {
   score: 0.9,
   snippet: 'Revenue grew 30%.',
   document_id: 'doc-1',
+  version_id: 'version-1',
+  source_url: null,
 }
 
 describe('pdfNavigationReducer', () => {

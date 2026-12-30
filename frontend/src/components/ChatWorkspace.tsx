@@ -2,10 +2,11 @@ import { FormEvent, useEffect, useRef, useState } from 'react'
 import { ArrowUp, BookOpen, Check, LoaderCircle, RotateCcw, Sparkles } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { Citation, Message, UploadResult } from '../types'
+import type { Citation, DocumentInfo, Message } from '../types'
+import { ProblemDetail } from './ProblemDetail'
 
 type Props = {
-  document: UploadResult
+  document: DocumentInfo
   messages: Message[]
   onAsk: (question: string) => Promise<void>
   onCitationClick: (citation: Citation) => void
@@ -74,11 +75,11 @@ export function ChatWorkspace({ document, messages, onAsk, onCitationClick, onNe
     <section className="chat-panel" aria-label="Ask your document">
       <header className="chat-header">
         <div><span className="eyebrow"><Sparkles size={12} /> Grounded answers</span><h1>Ask this document</h1></div>
-        <button className="quiet-button" onClick={onNewDocument}><RotateCcw size={14} /> New PDF</button>
+        <button className="quiet-button" onClick={onNewDocument}><RotateCcw size={14} /> New document</button>
       </header>
       <div className="index-status">
         <span><Check size={13} /></span>
-        <p><strong>Ready to search</strong>{document.chunks} evidence passages across {document.pages_processed} pages</p>
+        <p><strong>Ready to search</strong>{document.passages} evidence passages across {document.pages ?? 1} pages</p>
       </div>
       <div className="conversation" aria-live="polite">
         {messages.length === 0 && (
@@ -96,6 +97,7 @@ export function ChatWorkspace({ document, messages, onAsk, onCitationClick, onNe
               <>
                 <AnswerContent content={message.content} citations={message.citations} onCitationClick={onCitationClick} />
                 {message.streaming && <span className="stream-caret" />}
+                {message.problem && <ProblemDetail className="upload-error" problem={message.problem} />}
                 {!!message.citations.length && !message.streaming && (
                   <div className="source-list"><span>Sources</span>{message.citations.map((citation) => (
                     <button key={citation.source_id} onClick={() => onCitationClick(citation)}>
@@ -121,7 +123,7 @@ export function ChatWorkspace({ document, messages, onAsk, onCitationClick, onNe
           disabled={busy}
           aria-label="Question"
         />
-        <div className="composer-footer"><span>Answers cite the uploaded PDF only</span><button disabled={!question.trim() || busy} aria-label="Send question">{busy ? <LoaderCircle className="spin" size={17} /> : <ArrowUp size={17} />}</button></div>
+        <div className="composer-footer"><span>Answers cite the uploaded document only</span><button disabled={!question.trim() || busy} aria-label="Send question">{busy ? <LoaderCircle className="spin" size={17} /> : <ArrowUp size={17} />}</button></div>
       </form>
     </section>
   )
