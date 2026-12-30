@@ -193,8 +193,6 @@ def test_five_matches_in_one_short_doc_still_yields_max_matches_regions(
 
         return SearchResult(items=all_matches[:k], reranked=True, timings_ms={"total": 1.0})
 
-    monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: object())
-    monkeypatch.setattr(retrieval, "ChromaBm25Index", lambda *_a, **_kw: index)
     monkeypatch.setattr(retrieval, "search", fake_search)
     monkeypatch.setattr(
         retrieval.RetrievalConfig,
@@ -302,8 +300,6 @@ def test_expand_off_unchanged(monkeypatch) -> None:
 
         return SearchResult(items=expected, reranked=True, timings_ms={"total": 1.0})
 
-    monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: object())
-    monkeypatch.setattr(retrieval, "ChromaBm25Index", lambda *_a, **_kw: object())
     monkeypatch.setattr(retrieval, "search", fake_search)
     monkeypatch.setattr(retrieval, "expand_matches", fail_expand, raising=False)
     monkeypatch.setattr(

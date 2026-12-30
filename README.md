@@ -136,19 +136,18 @@ Start with [the documentation map](docs/README.md), or go directly to:
 
 ```text
 margin/                  FastAPI application and RAG services
-  main.py                App configuration, middleware, health endpoint
-  routes/                HTTP upload and chat endpoints
+  main.py                App factory, middleware, startup
+  api/                   HTTP routes, key checks, errors, upload parsing, limits
+  imports/ worker/       Upload acceptance and background import and deletion
+  storage/               Postgres, migrations and original files
   reading/               PDF reading boundary (`pdf.py`: pypdfium2 reader, limits, safe errors, pages)
-  services/              PDF ingestion, providers, storage, and generation
-    ingestion.py         Validates uploads and calls `read_pdf`
+  services/              Providers, retrieval, and generation
     chunking.py          Character baseline and token-bounded page chunks
     tokens.py / ranker.py Shared tokenizer counts and FlashRank lifecycle
     providers.py         Per-job model settings, clients, and embeddings
-    vector_store.py      Local Chroma paths and collections
-    records.py           Typed page, indexed chunk, and candidate records
-    search/              Config, index adapter, BM25 cache, keyword tokens, fusion, reranking, pipeline
-    retrieval.py         Application wrapper returning search items
-  models/                Pydantic API contracts
+    records.py           Typed page, indexed chunk, candidate, and citation records
+    search/              Config, index adapters, keyword tokens, fusion, reranking, pipeline
+    retrieval.py         Application wrapper returning search results
 frontend/                Vite + React + TypeScript application
   src/api.ts             Sole frontend/API boundary
   src/components/        Upload, PDF, and chat workspaces
@@ -156,6 +155,7 @@ frontend/                Vite + React + TypeScript application
 tests/                   Security boundary tests and paid RAG benchmark
   evals/                 Offline dataset and metric tests using tiny Parquet fixtures
 evals/                   Stage 1 dataset, search, answer, grading, and report packages
+  chroma/                Single-library Chroma ingestion and retrieval used by evaluation
   dataset/               Pinned dataset loading, manifest, Parquet passes, and sampling
   search/                Index building, embedding cache, execution, comparison, and smoke run
   answers/               Held-out answer generation, citation parsing, and summaries

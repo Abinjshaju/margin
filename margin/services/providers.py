@@ -1,15 +1,16 @@
 """Resolve OpenAI-compatible model providers independently for each job."""
 
-import hashlib
 import os
-import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
 from typing import Literal
 from urllib.parse import urlsplit
 
+import httpx
 from fastapi import HTTPException
-from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpenAI
+from openai import APIError, APIStatusError, AsyncOpenAI
 
 from margin.errors import ServiceUnavailable
 
@@ -70,6 +71,24 @@ def get_client(endpoint: ModelEndpoint) -> AsyncOpenAI:
     return AsyncOpenAI(base_url=endpoint.base_url, api_key=endpoint.api_key)
 
 
+_OUTAGE_STATUSES = frozenset({401, 403, 404, 429})
+
+
+@contextmanager
+def model_errors(role: str) -> Iterator[None]:
+    """Turn an unreachable, refusing or overloaded model into ModelUnavailable."""
+    try:
+        yield
+    except APIStatusError as exc:
+        if exc.status_code in _OUTAGE_STATUSES or exc.status_code >= 500:
+            raise ModelUnavailable(f"{role} is unavailable (HTTP {exc.status_code})") from exc
+        raise
+    # APIError also covers connection errors and an error frame inside a stream;
+    # httpx errors surface unwrapped when a stream breaks while being read.
+    except (APIError, httpx.HTTPError) as exc:
+        raise ModelUnavailable(f"{role} is unavailable") from exc
+
+
 async def embed_texts(
     texts: list[str],
     kind: Literal["document", "query"],
@@ -80,35 +99,10 @@ async def embed_texts(
     prefix = f"search_{kind}: " if resolved.model.split(":", 1)[0] == "nomic-embed-text" else ""
     embeddings: list[list[float]] = []
     for start in range(0, len(texts), 100):
-        try:
+        with model_errors("Embedding model"):
             response = await client.embeddings.create(
                 model=resolved.model,
                 input=[prefix + text for text in texts[start : start + 100]],
             )
-        except (APIConnectionError, APITimeoutError) as exc:
-            raise ModelUnavailable("Embedding model is unavailable") from exc
-        except APIStatusError as exc:
-            if exc.status_code in {401, 403, 404, 429} or exc.status_code >= 500:
-                raise ModelUnavailable(
-                    f"Embedding model is unavailable (HTTP {exc.status_code})"
-                ) from exc
-            raise
         embeddings.extend(item.embedding for item in response.data)
     return embeddings
-
-
-def collection_name(model: str) -> str:
-    """Keep the existing default index and isolate other embedding models."""
-    if model == "nomic-embed-text:latest":
-        model = "nomic-embed-text"
-    if model == "text-embedding-3-small":
-        return "margin_documents"
-    if re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", model) and len(model) <= 46:
-        return f"margin_documents_{model}"
-    slug = re.sub(r"[^a-z0-9]+", "-", model.lower()).strip("-")
-    if not slug:
-        digest = hashlib.sha256(model.encode("utf-8")).hexdigest()[:12]
-        return f"margin_documents__{digest}"
-    bounded_slug = slug[:37].rstrip("-")
-    digest = hashlib.sha256(model.encode("utf-8")).hexdigest()[:8]
-    return f"margin_documents_{bounded_slug}_{digest}"

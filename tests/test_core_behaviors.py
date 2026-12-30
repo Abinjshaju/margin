@@ -1,9 +1,9 @@
 import tomllib
 from pathlib import Path
 
+from evals.chroma.store import get_chroma_path
 from margin.services.chunking import chunk_text
 from margin.services.generation import _evidence_snippet, _prepare_grounded_request
-from margin.services.vector_store import get_chroma_path
 
 ROOT = Path(__file__).resolve().parents[1]
 

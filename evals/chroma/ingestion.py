@@ -1,19 +1,29 @@
+"""PDF upload into the Chroma collection."""
+
 from __future__ import annotations
 
 import uuid
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
+from pydantic import BaseModel
 
-from margin.models.schemas import DocumentUploadResponse
+from evals.chroma.store import get_chroma_collection
 from margin.reading import PdfLimits, UnreadableDocument, read_pdf
 from margin.services.chunking import chunk_text
 from margin.services.providers import embed_texts
 from margin.services.records import IndexedChunk, Page
 from margin.services.search import ChromaBm25Index, RetrievalConfig
-from margin.services.vector_store import get_chroma_collection
 
 MAX_PDF_BYTES = 25 * 1024 * 1024
+
+
+class DocumentUploadResponse(BaseModel):
+    document_id: str
+    filename: str
+    chunks: int
+    pages_processed: int
+    status: str
 
 
 def _validated_pdf_filename(filename: str | None, contents: bytes) -> str:

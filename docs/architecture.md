@@ -13,8 +13,8 @@ Nginx + React frontend (:3000)
   ▼
 FastAPI backend (:8000)
   ├─ pypdfium2
-  ├─ embedded ChromaDB → named Docker volume
-  ├─ BM25 in application memory
+  ├─ Postgres, Qdrant and the original files
+  ├─ (the worker process imports and deletes documents)
   ├─ FlashRank ONNX model in application process
   └─ OpenAI-compatible APIs → independent embedding and chat providers
 ```
@@ -25,19 +25,15 @@ Nginx serves built frontend assets and proxies `/api/` to the backend. FastAPI d
 
 ### HTTP layer
 
-- `margin/main.py`: FastAPI construction, constrained CORS, metadata, and `/health`.
-- `margin/routes/documents.py`: multipart PDF upload boundary.
-- `margin/routes/chat.py`: synchronous JSON answers and SSE streaming answers.
-- `margin/models/schemas.py`: request/response validation and citation contracts.
+- `margin/main.py`: `create_app(settings)`, middleware and lifespan. `margin/startup.py` opens the Engine (Postgres pool, migrations, Qdrant collection); if either database is down the process ends with one line.
+- `margin/api/`: `documents`, `jobs`, `search`, `answers` and `health` routes; `auth.py` takes the library from the key; `errors.py` gives every failure one shape; `upload.py` streams multipart bodies under a size limit; `limits.py` bounds concurrent answers and searches; `middleware.py` adds request IDs.
 
-Routes translate HTTP failures but delegate domain work to services.
+Routes translate HTTP but delegate domain work to `imports/`, `services/` and `storage/`. See the [API reference](api-reference.md).
 
 ### Service layer
 
-- `providers.py`: per-job model settings, cached clients, embedding batching/prefixes and collection names.
-- `vector_store.py`: local Chroma paths and model-specific collections.
+- `providers.py`: per-job model settings, cached clients, embedding batching/prefixes and model outage errors.
 - `margin/reading/pdf.py`: page-preserving pypdfium2 text extraction with line-end word joins, ligature normalisation, Markdown tables, limits, and safe `UnreadableDocument` reasons.
-- `ingestion.py`: file validation, embedding and indexing.
 - `chunking.py`: page-local character baseline and optional token-bounded chunks.
 - `tokens.py`: cloned untruncated tokenizer, counts and exact prefixes.
 - `ranker.py`: shared FlashRank model lifecycle.
@@ -49,13 +45,12 @@ Routes translate HTTP failures but delegate domain work to services.
 - `search/fusion.py`: pure reciprocal rank fusion.
 - `search/reranking.py`: FlashRank scoring and existing fused-order fallback.
 - `search/pipeline.py`: search coordination, reranking status and stage timings.
-- `retrieval.py`: `retrieve` returns search items/status/timings for chat routes; the four-parameter `retrieve_context` wrapper still returns only items.
+- `retrieval.py`: `retrieve` returns search items/status/timings for the answers route.
 - `generation.py`: prompt construction, citation metadata, LLM generation, and SSE formatting.
 
 The public search contracts (`RetrievalConfig`, `SearchIndex`, `ChromaBm25Index`,
 `SearchResult`, `search`) are exported from `margin.services.search`. Callers that
-need explicit configuration use `search`; the application wrapper retains its
-original four parameters. Chunking uses `chunk_text` in `chunking.py`; the app defaults to `chars-4000` via `RetrievalConfig.app_default()`.
+need explicit configuration use `search`, as the search route does. Chunking uses `chunk_text` in `chunking.py`; the app defaults to `chars-4000` via `RetrievalConfig.app_default()`.
 
 Ingestion builds chunk records with text, document ID, filename, 1-indexed page
 and chunk ID, then writes them through the index adapter. The adapter depends on
@@ -69,7 +64,7 @@ construct BM25. The application uses `RetrievalConfig.app_default()` (`chars-400
 `reranked` is `True` on reranking success, `False` on reranking failure with the
 existing fused-order fallback, and `None` when reranking is off or unnecessary.
 Timings are internal milliseconds for embedding, dense search, keyword search,
-fusion, reranking and total time. Chat JSON always includes `reranked`; streams
+fusion, reranking and total time. Answer JSON always includes `reranked`; streams
 start with a `retrieval` event carrying the same status before citations.
 
 ### Model providers
@@ -100,9 +95,9 @@ time and clients are cached per resolved endpoint. See
 
 ### State
 
-Chroma persists under `data/chroma` in source development and `/app/data/chroma` in Docker. The Compose named volume survives container recreation. There is no relational application database, user table, conversation store, or document ownership model.
+The API keeps libraries, keys, documents, versions, jobs and passages in Postgres, vectors in Qdrant, and original files under `MARGIN_DATA_DIR`. There is no user table or conversation store.
 
-The default embedding model (`text-embedding-3-small`) retains the
+Evaluation still uses a Chroma index under `data/chroma` (`evals/chroma/`). The default embedding model (`text-embedding-3-small`) retains the
 `margin_documents` collection, and `nomic-embed-text:latest` aliases
 `nomic-embed-text`. Plain lowercase alphanumeric/single-hyphen model IDs (up to
 46 characters) use `margin_documents_<model>`. Any other model ID uses
@@ -125,37 +120,37 @@ Refreshing the browser clears that UI session.
 
 ## Upload sequence
 
-1. Browser sends multipart `POST /api/documents`.
+1. Browser sends multipart `POST /api/v1/documents`.
 2. Nginx enforces a 26 MiB multipart-envelope limit and rate limit.
-3. FastAPI validates the `.pdf` suffix.
-4. Ingestion reads at most 25 MB plus one byte and validates the `%PDF-` signature.
-5. pypdfium2 opens the document.
+3. The API refuses a body over 25 MB plus 64 KB and unknown form fields.
+4. `accept_upload` stages the file in chunks, checks its type by name and leading bytes, and records the document, version and job. The reply is `202`.
+5. The worker claims the job and reads the file in a sandboxed subprocess; PDFs go through pypdfium2.
 6. The reader extracts page-scoped text, joins words split at line ends, normalises ligatures and other control characters, and renders aligned table rows as Markdown.
 7. Pages are chunked without crossing page boundaries.
 8. The configured embedding provider (OpenAI by default) embeds every chunk.
-9. Chroma stores text, embedding, document ID, filename, page, and chunk ID.
-10. The API returns a document ID and indexing statistics.
+9. Passages go to Postgres and vectors to Qdrant.
+10. The version is published, and the client's job poll reports `ready`.
 
 ## Question sequence
 
-1. Browser sends the question, `document_id`, and `k` (default `8` matching places).
-2. Pydantic bounds question length and result count (`1`–`20`).
+1. Browser sends the question, `document_ids`, and `limit` (default `8` matching places) to `POST /v1/answers`.
+2. Pydantic bounds question length and result count (`1`–`20`), and every listed document must belong to the key's library and be published.
 3. On a non-empty index, `plan_searches` sends the question to the configured chat provider once more (with `temperature=0`, `seed=1`, up to 400 output tokens, 10 s timeout; set `MARGIN_PLAN_REASONING_EFFORT=none` for local thinking models) to plan 2–4 short search queries, falling back to the original question alone on any failure.
 4. The configured embedding provider (OpenAI by default) embeds the question and planned queries.
-5. For each query, Chroma returns dense candidates and BM25 ranks stored chunks (all filtered to `document_id` when supplied), RRF merges them, and FlashRank reranks up to 25 candidates; `search_in_steps` merges the lists by weighted rank (`weight / (10 + rank)`, weight 2 for the original question).
+5. For each query, Qdrant returns dense and keyword candidates (filtered to the library and to `document_ids` when supplied), RRF merges them, and FlashRank reranks up to 25 candidates; `search_in_steps` merges the lists by weighted rank (`weight / (10 + rank)`, weight 2 for the original question).
 6. `expand_matches` grows up to `k` distinct regions with neighbouring same-document passages (up to 3,500 tokens per region, merging same-page passages into one numbered source per page, up to `MARGIN_PROMPT_TOKENS` = `12,500` prompt tokens by default). Local models need about `16,384` tokens of context or a lower `MARGIN_PROMPT_TOKENS`.
 7. Generation formats numbered sources and sends them to the chat model. Each question makes one extra short chat call for planning and may cost a little more on paid providers and take longer.
-8. `/chat/stream` emits retrieval status, citations, deltas, and completion as SSE events.
+8. With `stream`, the route emits retrieval status, citations, deltas, and completion as SSE events.
 9. React renders Markdown and replaces citation references with interactive controls.
 10. PDF.js opens the cited page and highlights text-layer fragments matching the source snippet.
 
 ## Failure and fallback behavior
 
-- Encrypted, damaged, or limit-exceeding PDFs return a safe HTTP 400 reason; there is no second PDF library fallback.
+- Encrypted, damaged, or limit-exceeding PDFs fail their import job with a safe reason; there is no second PDF library fallback.
 - FlashRank failure logs one warning with exception information, falls back to the RRF order, and reports `reranked=false` to API clients.
 - Empty retrieval returns an explicit no-context answer, including when no API keys are configured.
 - API and stream failures appear as an assistant error message in the UI.
-- Chroma is local; volume loss means indexed content must be uploaded again.
+- A model outage is a `503` (or an `error` event mid-stream); a planning outage falls back to the plain question.
 
 ## Deliberate separation
 
@@ -163,6 +158,6 @@ Refreshing the browser clears that UI session.
 - Nginx owns static delivery, same-origin proxying, SSE proxy behavior, and basic HTTP controls.
 - FastAPI owns contracts and RAG orchestration.
 - The configured embedding and chat providers (OpenAI by default) own embedding and generation inference.
-- Chroma owns local vector persistence.
+- Postgres and Qdrant own persistence.
 
 This separation allows the frontend to become a submodule or independent repository later without changing the API design.

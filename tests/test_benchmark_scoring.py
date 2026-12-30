@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from eval_benchmark import BenchmarkCase, cited_source_pages, score_benchmark_case
-from margin.models.schemas import CitationReference
+from margin.services.records import CitationReference
 
 
 def _citation(source_id: int, page: int) -> CitationReference:

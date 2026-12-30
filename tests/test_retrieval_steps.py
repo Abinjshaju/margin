@@ -9,8 +9,10 @@ from uuid import UUID
 import chromadb
 import pytest
 
+from evals.chroma import app as chroma_app
+from evals.chroma import ingestion
 from margin.scope import LibraryScope, SearchScope
-from margin.services import ingestion, retrieval
+from margin.services import retrieval
 from margin.services.search import (
     ChromaBm25Index,
     RetrievalConfig,
@@ -191,14 +193,14 @@ def test_configured_candidate_limit_reaches_both_searches():
 def test_public_wrapper_maps_reranker_flag_and_returns_only_items(monkeypatch):
     import inspect
 
-    assert list(inspect.signature(retrieval.retrieve_context).parameters) == [
+    assert list(inspect.signature(chroma_app.retrieve_context).parameters) == [
         "question",
         "k",
         "document_id",
         "use_reranker",
     ]
     collection = FakeCollection()
-    monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: collection)
+    monkeypatch.setattr(chroma_app, "get_chroma_collection", lambda: collection)
     monkeypatch.setattr(
         retrieval.RetrievalConfig,
         "app_default",
@@ -206,7 +208,7 @@ def test_public_wrapper_maps_reranker_flag_and_returns_only_items(monkeypatch):
     )
     search_mock = AsyncMock(return_value=SearchResult([item(1)], None, {}))
     monkeypatch.setattr(retrieval, "search", search_mock)
-    result = asyncio.run(retrieval.retrieve_context("question", use_reranker=False))
+    result = asyncio.run(chroma_app.retrieve_context("question", use_reranker=False))
     assert result == [item(1)]
     arguments = search_mock.call_args
     config = arguments.kwargs.get("config") or arguments.args[3]

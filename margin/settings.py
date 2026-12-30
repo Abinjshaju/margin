@@ -34,6 +34,8 @@ class Settings:
     max_queued_imports: int
     max_disk_gb: int
     min_free_disk_gb: int
+    max_concurrent_answers: int = 4
+    max_concurrent_searches: int = 8
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -47,4 +49,6 @@ class Settings:
             max_queued_imports=_positive_int("MARGIN_MAX_QUEUED_IMPORTS", 1000),
             max_disk_gb=_positive_int("MARGIN_MAX_DISK_GB", 40),
             min_free_disk_gb=_positive_int("MARGIN_MIN_FREE_DISK_GB", 2),
+            max_concurrent_answers=_positive_int("MARGIN_MAX_CONCURRENT_ANSWERS", 4),
+            max_concurrent_searches=_positive_int("MARGIN_MAX_CONCURRENT_SEARCHES", 8),
         )

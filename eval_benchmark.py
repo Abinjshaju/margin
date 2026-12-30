@@ -19,9 +19,9 @@ from typing import TypedDict
 from dotenv import load_dotenv
 from fastapi import UploadFile
 
-from margin.models.schemas import ChatRequest, CitationReference
-from margin.routes.chat import chat
-from margin.services.ingestion import process_document
+from evals.chroma.chat import chat
+from evals.chroma.ingestion import process_document
+from margin.services.records import CitationReference
 
 load_dotenv()
 
@@ -180,8 +180,7 @@ async def run_evaluation() -> None:
     total_count = len(BENCHMARK_CASES)
 
     for idx, case in enumerate(BENCHMARK_CASES, start=1):
-        req = ChatRequest(question=case["question"], k=5, document_id=document_id)
-        res = await chat(req)
+        res = await chat(case["question"], 5, document_id)
         outcome = score_benchmark_case(case, res.answer, res.citations)
         if outcome.passed:
             passed_count += 1

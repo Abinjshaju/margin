@@ -5,9 +5,8 @@ from dotenv import load_dotenv
 from fastapi import UploadFile
 
 from eval_benchmark import cited_source_pages
-from margin.models.schemas import ChatRequest
-from margin.routes.chat import chat
-from margin.services.ingestion import process_document
+from evals.chroma.chat import chat
+from evals.chroma.ingestion import process_document
 
 load_dotenv()
 
@@ -31,7 +30,7 @@ def ensure_indexed():
 
 
 async def ask(question: str, document_id: str):
-    return await chat(ChatRequest(question=question, k=5, document_id=document_id))
+    return await chat(question, 5, document_id)
 
 
 def cited_pages(response):

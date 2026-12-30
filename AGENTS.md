@@ -15,10 +15,13 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 ## Repository boundaries
 
 - `margin/`: FastAPI and RAG implementation.
+- `margin/api/`: HTTP routes, key checks, error bodies, upload parsing and concurrency limits.
+- `margin/startup.py`: the one place that opens the Engine (Postgres, migrations, Qdrant).
+- `margin/imports/`, `margin/worker/`, `margin/storage/`: upload acceptance, background import and deletion, and Postgres and file storage.
+- `tests/test_api_contract.py`, `tests/integration/test_api_*.py`, `test_isolation.py`: API rules without and with the test databases; every new route must be added to `test_isolation.py`.
 - `margin/services/providers.py`: model settings, clients and embeddings.
-- `margin/services/vector_store.py`: local Chroma paths and collections.
+- `evals/chroma/`: the earlier single-library Chroma ingestion and retrieval, used only by evaluation.
 - `margin/reading/pdf.py`: page-preserving pypdfium2 PDF extraction with line-end word joins, ligature normalisation, and Markdown tables.
-- `margin/services/ingestion.py`: validation, embedding and indexing.
 - `margin/services/chunking.py`: `chunk_text` character baseline and token options; app defaults to `chars-4000` via `RetrievalConfig.app_default()`.
 - `margin/services/tokens.py`, `ranker.py`: cloned untruncated tokenizer and shared FlashRank lifecycle.
 - `tests/test_chunking.py`: offline token limits, Unicode, tables and reranking budgets.
@@ -27,7 +30,7 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `tests/test_bm25_cache.py`: offline BM25 cache reuse, invalidation, eviction and concurrency tests.
 - `margin/services/search/keywords.py`: whitespace baseline and optional normalized keyword matching (app defaults to `whitespace` via `RetrievalConfig.app_default()`).
 - `tests/test_keyword_tokens.py`: offline keyword rules, empty inputs and index matching.
-- `margin/services/retrieval.py`: `retrieve` returns search results for routes; four-parameter `retrieve_context` returns only items.
+- `margin/services/retrieval.py`: `retrieve` returns search results for the answers route.
 - `margin/services/records.py`: typed page, indexed chunk and candidate contracts.
 - `frontend/`: independent React application; communicate through `frontend/src/api.ts`.
 - `evals/`: pinned dataset preparation, document metrics, resumable search runner, answer generation and offline smoke.

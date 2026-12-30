@@ -7,14 +7,10 @@ from unittest.mock import AsyncMock, Mock
 from uuid import UUID
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
-from margin.models.schemas import ChatResponse, CitationReference
-from margin.routes import chat as chat_routes
+from evals.chroma import app as chroma_app
 from margin.scope import LibraryScope, SearchScope
 from margin.services import generation, retrieval
-from margin.services.providers import ModelEndpoint
 from margin.services.records import Candidate
 from margin.services.search import RetrievalConfig, SearchResult, reranking, search
 from margin.services.search.fusion import reciprocal_rank_fusion
@@ -97,23 +93,19 @@ def test_unneeded_reranking_reports_none_without_loading_or_warning(
     factory.assert_not_called()
 
 
-def test_chat_schema_includes_null_status_by_default() -> None:
-    assert ChatResponse(answer="No context").model_dump()["reranked"] is None
-
-
 def test_retrieve_exposes_search_result_and_keeps_request_scope(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     expected = SearchResult([candidate(0)], False, {"total": 1.0})
     search_mock = AsyncMock(return_value=expected)
     monkeypatch.setattr(retrieval, "search", search_mock)
-    monkeypatch.setattr(retrieval, "get_chroma_collection", Mock())
+    monkeypatch.setattr(chroma_app, "get_chroma_collection", Mock())
     monkeypatch.setattr(
         retrieval.RetrievalConfig,
         "app_default",
         classmethod(lambda cls: cls.baseline()),
     )
-    scope, index = retrieval.scope_and_index_for_document("doc-1", "whitespace")
+    scope, index = chroma_app.scope_and_index_for_document("doc-1", "whitespace")
     result = asyncio.run(retrieval.retrieve("question", scope, index, k=3, use_reranker=False))
     assert result is expected
     arguments = search_mock.call_args.args
@@ -124,62 +116,12 @@ def test_retrieve_exposes_search_result_and_keeps_request_scope(
 def test_retrieve_context_returns_only_retrieve_items(monkeypatch: pytest.MonkeyPatch) -> None:
     result = SearchResult([candidate(0)], False, {})
     retrieve_mock = AsyncMock(return_value=result)
-    monkeypatch.setattr(retrieval, "retrieve", retrieve_mock)
-    monkeypatch.setattr(retrieval, "get_chroma_collection", Mock())
-    assert asyncio.run(retrieval.retrieve_context("question", 3, "doc-1", False)) is result.items
+    monkeypatch.setattr(chroma_app, "retrieve", retrieve_mock)
+    monkeypatch.setattr(chroma_app, "get_chroma_collection", Mock())
+    assert asyncio.run(chroma_app.retrieve_context("question", 3, "doc-1", False)) is result.items
     assert retrieve_mock.await_args is not None
     assert retrieve_mock.await_args.args[0] == "question"
     assert retrieve_mock.await_args.kwargs == {"k": 3, "use_reranker": False}
-
-
-@pytest.fixture
-def client() -> TestClient:
-    app = FastAPI()
-    app.include_router(chat_routes.router)
-    return TestClient(app)
-
-
-def stub_retrieval(
-    monkeypatch: pytest.MonkeyPatch, items: list[Candidate], status: bool | None
-) -> AsyncMock:
-    # Exercise both routes through the real retrieval facade with offline search results.
-    search_mock = AsyncMock(return_value=SearchResult(items, status, {}))
-    monkeypatch.setattr(retrieval, "search", search_mock)
-    monkeypatch.setattr(retrieval, "get_chroma_collection", Mock())
-    monkeypatch.setattr(
-        retrieval.RetrievalConfig,
-        "app_default",
-        classmethod(lambda cls: cls.baseline()),
-    )
-    return search_mock
-
-
-@pytest.mark.parametrize("status", [True, False, None])
-def test_chat_route_returns_retrieval_status_and_preserves_citations(
-    monkeypatch: pytest.MonkeyPatch, client: TestClient, status: bool | None
-) -> None:
-    context = [candidate(0)]
-    stub_retrieval(monkeypatch, context, status)
-    citations = [
-        CitationReference(
-            source_id=1,
-            document="report.pdf",
-            document_id="doc-1",
-            page=1,
-            chunk_id=0,
-            score=0.8,
-            snippet="Private document passage 0",
-        )
-    ]
-    monkeypatch.setattr(
-        chat_routes, "generate_grounded_answer", AsyncMock(return_value=("Answer [1]", citations))
-    )
-    response = client.post("/chat", json={"question": "question", "k": 3, "document_id": "doc-1"})
-    assert response.status_code == 200
-    body = response.json()
-    assert body["reranked"] is status
-    assert body["answer"] == "Answer [1]"
-    assert body["citations"] == body["sources"] == [citation.model_dump() for citation in citations]
 
 
 def parse_events(response: str) -> list[tuple[str, object]]:
@@ -190,50 +132,17 @@ def parse_events(response: str) -> list[tuple[str, object]]:
     ]
 
 
-@pytest.mark.parametrize("status", [True, False, None])
-def test_stream_route_starts_with_retrieval_then_citations_delta_done(
-    monkeypatch: pytest.MonkeyPatch, client: TestClient, status: bool | None
+def test_stream_without_context_reports_null_status_without_a_model(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    stub_retrieval(monkeypatch, [candidate(0)], status)
-
-    async def chunks():
-        yield SimpleNamespace(
-            choices=[SimpleNamespace(delta=SimpleNamespace(content="Answer [1]"))]
-        )
-
-    create = AsyncMock(return_value=chunks())
-    monkeypatch.setattr(
-        generation, "resolve_endpoint", lambda job: ModelEndpoint(None, "test-key", "test-model")
-    )
-    monkeypatch.setattr(
-        generation,
-        "get_client",
-        lambda endpoint: SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
-        ),
-    )
-    response = client.post("/chat/stream", json={"question": "question", "document_id": "doc-1"})
-    assert response.status_code == 200
-    assert response.headers["x-accel-buffering"] == "no"
-    events = parse_events(response.text)
-    assert [name for name, _ in events] == ["retrieval", "citations", "delta", "done"]
-    assert events[0][1] == {"reranked": status}
-    assert events[2][1] == {"text": "Answer [1]"}
-    assert events[3][1] == {}
-
-
-def test_empty_chat_and_stream_report_null_without_model_calls(
-    monkeypatch: pytest.MonkeyPatch, client: TestClient
-) -> None:
-    stub_retrieval(monkeypatch, [], None)
     model = Mock(side_effect=AssertionError("No context must not call a model"))
     monkeypatch.setattr(generation, "get_client", model)
-    response = client.post("/chat", json={"question": "question"})
-    assert response.status_code == 200
-    assert response.json()["reranked"] is None
-    stream = client.post("/chat/stream", json={"question": "question"})
-    assert stream.status_code == 200
-    events = parse_events(stream.text)
+
+    async def collect() -> str:
+        stream = generation.generate_grounded_stream("question", [], reranked=None)
+        return "".join([event async for event in stream])
+
+    events = parse_events(asyncio.run(collect()))
     assert [name for name, _ in events] == ["retrieval", "citations", "delta", "done"]
     assert events[0][1] == {"reranked": None}
     assert events[1][1] == []

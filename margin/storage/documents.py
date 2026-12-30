@@ -15,18 +15,30 @@ import asyncpg
 
 from margin.errors import InvalidRequest, NotFound
 from margin.scope import LibraryScope
+from margin.storage.job_views import JobRecord, job_columns, job_from_row
 
 VALID_STATUSES = frozenset({"importing", "ready", "failed"})
 
-_DOCUMENT_SELECT = """
+# One statement serves a whole page: the newest version and its newest job come along.
+_DOCUMENT_SELECT = f"""
     SELECT
         d.id, d.library_id, d.source_id, d.source_url, d.metadata, d.access,
-        d.newest_number, d.published_version_id, v.state AS status, d.created_at
+        d.newest_number, d.published_version_id, v.state AS status, d.created_at,
+        COALESCE(d.published_version_id, v.id) AS version_id,
+        v.filename, v.media_type, v.page_count, v.passage_count,
+        j.*
     FROM documents d
     LEFT JOIN versions v
         ON v.document_id = d.id AND v.number = d.newest_number
+    LEFT JOIN LATERAL (
+        SELECT {job_columns("jobs", "job_")}
+        FROM jobs
+        WHERE jobs.version_id = v.id
+        ORDER BY jobs.created_at DESC, jobs.id DESC
+        LIMIT 1
+    ) j ON TRUE
 """
-_DOCUMENT_VISIBLE = "d.library_id = $1 AND d.deleted_at IS NULL AND d.access && $2::text[]"
+DOCUMENT_VISIBLE = "d.library_id = $1 AND d.deleted_at IS NULL AND d.access && $2::text[]"
 
 
 @dataclass(frozen=True)
@@ -41,6 +53,12 @@ class DocumentRecord:
     published_version_id: UUID | None
     status: str | None
     created_at: datetime
+    version_id: UUID | None
+    filename: str | None
+    media_type: str | None
+    pages: int | None
+    passages: int
+    latest_job: JobRecord | None
 
 
 @dataclass(frozen=True)
@@ -86,12 +104,18 @@ def _row_to_record(row: asyncpg.Record) -> DocumentRecord:
         published_version_id=row["published_version_id"],
         status=row["status"],
         created_at=row["created_at"],
+        version_id=row["version_id"],
+        filename=row["filename"],
+        media_type=row["media_type"],
+        pages=row["page_count"],
+        passages=int(row["passage_count"] or 0),
+        latest_job=job_from_row(row, "job_") if row["job_id"] is not None else None,
     )
 
 
 async def get(pool: asyncpg.Pool, scope: LibraryScope, document_id: UUID) -> DocumentRecord | None:
     row = await pool.fetchrow(
-        f"{_DOCUMENT_SELECT} WHERE {_DOCUMENT_VISIBLE} AND d.id = $3",
+        f"{_DOCUMENT_SELECT} WHERE {DOCUMENT_VISIBLE} AND d.id = $3",
         scope.library_id,
         list(scope.access),
         document_id,
@@ -116,7 +140,7 @@ async def list_page(
     rows = await pool.fetch(
         f"""
         {_DOCUMENT_SELECT}
-        WHERE {_DOCUMENT_VISIBLE}
+        WHERE {DOCUMENT_VISIBLE}
           AND ($3::text IS NULL OR v.state = $3::text)
           AND (
               $4::timestamptz IS NULL
@@ -147,7 +171,7 @@ async def require_all(pool: asyncpg.Pool, scope: LibraryScope, ids: Sequence[UUI
         f"""
         SELECT d.id
         FROM documents d
-        WHERE {_DOCUMENT_VISIBLE}
+        WHERE {DOCUMENT_VISIBLE}
           AND d.published_version_id IS NOT NULL
           AND d.id = ANY($3::uuid[])
         """,
@@ -166,7 +190,7 @@ async def has_published(
         f"""
         SELECT 1
         FROM documents d
-        WHERE {_DOCUMENT_VISIBLE}
+        WHERE {DOCUMENT_VISIBLE}
           AND d.published_version_id IS NOT NULL
           AND ($3::uuid[] IS NULL OR d.id = ANY($3::uuid[]))
         LIMIT 1

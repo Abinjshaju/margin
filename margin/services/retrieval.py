@@ -2,14 +2,12 @@
 
 from dataclasses import replace
 from time import perf_counter
-from uuid import UUID
 
-from margin.scope import LibraryScope, SearchScope
+from margin.scope import SearchScope
 from margin.services.generation import get_prompt_token_budget, prompt_fits_budget
 from margin.services.planning import plan_searches
-from margin.services.records import DEFAULT_PASSAGES, Candidate
+from margin.services.records import DEFAULT_PASSAGES
 from margin.services.search import (
-    ChromaBm25Index,
     RetrievalConfig,
     SearchIndex,
     SearchResult,
@@ -17,33 +15,6 @@ from margin.services.search import (
     search,
     search_in_steps,
 )
-from margin.services.search.config import TokenizerMode
-from margin.services.vector_store import get_chroma_collection
-
-DEFAULT_LIBRARY_SCOPE = LibraryScope(library_id=UUID("00000000-0000-0000-0000-000000000000"))
-
-
-def scope_and_index_for_document(
-    document_id: str | None, tokenizer: TokenizerMode
-) -> tuple[SearchScope, ChromaBm25Index]:
-    """Build a SearchScope and ChromaBm25Index for HTTP routes and legacy callers."""
-    collection = get_chroma_collection()
-    if not document_id:
-        return (
-            SearchScope(library=DEFAULT_LIBRARY_SCOPE),
-            ChromaBm25Index(collection, tokenizer=tokenizer),
-        )
-    try:
-        doc_uuid = UUID(document_id)
-    except ValueError:
-        return (
-            SearchScope(library=DEFAULT_LIBRARY_SCOPE),
-            ChromaBm25Index(collection, tokenizer=tokenizer, document_id=document_id),
-        )
-    return (
-        SearchScope(library=DEFAULT_LIBRARY_SCOPE, document_ids=(doc_uuid,)),
-        ChromaBm25Index(collection, tokenizer=tokenizer),
-    )
 
 
 async def _plan_if_enabled(
@@ -98,15 +69,3 @@ async def retrieve(
         max_matches=k,
     )
     return SearchResult(expanded, result.reranked, result.timings_ms)
-
-
-async def retrieve_context(
-    question: str,
-    k: int = DEFAULT_PASSAGES,
-    document_id: str | None = None,
-    use_reranker: bool = True,
-) -> list[Candidate]:
-    """Keep the existing list-returning entry point for evidence-only callers."""
-    config = replace(RetrievalConfig.app_default(), rerank=use_reranker)
-    scope, index = scope_and_index_for_document(document_id, config.tokenizer)
-    return (await retrieve(question, scope, index, k=k, use_reranker=use_reranker)).items

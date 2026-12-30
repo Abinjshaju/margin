@@ -1,5 +1,4 @@
 import json
-import logging
 import os
 import re
 from collections.abc import AsyncGenerator
@@ -7,14 +6,11 @@ from dataclasses import dataclass
 
 from openai.types.chat import ChatCompletionMessageParam
 
-from margin.models.schemas import CitationReference
-from margin.services.providers import get_client, resolve_endpoint
-from margin.services.records import Candidate
+from margin.services.providers import get_client, model_errors, resolve_endpoint
+from margin.services.records import Candidate, CitationReference
 from margin.services.tokens import count_tokens
 
 PROMPT_TOKEN_BUDGET = 12_500
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -117,6 +113,8 @@ def _prepare_grounded_request(
                 score=item.get("score"),
                 snippet=_evidence_snippet(item["text"], question),
                 document_id=item.get("document_id"),
+                version_id=item.get("version_id"),
+                source_url=item.get("source_url"),
             )
         )
 
@@ -175,11 +173,12 @@ async def generate_answer_details(question: str, context: list[Candidate]) -> Ge
     endpoint = resolve_endpoint("chat")
     client = get_client(endpoint)
 
-    response = await client.chat.completions.create(
-        model=endpoint.model,
-        temperature=0.1,
-        messages=messages,
-    )
+    with model_errors("Answering model"):
+        response = await client.chat.completions.create(
+            model=endpoint.model,
+            temperature=0.1,
+            messages=messages,
+        )
 
     choice = response.choices[0]
     raw_answer = choice.message.content or ""
@@ -205,46 +204,46 @@ async def generate_grounded_answer(
     return result.text, result.citations
 
 
+def sse_event(name: str, data: object) -> str:
+    return f"event: {name}\ndata: {json.dumps(data)}\n\n"
+
+
 async def generate_grounded_stream(
     question: str, context: list[Candidate], reranked: bool | None
 ) -> AsyncGenerator[str, None]:
-    """Send retrieval status, citations, answer deltas and completion in that order."""
-    yield f"event: retrieval\ndata: {json.dumps({'reranked': reranked})}\n\n"
+    """Send retrieval status, citations, answer deltas and completion in that order.
+
+    Failures are raised; the caller turns them into its own error event.
+    """
+    yield sse_event("retrieval", {"reranked": reranked})
     if not context:
-        yield f"event: citations\ndata: {json.dumps([])}\n\n"
-        yield f"event: delta\ndata: {json.dumps({'text': NO_CONTEXT_ANSWER})}\n\n"
-        yield "event: done\ndata: {}\n\n"
+        yield sse_event("citations", [])
+        yield sse_event("delta", {"text": NO_CONTEXT_ANSWER})
+        yield sse_event("done", {})
         return
 
     messages, citations = build_grounded_messages(question, context)
-    citations_data = [citation.model_dump() for citation in citations]
-
-    # 1. Send citations immediately so UI can render source cards
-    yield f"event: citations\ndata: {json.dumps(citations_data)}\n\n"
+    # Citations go first so a client can show the sources while the answer is written.
+    yield sse_event("citations", [citation.model_dump() for citation in citations])
 
     endpoint = resolve_endpoint("chat")
     client = get_client(endpoint)
-
-    try:
+    with model_errors("Answering model"):
         stream = await client.chat.completions.create(
             model=endpoint.model,
             temperature=0.1,
             messages=messages,
             stream=True,
         )
+        # Leaving the block closes the model request, also when the reader goes away.
+        async with stream as chunks:
+            async for chunk in chunks:
+                delta = (
+                    chunk.choices[0].delta.content
+                    if chunk.choices and chunk.choices[0].delta
+                    else None
+                )
+                if delta:
+                    yield sse_event("delta", {"text": delta})
 
-        async for chunk in stream:
-            delta = (
-                chunk.choices[0].delta.content if chunk.choices and chunk.choices[0].delta else None
-            )
-            if delta:
-                yield f"event: delta\ndata: {json.dumps({'text': delta})}\n\n"
-    except Exception:
-        logger.exception("Unexpected error during chat_stream_generation")
-        error_payload = json.dumps(
-            {"detail": "Answer generation failed due to an unexpected internal error."}
-        )
-        yield f"event: error\ndata: {error_payload}\n\n"
-        return
-
-    yield "event: done\ndata: {}\n\n"
+    yield sse_event("done", {})

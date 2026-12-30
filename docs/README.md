@@ -29,7 +29,7 @@ This directory is the durable public knowledge base for Margin. It describes the
 
 ## Source of truth
 
-- Pydantic models in `margin/models/schemas.py` define request and response fields.
+- Pydantic models in `margin/api/schemas.py` define request and response fields.
 - `docker-compose.yml` defines the supported showcase runtime.
 - `.env.example` defines public configuration.
 - `uv.lock` and `frontend/package-lock.json` define reproducible dependency graphs.

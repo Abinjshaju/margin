@@ -126,13 +126,14 @@ class FakeRanker:
 
 
 async def record_cases(config=None):
+    from evals.chroma import app as chroma_app
     from margin.services import retrieval
 
     vectors = {question: vector for question, vector, _ in QUESTIONS}
     collection = FakeCollection()
     with ExitStack() as stack:
         stack.enter_context(
-            patch.object(retrieval, "get_chroma_collection", return_value=collection)
+            patch.object(chroma_app, "get_chroma_collection", return_value=collection)
         )
         if find_spec("margin.services.search") is not None:
             from margin.services.search import pipeline, reranking
@@ -156,12 +157,12 @@ async def record_cases(config=None):
                         question=question, k=5, document_id=document_id, use_reranker=use_reranker
                     )
                     if config is None:
-                        items = await retrieval.retrieve_context(**arguments)
+                        items = await chroma_app.retrieve_context(**arguments)
                     else:
                         from dataclasses import replace
 
                         selected = replace(config, rerank=use_reranker)
-                        scope, index = retrieval.scope_and_index_for_document(
+                        scope, index = chroma_app.scope_and_index_for_document(
                             document_id, selected.tokenizer
                         )
                         result = await pipeline.search(

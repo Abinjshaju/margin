@@ -6,7 +6,9 @@ from io import BytesIO
 import chromadb
 from fastapi import UploadFile
 
-from margin.services import ingestion, retrieval, tokens
+from evals.chroma import app as chroma_app
+from evals.chroma import ingestion
+from margin.services import retrieval, tokens
 from margin.services.chunking import chunk_text
 from margin.services.search.config import RetrievalConfig
 
@@ -64,7 +66,7 @@ def test_process_document_and_retrieve_match_baseline_behavior(tmp_path, monkeyp
         return [[1.0, 0.0] if "word" in t else [0.1, 1.0] for t in texts]
 
     monkeypatch.setattr(ingestion, "get_chroma_collection", lambda: collection)
-    monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: collection)
+    monkeypatch.setattr(chroma_app, "get_chroma_collection", lambda: collection)
     monkeypatch.setattr(
         retrieval.RetrievalConfig,
         "app_default",
@@ -99,7 +101,7 @@ def test_process_document_and_retrieve_match_baseline_behavior(tmp_path, monkeyp
     punctuation_result = asyncio.run(
         retrieval.retrieve(
             "Revenue?",
-            *retrieval.scope_and_index_for_document(upload.document_id, "whitespace"),
+            *chroma_app.scope_and_index_for_document(upload.document_id, "whitespace"),
             k=1,
             use_reranker=False,
         )
@@ -111,7 +113,7 @@ def test_process_document_and_retrieve_match_baseline_behavior(tmp_path, monkeyp
     exact_result = asyncio.run(
         retrieval.retrieve(
             "Revenue:",
-            *retrieval.scope_and_index_for_document(upload.document_id, "whitespace"),
+            *chroma_app.scope_and_index_for_document(upload.document_id, "whitespace"),
             k=1,
             use_reranker=False,
         )
@@ -152,7 +154,7 @@ def test_mixed_collection_serves_short_passage_and_baseline_documents(
         return _fake_embeddings(texts, kind=kind)
 
     monkeypatch.setattr(ingestion, "get_chroma_collection", lambda: collection)
-    monkeypatch.setattr(retrieval, "get_chroma_collection", lambda: collection)
+    monkeypatch.setattr(chroma_app, "get_chroma_collection", lambda: collection)
     monkeypatch.setattr(
         retrieval.RetrievalConfig,
         "app_default",
@@ -173,7 +175,7 @@ def test_mixed_collection_serves_short_passage_and_baseline_documents(
     short_result = asyncio.run(
         retrieval.retrieve(
             "Aurora telemetry?",
-            *retrieval.scope_and_index_for_document("short-doc", "whitespace"),
+            *chroma_app.scope_and_index_for_document("short-doc", "whitespace"),
             k=3,
             use_reranker=False,
         )
@@ -181,7 +183,7 @@ def test_mixed_collection_serves_short_passage_and_baseline_documents(
     new_result = asyncio.run(
         retrieval.retrieve(
             "Zephyr telemetry?",
-            *retrieval.scope_and_index_for_document(new_upload.document_id, "whitespace"),
+            *chroma_app.scope_and_index_for_document(new_upload.document_id, "whitespace"),
             k=3,
             use_reranker=False,
         )

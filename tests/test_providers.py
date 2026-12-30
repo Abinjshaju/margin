@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 from dataclasses import FrozenInstanceError
 from io import BytesIO
 from types import SimpleNamespace
@@ -6,9 +7,11 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException, UploadFile
-from fastapi.testclient import TestClient
 
-from margin.services import generation, ingestion, providers, retrieval, vector_store
+from evals.chroma import app as chroma_app
+from evals.chroma import ingestion
+from evals.chroma import store as vector_store
+from margin.services import generation, providers
 from margin.services.search import RetrievalConfig, pipeline
 
 
@@ -192,23 +195,23 @@ def test_endpoint_is_frozen_and_clients_are_cached_per_endpoint(monkeypatch):
 
 
 def test_collection_names_preserve_default_and_slug_other_models():
-    assert providers.collection_name("text-embedding-3-small") == "margin_documents"
-    assert providers.collection_name("nomic-embed-text") == "margin_documents_nomic-embed-text"
-    name = providers.collection_name("org/model:latest")
+    assert vector_store.collection_name("text-embedding-3-small") == "margin_documents"
+    assert vector_store.collection_name("nomic-embed-text") == "margin_documents_nomic-embed-text"
+    name = vector_store.collection_name("org/model:latest")
     assert name.startswith("margin_documents_")
     assert "/" not in name and ":" not in name
 
 
 def test_nomic_latest_alias_shares_collection_but_version_tags_do_not():
-    base = providers.collection_name("nomic-embed-text")
-    assert providers.collection_name("nomic-embed-text:latest") == base
-    assert providers.collection_name("nomic-embed-text:v1.5") != base
-    assert providers.collection_name("nomic-embed-text:v1.5") != providers.collection_name(
+    base = vector_store.collection_name("nomic-embed-text")
+    assert vector_store.collection_name("nomic-embed-text:latest") == base
+    assert vector_store.collection_name("nomic-embed-text:v1.5") != base
+    assert vector_store.collection_name("nomic-embed-text:v1.5") != vector_store.collection_name(
         "nomic-embed-text:v1.0"
     )
-    empty_a = providers.collection_name("---")
-    empty_b = providers.collection_name("???")
-    empty_c = providers.collection_name("中文")
+    empty_a = vector_store.collection_name("---")
+    empty_b = vector_store.collection_name("???")
+    empty_c = vector_store.collection_name("中文")
     assert len({empty_a, empty_b, empty_c}) == 3
     for generated in (empty_a, empty_b, empty_c):
         assert 3 <= len(generated) <= 63
@@ -218,15 +221,14 @@ def test_nomic_latest_alias_shares_collection_but_version_tags_do_not():
 def test_collection_names_separate_colliding_and_case_distinct_models(tmp_path, monkeypatch):
     import chromadb
 
-    from margin.services import vector_store
-
-    assert providers.collection_name("org-model") == "margin_documents_org-model"
-    assert providers.collection_name("org/model") != providers.collection_name("org-model")
-    assert providers.collection_name("embed:v1.5") != providers.collection_name("embed-v1-5")
-    assert providers.collection_name("Model") != providers.collection_name("model")
+    collection_name = vector_store.collection_name
+    assert collection_name("org-model") == "margin_documents_org-model"
+    assert collection_name("org/model") != collection_name("org-model")
+    assert collection_name("embed:v1.5") != collection_name("embed-v1-5")
+    assert collection_name("Model") != collection_name("model")
 
     for model_id in ("org/model", "org-model", "embed:v1.5", "embed-v1-5", "Model", "model"):
-        name = providers.collection_name(model_id)
+        name = collection_name(model_id)
         assert 3 <= len(name) <= 63
         assert name[0].isalnum() and name[-1].isalnum()
 
@@ -347,39 +349,12 @@ def test_switching_embedding_model_isolates_indexed_chunks(monkeypatch):
     monkeypatch.setenv("MARGIN_EMBEDDING_MODEL", "nomic-embed-text")
     query = AsyncMock(side_effect=AssertionError("empty collection must not embed"))
     monkeypatch.setattr(pipeline, "embed_texts", query)
-    assert asyncio.run(retrieval.retrieve_context("question", document_id=result.document_id)) == []
+    found = chroma_app.retrieve_context("question", document_id=result.document_id)
+    assert asyncio.run(found) == []
     query.assert_not_awaited()
     assert vector_store.get_chroma_collection().count() == 0
     monkeypatch.delenv("MARGIN_EMBEDDING_MODEL")
     assert vector_store.get_chroma_collection().count() == 1
-
-
-@pytest.mark.parametrize("route", ["/chat", "/chat/stream"])
-def test_empty_library_chat_needs_no_model_credentials(monkeypatch, tmp_path, route):
-    from margin.main import app
-
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("MARGIN_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("ANONYMIZED_TELEMETRY", "False")
-    monkeypatch.setattr(vector_store, "_chroma_client", None)
-    factory = Mock(side_effect=AssertionError("Empty library must not create a model client"))
-    monkeypatch.setattr(providers, "AsyncOpenAI", factory)
-    with TestClient(app) as client:
-        response = client.post(route, json={"question": "What is in this document?"})
-    assert response.status_code == 200, response.text
-    if route == "/chat":
-        assert response.json() == {
-            "answer": "I couldn't find any relevant context in the uploaded documents.",
-            "citations": [],
-            "sources": [],
-            "reranked": None,
-        }
-    else:
-        assert "couldn't find any relevant context" in response.text
-        assert "event: done" in response.text
-    assert (tmp_path / "chroma").is_dir()
-    assert vector_store.get_chroma_collection().count() == 0
-    factory.assert_not_called()
 
 
 @pytest.mark.parametrize("streaming", [False, True])
@@ -388,13 +363,17 @@ def test_generation_uses_chat_endpoint_for_both_modes(monkeypatch, streaming):
     monkeypatch.setenv("MARGIN_CHAT_MODEL", "local-chat")
     endpoints = []
 
-    async def chunks():
-        yield SimpleNamespace(
-            choices=[SimpleNamespace(delta=SimpleNamespace(content="Answer [1]"))]
-        )
+    @asynccontextmanager
+    async def stream():
+        async def chunks():
+            yield SimpleNamespace(
+                choices=[SimpleNamespace(delta=SimpleNamespace(content="Answer [1]"))]
+            )
+
+        yield chunks()
 
     response = (
-        chunks()
+        stream()
         if streaming
         else SimpleNamespace(
             choices=[SimpleNamespace(message=SimpleNamespace(content="Answer [1]"))]
@@ -425,8 +404,8 @@ def test_generation_uses_chat_endpoint_for_both_modes(monkeypatch, streaming):
 
 
 def test_collection_name_for_symbol_only_model_cannot_match_a_plain_name():
-    symbols = providers.collection_name("___")
+    symbols = vector_store.collection_name("___")
     digest = symbols.rsplit("_", 1)[-1]
 
-    assert providers.collection_name(digest) == f"margin_documents_{digest}"
-    assert symbols != providers.collection_name(digest)
+    assert vector_store.collection_name(digest) == f"margin_documents_{digest}"
+    assert symbols != vector_store.collection_name(digest)

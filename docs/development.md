@@ -72,14 +72,15 @@ Source is copied into images; Compose does not mount source for hot reload. Rebu
 
 | Change | Primary files | Also review |
 | --- | --- | --- |
-| Upload validation | `margin/services/ingestion.py` | Nginx body limit, tests, security docs |
-| Request/response field | `margin/models/schemas.py` | Routes, `frontend/src/types.ts`, API docs |
+| Upload validation | `margin/api/upload.py`, `margin/imports/validation.py` | Nginx body limit, tests, security docs |
+| Request/response field | `margin/api/schemas.py` | Routes, `frontend/src/types.ts`, API docs |
+| New route | `margin/api/` | `tests/integration/test_isolation.py`, API docs |
 | Retrieval logic | `margin/services/search/` | `retrieval.py` application wrapper, retrieval docs, latency/cost |
 | Model settings and embeddings | `margin/services/providers.py` | Provider tests, configuration docs |
-| Vector persistence | `margin/services/vector_store.py` | `search/index.py`, security docs |
+| Vector persistence | `margin/services/search/qdrant_index.py` | `search/collections.py`, security docs |
 | PDF extraction | `margin/reading/pdf.py` | `tests/reading/test_pdf.py`, page metadata, ingestion, citation tests |
 | Prompt/citations | `margin/services/generation.py` | Markdown renderer, benchmark assertions |
-| Streaming protocol | `margin/services/generation.py`, route | `frontend/src/api.ts`, Nginx buffering |
+| Streaming protocol | `margin/services/generation.py`, `margin/api/answers.py` | `frontend/src/api.ts`, Nginx buffering |
 | PDF highlighting | `PdfWorkspace.tsx` | Citation snippet contract |
 | Container startup | Dockerfiles/Compose | health checks, getting-started docs |
 

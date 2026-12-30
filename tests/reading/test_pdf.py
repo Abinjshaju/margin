@@ -20,9 +20,9 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
+from evals.chroma.ingestion import process_document
 from margin.reading.pdf import PdfLimits, UnreadableDocument, _normalize_page_text, read_pdf
 from margin.services.generation import _evidence_snippet
-from margin.services.ingestion import process_document
 from tests.reading.facts import fact_found
 
 ROOT = Path(__file__).resolve().parents[2]
