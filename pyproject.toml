@@ -3,9 +3,7 @@ name = "margin"
 version = "0.1.0"
 description = "Margin - High-Performance Grounded Hybrid RAG Engine"
 readme = "README.md"
-authors = [
-    { name = "Abin J Shaju", email = "abinjshaju@gmail.com" }
-]
+authors = [{ name = "Abin J Shaju" }]
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
