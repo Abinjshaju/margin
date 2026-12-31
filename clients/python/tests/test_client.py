@@ -140,7 +140,7 @@ def test_waiting_ends_with_the_last_known_reason(
     assert sleeps == [1] * 10 + [5, 5]
 
 
-def test_a_slow_margin_cannot_stretch_the_wait(
+def test_each_request_gets_only_the_time_that_is_left(
     fake: FakeMargin, job: Build, sleeps: list[float]
 ) -> None:
     fake.reply(job())

@@ -126,7 +126,11 @@ class Margin:
         )
 
     def wait(self, job_id: str, *, timeout: float = 600) -> Job:
-        """Wait for an import or a deletion. A short outage of Margin is waited out."""
+        """Wait for an import or a deletion. A short outage of Margin is waited out.
+
+        `timeout` decides when to stop asking. An answer already arriving is still read, and a
+        job it reports as finished counts even if the limit has just passed.
+        """
         deadline = time.monotonic() + timeout
         note = "is the worker running?"
         polls = 0
