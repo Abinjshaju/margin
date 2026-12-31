@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -29,6 +30,8 @@ DEFAULT_LIMIT = 8
 # A local model can take minutes for one answer.
 _TIMEOUT = httpx.Timeout(300, connect=10)
 _FIRST_POLLS = 10
+_POLL_TIMEOUT = 30.0
+_KEY = re.compile(r"[\x21-\x7e]+")
 
 
 class Margin:
@@ -39,10 +42,14 @@ class Margin:
     """
 
     def __init__(self, url: str, key: str, *, http_client: httpx.Client | None = None) -> None:
-        if not key.strip():
+        key = key.strip()
+        if not key:
             raise MarginError("A Margin key is needed; create one with 'margin key create LIBRARY'")
+        # The HTTP library would repeat a header it can't send, key included, in its error.
+        if not _KEY.fullmatch(key):
+            raise MarginError("The Margin key holds a space, line break or other stray character")
         self._url = url.rstrip("/")
-        self._headers = {"Authorization": f"Bearer {key.strip()}"}
+        self._headers = {"Authorization": f"Bearer {key}"}
         self._owns_http = http_client is None
         self._http = http_client or httpx.Client(timeout=_TIMEOUT)
 
@@ -123,9 +130,9 @@ class Margin:
         deadline = time.monotonic() + timeout
         note = "is the worker running?"
         polls = 0
-        while True:
+        while (left := deadline - time.monotonic()) > 0:
             try:
-                job = self.job(job_id)
+                job = self._job(job_id, timeout=min(left, _POLL_TIMEOUT))
             except MarginError as error:
                 if not _may_pass(error):
                     raise
@@ -137,13 +144,16 @@ class Margin:
                     raise ImportFailed(job.reason.message if job.reason else "The import failed")
                 if job.reason:
                     note = job.reason.message
-            if time.monotonic() >= deadline:
-                raise ImportTimeout(f"Not finished after {timeout:g} seconds: {note}")
             polls += 1
-            time.sleep(1 if polls <= _FIRST_POLLS else 5)
+            pause = 1 if polls <= _FIRST_POLLS else 5
+            time.sleep(max(0, min(pause, deadline - time.monotonic())))
+        raise ImportTimeout(f"Not finished after {timeout:g} seconds: {note}")
 
     def job(self, job_id: str) -> Job:
-        return Job.parse(self._json("GET", f"/v1/jobs/{_part(job_id)}"))
+        return self._job(job_id)
+
+    def _job(self, job_id: str, **request: Any) -> Job:
+        return Job.parse(self._json("GET", f"/v1/jobs/{_part(job_id)}", **request))
 
     def document(self, document_id: str) -> Document:
         return Document.parse(self._json("GET", f"/v1/documents/{_part(document_id)}"))

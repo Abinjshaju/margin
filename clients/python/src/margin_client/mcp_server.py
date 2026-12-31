@@ -6,10 +6,11 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import wraps
-from typing import Annotated, Literal, ParamSpec, TypeVar
+from typing import Annotated, Any, Literal, ParamSpec, TypeVar
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.tools import Tool
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
@@ -64,11 +65,20 @@ def _explained(tool: Callable[P, T]) -> Callable[P, T]:
     return run
 
 
-def create_server(margin: Margin) -> MCPServer:
-    server = MCPServer("margin", instructions=INSTRUCTIONS)
-    read_only = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+class _StrictTool(Tool):
+    """Refuses unknown arguments, which the library would drop.
 
-    @server.tool(annotations=read_only)
+    Dropping a misspelled `document_ids` would search the whole library instead.
+    """
+
+    async def run(self, arguments: dict[str, Any], *args: Any, **kwargs: Any) -> Any:
+        known = self.parameters["properties"]
+        if unknown := sorted(set(arguments) - set(known)):
+            raise ToolError(f"Unknown argument: {', '.join(unknown)}. Known: {', '.join(known)}")
+        return await super().run(arguments, *args, **kwargs)
+
+
+def create_server(margin: Margin) -> MCPServer:
     @_explained
     def ask_library(
         question: Question, document_ids: DocumentIds = None, limit: Limit = DEFAULT_LIMIT
@@ -79,7 +89,6 @@ def create_server(margin: Margin) -> MCPServer:
         """
         return margin.ask(question, document_ids=document_ids, limit=limit)
 
-    @server.tool(annotations=read_only)
     @_explained
     def search_library(
         question: Question, document_ids: DocumentIds = None, limit: Limit = DEFAULT_LIMIT
@@ -87,7 +96,6 @@ def create_server(margin: Margin) -> MCPServer:
         """Find the passages that best match a question, with their document and page."""
         return margin.search(question, document_ids=document_ids, limit=limit)
 
-    @server.tool(annotations=read_only)
     @_explained
     def list_documents(
         status: Literal["importing", "ready", "failed"] | None = None, cursor: str | None = None
@@ -103,7 +111,14 @@ def create_server(margin: Margin) -> MCPServer:
         ]
         return DocumentList(listed, page.next_cursor)
 
-    return server
+    read_only = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+    tools: list[Tool] = [
+        _StrictTool.from_function(tool, annotations=read_only)
+        for tool in (ask_library, search_library, list_documents)
+    ]
+    for tool in tools:
+        tool.parameters["additionalProperties"] = False
+    return MCPServer("margin", instructions=INSTRUCTIONS, tools=tools)
 
 
 def main() -> None:
@@ -111,6 +126,6 @@ def main() -> None:
     try:
         margin = Margin.from_env()
     except MarginError as error:
-        sys.exit(f"margin-mcp: MARGIN_KEY is not set. {error}")
+        sys.exit(f"margin-mcp: MARGIN_KEY is missing or damaged. {error}")
     with margin:
         create_server(margin).run()

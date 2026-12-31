@@ -140,6 +140,44 @@ def test_waiting_ends_with_the_last_known_reason(
     assert sleeps == [1] * 10 + [5, 5]
 
 
+def test_a_slow_margin_cannot_stretch_the_wait(
+    fake: FakeMargin, job: Build, sleeps: list[float]
+) -> None:
+    fake.reply(job())
+    answer_at_once = fake.handle
+
+    def slowly(request: httpx.Request) -> httpx.Response:
+        sleeps.append(8)
+        return answer_at_once(request)
+
+    http = httpx.Client(transport=httpx.MockTransport(slowly))
+    slow = Margin("http://margin.test", "margin_secret", http_client=http)
+
+    with pytest.raises(ImportTimeout):
+        slow.wait("job-1", timeout=9.5)
+    assert [request.extensions["timeout"]["read"] for request in fake.requests] == [9.5, 0.5]
+
+
+def test_a_wait_shorter_than_a_pause_ends_on_time(
+    fake: FakeMargin, margin: Margin, job: Build, sleeps: list[float]
+) -> None:
+    fake.reply(job())
+
+    with pytest.raises(ImportTimeout):
+        margin.wait("job-1", timeout=0.25)
+    assert sleeps == [0.25]
+    assert len(fake.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "key", ["margin_secret\nstray", "margin_secret other", "margin_secr\u00e9t"]
+)
+def test_a_damaged_key_is_refused_without_repeating_it(key: str) -> None:
+    with pytest.raises(MarginError, match="stray character") as caught:
+        Margin("http://margin.test", key)
+    assert "secr" not in str(caught.value)
+
+
 def test_waiting_stops_at_once_on_a_refused_key(fake: FakeMargin, margin: Margin) -> None:
     fake.reply(
         httpx.Response(401, json={"code": "unauthorized", "message": "No", "request_id": "r"})

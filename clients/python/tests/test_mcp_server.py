@@ -37,6 +37,7 @@ def test_every_tool_only_reads(margin: Margin) -> None:
     for tool in tools.values():
         assert tool.annotations is not None and tool.annotations.read_only_hint
         assert tool.description
+        assert tool.input_schema["additionalProperties"] is False
 
 
 def test_ask_gives_exactly_what_the_api_gave(
@@ -100,6 +101,15 @@ def test_the_agent_reads_why_it_failed(fake: FakeMargin, margin: Margin) -> None
     assert "Document not found (request req-1)" in str(result.content)
 
 
+def test_a_misspelled_filter_is_refused_and_not_ignored(fake: FakeMargin, margin: Margin) -> None:
+    for tool in ("ask_library", "search_library"):
+        result = call(margin, tool, question="When?", document_id="doc-1")
+
+        assert result.is_error
+        assert "Unknown argument: document_id" in str(result.content)
+    assert fake.requests == []
+
+
 def test_the_command_says_that_the_key_is_missing() -> None:
     environment = {name: value for name, value in os.environ.items() if name != "MARGIN_KEY"}
     command = [sys.executable, "-c", "from margin_client.mcp_server import main; main()"]
@@ -107,5 +117,5 @@ def test_the_command_says_that_the_key_is_missing() -> None:
     run = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=30)
 
     assert run.returncode == 1
-    assert "MARGIN_KEY is not set" in run.stderr
+    assert "MARGIN_KEY is missing" in run.stderr
     assert run.stdout == ""
