@@ -31,6 +31,19 @@ All organizations, products, and figures shown in the demo are fictional test da
 
 ## Evaluation results
 
+**The current default answers more questions correctly than the original pipeline: 59 instead of 49 out of 100, but it takes longer.** It searches in several steps and sends the text around each match. The test used 100 held-out questions that no earlier run had seen, and a public AI judge graded both sides without knowing which was which.
+
+| | Original | Current default |
+| --- | ---: | ---: |
+| Correct answers | 49% | 59% |
+| Expected facts covered | 57% | 67% |
+| Wrongly declined to answer | 17% | 9% |
+| Median time to write an answer, without search | 27.5 s | 43.1 s |
+
+The gain in correct answers is probably real but its size is uncertain: the 95% interval runs from 1 to 18 points. Questions phrased in other words than the documents (`semantic`) did not improve. The [Stage 1b report](docs/evaluation/stage-1b.md) has every number. Its question mix differs from Stage 1, so don't compare its scores with the ones below.
+
+### Stage 1: search settings
+
 **Shorter passages and better keyword matching found more of the right documents, but the answers did not improve, so the original settings stayed.**
 
 The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample. Search and answers ran on a Mac mini (M2 Pro, 16 GB) with local models. A hosted AI judge on Groq's free tier graded the answers. The total cost was $0. "Original" is 4,000-character passages with whitespace keyword matching; "Tried change" is 384-token passages with normalized keyword matching. These are search scores on 282 held-out questions:
@@ -51,7 +64,7 @@ The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample
 - **Search improved, with limits.** We built the index twice. With reranking, Recall@25 rose clearly both times. Recall@5 did too, but only narrowly the second time. The MRR and nDCG gains were clear only in the first build.
 - **The first five passages did not clearly improve.** Recall over just those went from 0.743 to 0.766, which could be chance. The 12-passage answers below had more to read.
 - **Search got about four times faster.** Reusing the keyword index cut the median search from 5.4 s to 1.3 s with the same settings.
-- **Decision:** answers did not improve, so at the end of Stage 1 the app kept the original settings (the original pipeline without search in steps or expansion). A separate AI judge (`openai/gpt-oss-120b`) marked 54.5% of the original answers correct and 50.0% of the answers from the best alternative, which sends 12 short passages. That gap could be chance (99 and 100 answers graded; one grade failed). The app's default has since changed to search in steps with the text around each match, and its public held-out test has not run yet.
+- **Decision:** answers did not improve, so at the end of Stage 1 the app kept the original settings (the original pipeline without search in steps or expansion). A separate AI judge (`openai/gpt-oss-120b`) marked 54.5% of the original answers correct and 50.0% of the answers from the best alternative, which sends 12 short passages. That gap could be chance (99 and 100 answers graded; one grade failed). Stage 1b below replaced those settings.
 - **A person checked the AI judge.** The project owner marked 50 of those answers without seeing the grades or which setup wrote them, and agreed with the judge on 48 (96%).
 
 **Stage 2 moved the data to Postgres and Qdrant without losing search quality.** The rule was fixed beforehand: with the same passages, vectors and reranking, neither score below may drop by more than 0.01. On the 188 tuning questions:
