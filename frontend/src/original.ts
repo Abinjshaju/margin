@@ -1,4 +1,4 @@
-export type Original = { versionId: string; url: string; blob: Blob }
+export type Original = { url: string; blob: Blob }
 
 type ObjectUrls = Pick<typeof URL, 'createObjectURL' | 'revokeObjectURL'>
 
@@ -8,11 +8,10 @@ type Handlers = {
 }
 
 /**
- * Fetches one version of a file and gives it an object URL.
+ * Fetches a file and gives it an object URL.
  * The returned function cancels the fetch, drops a late response and releases the URL.
  */
 export function openOriginal(
-  versionId: string,
   load: (signal: AbortSignal) => Promise<Blob>,
   { onReady, onError }: Handlers,
   urls: ObjectUrls = URL,
@@ -23,7 +22,7 @@ export function openOriginal(
     (blob) => {
       if (controller.signal.aborted) return
       url = urls.createObjectURL(blob)
-      onReady({ versionId, url, blob })
+      onReady({ url, blob })
     },
     (reason: unknown) => {
       if (!controller.signal.aborted) onError(reason)

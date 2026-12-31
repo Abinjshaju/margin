@@ -1,17 +1,19 @@
-import { FormEvent, useEffect, useRef, useState } from 'react'
-import { ArrowUp, BookOpen, Check, LoaderCircle, RotateCcw, Sparkles } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { BookOpen, RotateCcw, Sparkles } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { Citation, DocumentInfo, Message } from '../types'
+import type { Citation, Message } from '../types'
 import { ProblemDetail } from './ProblemDetail'
+import { QuestionForm } from './QuestionForm'
+import type { ScopeControls } from './ScopePicker'
 
 type Props = {
-  document: DocumentInfo
   messages: Message[]
-  onAsk: (question: string) => Promise<void>
+  onAsk: (question: string) => void
   onCitationClick: (citation: Citation) => void
-  onNewDocument: () => void
+  onClear: () => void
   busy: boolean
+  search: ScopeControls
 }
 
 const suggestions = [
@@ -42,8 +44,8 @@ function AnswerContent({ content, citations, onCitationClick }: { content: strin
             return (
               <button
                 className="inline-citation"
-                disabled={!citation}
-                title={citation ? `Open source ${sourceId} on page ${citation.page}` : `Source ${sourceId}`}
+                disabled={!citation?.document_id}
+                title={citation ? `Open ${citation.document}, page ${citation.page}` : `Source ${sourceId}`}
                 onClick={() => citation && onCitationClick(citation)}
               >
                 {sourceId}
@@ -58,41 +60,27 @@ function AnswerContent({ content, citations, onCitationClick }: { content: strin
   )
 }
 
-export function ChatWorkspace({ document, messages, onAsk, onCitationClick, onNewDocument, busy }: Props) {
-  const [question, setQuestion] = useState('')
+export function ChatWorkspace({ messages, onAsk, onCitationClick, onClear, busy, search }: Props) {
   const endRef = useRef<HTMLDivElement>(null)
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    const value = question.trim()
-    if (!value || busy) return
-    setQuestion('')
-    await onAsk(value)
-  }
-
   return (
-    <section className="chat-panel" aria-label="Ask your document">
+    <section className="chat-panel" aria-label="Ask your library">
       <header className="chat-header">
-        <div><span className="eyebrow"><Sparkles size={12} /> Grounded answers</span><h1>Ask this document</h1></div>
-        <button className="quiet-button" onClick={onNewDocument}><RotateCcw size={14} /> New document</button>
+        <div><span className="eyebrow"><Sparkles size={12} /> Grounded answers</span><h1>Ask your library</h1></div>
+        {messages.length > 0 && <button className="quiet-button" onClick={onClear}><RotateCcw size={14} /> Clear conversation</button>}
       </header>
-      <div className="index-status">
-        <span><Check size={13} /></span>
-        <p><strong>Ready to search</strong>{document.passages} evidence passages across {document.pages ?? 1} pages</p>
-      </div>
       <div className="conversation" aria-live="polite">
         {messages.length === 0 && (
           <div className="empty-conversation">
             <div className="empty-mark"><BookOpen size={22} /></div>
             <h2>Read less. Understand more.</h2>
             <p>Ask about facts, tables, themes, or conclusions. Every answer stays tied to visible evidence.</p>
-            <div className="suggestions">{suggestions.map((suggestion) => <button key={suggestion} onClick={() => setQuestion(suggestion)}>{suggestion}</button>)}</div>
           </div>
         )}
         {messages.map((message) => (
           <article className={`message ${message.role}`} key={message.id}>
-            <div className="message-label">{message.role === 'user' ? 'You' : 'Margin'}</div>
+            <div className="message-label">{message.role === 'user' ? `You · ${message.searched ?? 'all documents'}` : 'Margin'}</div>
             {message.role === 'assistant' ? (
               <>
                 <AnswerContent content={message.content} citations={message.citations} onCitationClick={onCitationClick} />
@@ -100,8 +88,8 @@ export function ChatWorkspace({ document, messages, onAsk, onCitationClick, onNe
                 {message.problem && <ProblemDetail className="upload-error" problem={message.problem} />}
                 {!!message.citations.length && !message.streaming && (
                   <div className="source-list"><span>Sources</span>{message.citations.map((citation) => (
-                    <button key={citation.source_id} onClick={() => onCitationClick(citation)}>
-                      <b>{citation.source_id}</b><span>Page {citation.page}</span>{citation.score != null && <em>{Math.round(citation.score * 100)}%</em>}
+                    <button key={citation.source_id} disabled={!citation.document_id} onClick={() => onCitationClick(citation)}>
+                      <b>{citation.source_id}</b><span className="source-name">{citation.document}</span><span>Page {citation.page}</span>{citation.score != null && <em>{Math.round(citation.score * 100)}%</em>}
                     </button>
                   ))}</div>
                 )}
@@ -111,20 +99,7 @@ export function ChatWorkspace({ document, messages, onAsk, onCitationClick, onNe
         ))}
         <div ref={endRef} />
       </div>
-      <form className="question-form" onSubmit={submit}>
-        <textarea
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit() }
-          }}
-          placeholder="Ask a question about this document…"
-          rows={2}
-          disabled={busy}
-          aria-label="Question"
-        />
-        <div className="composer-footer"><span>Answers cite the uploaded document only</span><button disabled={!question.trim() || busy} aria-label="Send question">{busy ? <LoaderCircle className="spin" size={17} /> : <ArrowUp size={17} />}</button></div>
-      </form>
+      <QuestionForm onAsk={onAsk} busy={busy} suggestions={messages.length === 0 ? suggestions : []} search={search} />
     </section>
   )
 }
