@@ -219,7 +219,7 @@ def test_the_stream_arrives_piece_by_piece(api: Api) -> None:
 
     async def scenario() -> None:
         task = asyncio.create_task(_stream_directly(api, library, received, asyncio.Event()))
-        await _until(received, ANSWER_PARTS[0])
+        await _until(received, "event: delta")  # the citations hold the same words
         assert b"event: done" not in received
         gate.set()
         await asyncio.wait_for(task, 5)
@@ -238,7 +238,7 @@ def test_a_client_that_leaves_ends_the_model_stream_and_frees_the_slot(api: Api)
     async def scenario() -> None:
         hang_up = asyncio.Event()
         task = asyncio.create_task(_stream_directly(api, library, received, hang_up))
-        await _until(received, ANSWER_PARTS[0])
+        await _until(received, "event: delta")  # the citations hold the same words
         hang_up.set()
         await asyncio.wait_for(task, 5)
 
