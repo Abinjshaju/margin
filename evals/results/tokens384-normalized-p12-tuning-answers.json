@@ -1,0 +1,91 @@
+{
+  "by_type": {
+    "basic": 13,
+    "completeness": 8,
+    "conflicting_info": 8,
+    "constrained": 12,
+    "high_level": 4,
+    "info_not_found": 8,
+    "intra_document_reasoning": 13,
+    "miscellaneous": 8,
+    "project_related": 13,
+    "semantic": 13
+  },
+  "citations": {
+    "answers_with_citations": 92,
+    "expected_citation_rate": 0.6557377049180327,
+    "expected_citations": 200,
+    "total_invalid_citations": 0,
+    "total_valid_citations": 305
+  },
+  "failed_count": 0,
+  "mean_passage_chars": 15934.04,
+  "provenance": {
+    "chat_provider_fingerprint": "89caf70a6a58a082c8bd16cc0a4ad72d0a2ab0a8d0f495421057ebb5ce6460ee",
+    "commit": "c40d686ea9ff52236c83bf01aa4dbb3032a68616",
+    "context_limit": 16384,
+    "dataset_revision": "69916e31c68aa5963c00248fd7f0bc12d04fd235",
+    "libraries": {
+      "chromadb": "1.5.9",
+      "flashrank": "0.2.10",
+      "openai": "3.6.0",
+      "pyarrow": "27.0.0",
+      "pymupdf": "1.28.2",
+      "rank-bm25": "0.2.2",
+      "tokenizers": "0.23.1"
+    },
+    "machine": {
+      "chip": "Apple M2 Pro",
+      "memory_bytes": 17179869184
+    },
+    "models": {
+      "chat": "margin-gemma4",
+      "embedding": "nomic-embed-text",
+      "reranker": "ms-marco-MiniLM-L-12-v2"
+    },
+    "prompt_sha256": "619ac957ffb6d4d250f1ddbf4a9e87751fedd41b902940924a81fb218de17654",
+    "provider_fingerprint": "89caf70a6a58a082c8bd16cc0a4ad72d0a2ab0a8d0f495421057ebb5ce6460ee",
+    "python": "3.14.3",
+    "sample_hash": "1793f7a087b107ce17f7a47956ad77d10deb6df7613d8cd5df5cd191da1759fd",
+    "sample_text_hash": "41354c1abd44052ed2f49836b2890e92274d919d0050f9bfedb0e1aaf89ce53d",
+    "settings": {
+      "chunking": "tokens-384",
+      "context_limit": 16384,
+      "limit_documents": null,
+      "limit_questions": null,
+      "max_cost": 0.0,
+      "partial": false,
+      "passages": 12,
+      "setup_names": [
+        "hybrid-rerank"
+      ],
+      "setups": {
+        "hybrid-rerank": {
+          "candidate_k": 25,
+          "chunking": "tokens-384",
+          "dense": true,
+          "keyword": true,
+          "rerank": true,
+          "tokenizer": "normalized"
+        }
+      },
+      "split": "tuning",
+      "tokenizer": "normalized",
+      "variant": "tokens384-normalized-p12"
+    }
+  },
+  "question_count": 100,
+  "status": "complete",
+  "timing": {
+    "mean_seconds": 33.746382597117915,
+    "p50_seconds": 33.10564710397739,
+    "p95_seconds": 50.471256822842406,
+    "total_seconds": 3374.6382597117918
+  },
+  "tokens": {
+    "mean_completion_tokens": 1055.68,
+    "mean_prompt_tokens": 4412.35,
+    "total_completion_tokens": 105568,
+    "total_prompt_tokens": 441235
+  }
+}

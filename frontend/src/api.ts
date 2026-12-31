@@ -1,22 +1,48 @@
-import type { Citation, UploadResult } from './types'
+import { ApiError, apiFetch } from './http'
+import type { Citation, DocumentInfo, Job } from './types'
 
-const API_BASE = import.meta.env.VITE_API_URL ?? '/api'
+const DEFAULT_PASSAGES = 8
 
-async function errorMessage(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as { detail?: string }
-    return body.detail ?? `Request failed (${response.status})`
-  } catch {
-    return `Request failed (${response.status})`
-  }
+export async function checkKey(key: string): Promise<void> {
+  await apiFetch(key, '/v1/documents?limit=1')
 }
 
-export async function uploadDocument(file: File): Promise<UploadResult> {
+export async function uploadDocument(
+  key: string,
+  file: File,
+  idempotencyKey: string,
+  signal?: AbortSignal,
+): Promise<{ document: DocumentInfo; job: Job }> {
   const form = new FormData()
   form.append('file', file)
-  const response = await fetch(`${API_BASE}/documents`, { method: 'POST', body: form })
-  if (!response.ok) throw new Error(await errorMessage(response))
-  return response.json() as Promise<UploadResult>
+  const response = await apiFetch(key, '/v1/documents', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: form,
+    signal,
+  })
+  return (await response.json()) as { document: DocumentInfo; job: Job }
+}
+
+export async function getJob(key: string, jobId: string, signal?: AbortSignal): Promise<Job> {
+  const response = await apiFetch(key, `/v1/jobs/${encodeURIComponent(jobId)}`, { signal })
+  return (await response.json()) as Job
+}
+
+export async function getDocument(key: string, documentId: string, signal?: AbortSignal): Promise<DocumentInfo> {
+  const response = await apiFetch(key, `/v1/documents/${encodeURIComponent(documentId)}`, { signal })
+  return (await response.json()) as DocumentInfo
+}
+
+export async function fetchOriginal(
+  key: string,
+  documentId: string,
+  versionId: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const path = `/v1/documents/${encodeURIComponent(documentId)}/file?version_id=${encodeURIComponent(versionId)}`
+  const response = await apiFetch(key, path, { signal })
+  return response.blob()
 }
 
 type StreamCallbacks = {
@@ -24,19 +50,27 @@ type StreamCallbacks = {
   onDelta: (text: string) => void
 }
 
-export async function streamAnswer(question: string, documentId: string, callbacks: StreamCallbacks, signal?: AbortSignal) {
-  const response = await fetch(`${API_BASE}/chat/stream`, {
+type StreamError = { code?: string; message?: string; request_id?: string }
+
+export async function streamAnswer(
+  key: string,
+  question: string,
+  documentId: string,
+  callbacks: StreamCallbacks,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await apiFetch(key, '/v1/answers', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, document_id: documentId, k: 5 }),
+    body: JSON.stringify({ question, document_ids: [documentId], limit: DEFAULT_PASSAGES, stream: true }),
     signal,
   })
-  if (!response.ok) throw new Error(await errorMessage(response))
   if (!response.body) throw new Error('This browser does not support streaming responses.')
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  let completed = false
   const parseEvent = (raw: string) => {
     let event = 'message'
     const data: string[] = []
@@ -45,9 +79,15 @@ export async function streamAnswer(question: string, documentId: string, callbac
       if (line.startsWith('data:')) data.push(line.slice(5).trimStart())
     }
     if (!data.length) return
-    const payload = JSON.parse(data.join('\n')) as Citation[] | { text?: string }
+    const payload: unknown = JSON.parse(data.join('\n'))
     if (event === 'citations') callbacks.onCitations(payload as Citation[])
     if (event === 'delta') callbacks.onDelta((payload as { text?: string }).text ?? '')
+    if (event === 'error') {
+      const { code, message, request_id: requestId } = payload as StreamError
+      // The response itself was a 200; the failure happened while answering.
+      throw new ApiError(message ?? 'The answer could not be generated.', response.status, code, requestId)
+    }
+    if (event === 'done') completed = true
   }
 
   while (true) {
@@ -59,4 +99,5 @@ export async function streamAnswer(question: string, documentId: string, callbac
     if (done) break
   }
   if (buffer.trim()) parseEvent(buffer)
+  if (!completed) throw new Error('The answer stream ended unexpectedly before completing.')
 }

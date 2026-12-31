@@ -1,0 +1,14 @@
+{
+  "correct": {
+    "agreement_rate": 0.96,
+    "cohens_kappa": 0.9194847020933977
+  },
+  "count": 50,
+  "declined": {
+    "agreement_rate": 1.0,
+    "cohens_kappa": 1.0
+  },
+  "grades_fingerprint": "6ed91a18daef75e27e71273dbcd0a83b679aec53bf2a76e9f94c516317f097df",
+  "judge_model": "openai/gpt-oss-120b",
+  "status": "complete"
+}

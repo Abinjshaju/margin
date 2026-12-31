@@ -1,0 +1,228 @@
+{
+  "chunk_count": 40146,
+  "over_limit_chunks": 0,
+  "provenance": {
+    "commit": "9261ae053df2e45212231bef09b42511c49e3d9b",
+    "dataset_revision": "69916e31c68aa5963c00248fd7f0bc12d04fd235",
+    "libraries": {
+      "flashrank": "0.2.10",
+      "openai": "3.6.0",
+      "pyarrow": "27.0.0",
+      "pypdfium2": "5.16.1",
+      "qdrant-client": "1.21.0",
+      "tokenizers": "0.23.1"
+    },
+    "machine": {
+      "chip": "Apple M2",
+      "memory_bytes": 17179869184
+    },
+    "models": {
+      "embedding": "nomic-embed-text",
+      "reranker": "ms-marco-MiniLM-L-12-v2"
+    },
+    "provider_fingerprint": "84d1db7ab78d600004760af4db378cac2c71f2546e5fd57b58ab71876231d994",
+    "python": "3.14.9",
+    "sample_hash": "1793f7a087b107ce17f7a47956ad77d10deb6df7613d8cd5df5cd191da1759fd",
+    "sample_text_hash": "41354c1abd44052ed2f49836b2890e92274d919d0050f9bfedb0e1aaf89ce53d",
+    "settings": {
+      "chunking": "chars-4000",
+      "expand": false,
+      "limit_documents": null,
+      "limit_questions": null,
+      "max_cost": 0.0,
+      "partial": false,
+      "setup_names": [
+        "hybrid-rerank"
+      ],
+      "setups": {
+        "hybrid-rerank": {
+          "candidate_k": 25,
+          "chunking": "chars-4000",
+          "dense": true,
+          "expand": false,
+          "keyword": true,
+          "rerank": true,
+          "steps": false,
+          "tokenizer": "whitespace"
+        }
+      },
+      "split": "tuning",
+      "steps": false,
+      "tokenizer": "whitespace",
+      "variant": "stage2"
+    }
+  },
+  "question_count": 188,
+  "setups": {
+    "hybrid-rerank": {
+      "by_type": {
+        "basic": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 23.2,
+            "min": 13
+          },
+          "means": {
+            "mrr@10": 0.8107142857142857,
+            "ndcg@10": 0.8360431019097613,
+            "passage_recall@5": 0.8714285714285714,
+            "recall@25": 0.9714285714285714,
+            "recall@5": 0.8714285714285714
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 22.625,
+            "min": 19
+          },
+          "means": {
+            "mrr@10": 0.75,
+            "ndcg@10": 0.4716811824402388,
+            "passage_recall@5": 0.3345238095238095,
+            "recall@25": 0.560515873015873,
+            "recall@5": 0.3345238095238095
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "distinct_documents": {
+            "max": 24,
+            "mean": 20.625,
+            "min": 18
+          },
+          "means": {
+            "mrr@10": 0.9,
+            "ndcg@10": 0.9187931131918443,
+            "passage_recall@5": 0.9375,
+            "recall@25": 1.0,
+            "recall@5": 0.9375
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 21.666666666666668,
+            "min": 15
+          },
+          "means": {
+            "mrr@10": 0.9166666666666666,
+            "ndcg@10": 0.8970056768810492,
+            "passage_recall@5": 0.9166666666666666,
+            "recall@25": 0.9583333333333334,
+            "recall@5": 0.9166666666666666
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 22.875,
+            "min": 18
+          },
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.96875,
+            "passage_recall@5": 1.0,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 24.625,
+            "min": 24
+          },
+          "means": {
+            "mrr@10": 0.9,
+            "ndcg@10": 0.9233566009043177,
+            "passage_recall@5": 1.0,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "distinct_documents": {
+            "max": 23,
+            "mean": 18.625,
+            "min": 12
+          },
+          "means": {
+            "mrr@10": 0.96875,
+            "ndcg@10": 0.7988820986861036,
+            "passage_recall@5": 0.6232638888888888,
+            "recall@25": 0.9166666666666666,
+            "recall@5": 0.6805555555555556
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 23.6,
+            "min": 19
+          },
+          "means": {
+            "mrr@10": 0.44502380952380954,
+            "ndcg@10": 0.49178627542326825,
+            "passage_recall@5": 0.56,
+            "recall@25": 0.68,
+            "recall@5": 0.56
+          },
+          "question_count": 50
+        }
+      },
+      "distinct_documents": {
+        "max": 25,
+        "mean": 22.71808510638298,
+        "min": 12
+      },
+      "means": {
+        "mrr@10": 0.7512474670719351,
+        "ndcg@10": 0.7482402115887669,
+        "passage_recall@5": 0.7667468760553867,
+        "recall@25": 0.8758020938872002,
+        "recall@5": 0.7716227625802093
+      },
+      "question_count": 188
+    }
+  },
+  "skipped_count": 12,
+  "speed": {
+    "cached": false,
+    "question_count": 30,
+    "stages_ms": {
+      "dense": {
+        "p50": 13.76743750370224,
+        "p95": 16.422583000166924
+      },
+      "embedding": {
+        "p50": 51.3347505038837,
+        "p95": 61.72634214999562
+      },
+      "fusion": {
+        "p50": 0.03404200106160715,
+        "p95": 0.07407284538203385
+      },
+      "keyword": {
+        "p50": 10.271166498569073,
+        "p95": 12.113842000326258
+      },
+      "rerank": {
+        "p50": 1536.4765624981374,
+        "p95": 1593.1821626501915
+      },
+      "total": {
+        "p50": 1616.0281249976833,
+        "p95": 1672.0672938987263
+      }
+    },
+    "warmup_questions": 1
+  },
+  "status": "complete"
+}

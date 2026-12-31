@@ -1,0 +1,196 @@
+{
+  "documents": [
+    {
+      "id": "doc-0-a",
+      "title": "Amber report",
+      "text": "amber project reports steady progress and verified test results.",
+      "vector": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "doc-0-b",
+      "title": "Background 0",
+      "text": "General background notes for research group 0.",
+      "vector": [
+        1.04,
+        0.08,
+        0.12
+      ]
+    },
+    {
+      "id": "doc-1-a",
+      "title": "Birch report",
+      "text": "birch project reports steady progress and verified test results.",
+      "vector": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "id": "doc-1-b",
+      "title": "Background 1",
+      "text": "General background notes for research group 1.",
+      "vector": [
+        0.04,
+        1.08,
+        0.12
+      ]
+    },
+    {
+      "id": "doc-2-a",
+      "title": "Coral report",
+      "text": "coral project reports steady progress and verified test results.",
+      "vector": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "doc-2-b",
+      "title": "Background 2",
+      "text": "General background notes for research group 2.",
+      "vector": [
+        0.04,
+        0.08,
+        1.12
+      ]
+    },
+    {
+      "id": "doc-3-a",
+      "title": "Delta report",
+      "text": "delta project reports steady progress and verified test results.",
+      "vector": [
+        1.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "id": "doc-3-b",
+      "title": "Background 3",
+      "text": "General background notes for research group 3.",
+      "vector": [
+        1.04,
+        1.08,
+        0.12
+      ]
+    },
+    {
+      "id": "doc-4-a",
+      "title": "Ember report",
+      "text": "ember project reports steady progress and verified test results.",
+      "vector": [
+        1.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "doc-4-b",
+      "title": "Background 4",
+      "text": "General background notes for research group 4.",
+      "vector": [
+        1.04,
+        0.08,
+        1.12
+      ]
+    },
+    {
+      "id": "doc-5-a",
+      "title": "Fern report",
+      "text": "fern project reports steady progress and verified test results.",
+      "vector": [
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "doc-5-b",
+      "title": "Background 5",
+      "text": "General background notes for research group 5.",
+      "vector": [
+        0.04,
+        1.08,
+        1.12
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-0",
+      "text": "amber",
+      "expected": [
+        "doc-0-a"
+      ],
+      "vector": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "q-1",
+      "text": "birch",
+      "expected": [
+        "doc-1-a"
+      ],
+      "vector": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "id": "q-2",
+      "text": "coral",
+      "expected": [
+        "doc-2-a"
+      ],
+      "vector": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "q-3",
+      "text": "delta",
+      "expected": [
+        "doc-3-a"
+      ],
+      "vector": [
+        1.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "id": "q-4",
+      "text": "ember",
+      "expected": [
+        "doc-4-a"
+      ],
+      "vector": [
+        1.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "q-5",
+      "text": "fern",
+      "expected": [],
+      "vector": [
+        0.0,
+        1.0,
+        1.0
+      ]
+    }
+  ]
+}

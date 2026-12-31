@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: margin_test
+      POSTGRES_PASSWORD: margin_test
+      POSTGRES_DB: margin_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U margin_test -d margin_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  qdrant:
+    image: qdrant/qdrant:v1.21.0
+    ports:
+      - "127.0.0.1:56333:6333"
+    tmpfs:
+      - /qdrant/storage

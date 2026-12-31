@@ -1,21 +1,44 @@
 import json
 import os
 import re
-from typing import Any, AsyncGenerator
+from collections.abc import AsyncGenerator
+from dataclasses import dataclass
 
-from margin.models.schemas import CitationReference
-from margin.services.ingestion import get_async_openai_client
+from openai.types.chat import ChatCompletionMessageParam
+
+from margin.services.providers import get_client, model_errors, resolve_endpoint
+from margin.services.records import Candidate, CitationReference
+from margin.services.tokens import count_tokens
+
+PROMPT_TOKEN_BUDGET = 12_500
+
+
+@dataclass(frozen=True)
+class GeneratedAnswer:
+    text: str
+    citations: list[CitationReference]
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    finish_reason: str | None
+
 
 SYSTEM_PROMPT = (
-    "You are a precise, grounded document QA assistant. Answer the user's question using ONLY the provided context.\n\n"
+    "You are a precise, grounded document QA assistant. Answer "
+    "the user's question using ONLY the provided context.\n\n"
     "Grounding & Synthesis Rules:\n"
-    "1. Every factual statement or key piece of information in your answer MUST include an inline citation citing the source number, for example [1] or [1, 2].\n"
+    "1. Every factual statement or key piece of information in "
+    "your answer MUST include an inline citation citing the "
+    "source number, for example [1] or [1, 2].\n"
     "2. Place citations directly after the sentence or clause they support.\n"
     "3. Synthesize information across narrative text, bullet points, and tables.\n"
-    "4. If the context does not contain enough information to answer the question, state: 'I cannot determine the answer from the uploaded documents.'\n"
+    "4. If the context does not contain enough information to "
+    "answer the question, state: 'I cannot determine the answer "
+    "from the uploaded documents.'\n"
     "5. Do not make up facts or extrapolate beyond the provided text."
 )
-NO_CONTEXT_ANSWER = "I couldn't find any relevant context in the uploaded documents to answer your question."
+NO_CONTEXT_ANSWER = (
+    "I couldn't find any relevant context in the uploaded documents to answer your question."
+)
 _WORD_PATTERN = re.compile(r"[\w.-]+", re.UNICODE)
 _PASSAGE_PATTERN = re.compile(r"(?<=[.!?])\s+|\n+")
 _QUESTION_STOPWORDS = {
@@ -65,19 +88,21 @@ def _evidence_snippet(text: str, question: str, max_chars: int = 480) -> str:
     center = min(match_positions) if match_positions else 0
     start = max(0, min(center - max_chars // 3, len(best_passage) - max_chars))
     snippet = best_passage[start : start + max_chars].strip()
-    return f"{'...' if start else ''}{snippet}{'...' if start + max_chars < len(best_passage) else ''}"
+    return (
+        f"{'...' if start else ''}{snippet}{'...' if start + max_chars < len(best_passage) else ''}"
+    )
 
 
 def _prepare_grounded_request(
     question: str,
-    context: list[dict[str, Any]],
+    context: list[Candidate],
 ) -> tuple[str, list[CitationReference]]:
     context_blocks: list[str] = []
     citations: list[CitationReference] = []
 
     for source_id, item in enumerate(context, start=1):
         context_blocks.append(
-            f"[Source {source_id}] (File: {item['document']}, Page: {item['page']})\n{item['text']}\n"
+            f"[{source_id}] (File: {item['document']}, Page: {item['page']})\n{item['text']}\n"
         )
         citations.append(
             CitationReference(
@@ -88,6 +113,8 @@ def _prepare_grounded_request(
                 score=item.get("score"),
                 snippet=_evidence_snippet(item["text"], question),
                 document_id=item.get("document_id"),
+                version_id=item.get("version_id"),
+                source_url=item.get("source_url"),
             )
         )
 
@@ -95,69 +122,128 @@ def _prepare_grounded_request(
     return f"<context>\n{formatted_context}\n</context>\n\nQuestion: {question}", citations
 
 
-def _chat_messages(user_prompt: str) -> list[dict[str, str]]:
+def _chat_messages(user_prompt: str) -> list[ChatCompletionMessageParam]:
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt},
     ]
 
 
-async def generate_grounded_answer(
-    question: str, context: list[dict[str, Any]]
-) -> tuple[str, list[CitationReference]]:
-    if not context:
-        return NO_CONTEXT_ANSWER, []
-
+def build_grounded_messages(
+    question: str,
+    context: list[Candidate],
+) -> tuple[list[ChatCompletionMessageParam], list[CitationReference]]:
+    """Build grounded system/user chat messages and matching citation metadata."""
     user_prompt, citations = _prepare_grounded_request(question, context)
+    return _chat_messages(user_prompt), citations
 
-    client = get_async_openai_client()
-    chat_model = os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini")
 
-    response = await client.chat.completions.create(
-        model=chat_model,
-        temperature=0.1,
-        messages=_chat_messages(user_prompt),
+def get_prompt_token_budget() -> int:
+    """Return the prompt token budget from MARGIN_PROMPT_TOKENS or default."""
+    raw = os.getenv("MARGIN_PROMPT_TOKENS")
+    if raw is None:
+        return PROMPT_TOKEN_BUDGET
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError("MARGIN_PROMPT_TOKENS must be a positive integer") from exc
+    if value < 1:
+        raise ValueError("MARGIN_PROMPT_TOKENS must be a positive integer")
+    return value
+
+
+def prompt_fits_budget(
+    question: str, context: list[Candidate], max_tokens: int | None = None
+) -> bool:
+    """Return whether grounded chat messages for context fit within the token budget."""
+    budget = get_prompt_token_budget() if max_tokens is None else max_tokens
+    messages, _ = build_grounded_messages(question, context)
+    estimated = sum(
+        count_tokens(msg["content"]) for msg in messages if isinstance(msg["content"], str)
+    )
+    return estimated <= budget
+
+
+async def generate_answer_details(question: str, context: list[Candidate]) -> GeneratedAnswer:
+    if not context:
+        return GeneratedAnswer(NO_CONTEXT_ANSWER, [], 0, 0, None)
+
+    messages, citations = build_grounded_messages(question, context)
+
+    endpoint = resolve_endpoint("chat")
+    client = get_client(endpoint)
+
+    with model_errors("Answering model"):
+        response = await client.chat.completions.create(
+            model=endpoint.model,
+            temperature=0.1,
+            messages=messages,
+        )
+
+    choice = response.choices[0]
+    raw_answer = choice.message.content or ""
+    usage = getattr(response, "usage", None)
+    raw_prompt = getattr(usage, "prompt_tokens", None) if usage else None
+    raw_completion = getattr(usage, "completion_tokens", None) if usage else None
+    prompt_tokens = int(raw_prompt) if raw_prompt is not None else None
+    completion_tokens = int(raw_completion) if raw_completion is not None else None
+    finish_reason = getattr(choice, "finish_reason", None)
+    return GeneratedAnswer(
+        text=raw_answer.strip(),
+        citations=citations,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        finish_reason=finish_reason,
     )
 
-    raw_answer = response.choices[0].message.content or ""
-    return raw_answer.strip(), citations
+
+async def generate_grounded_answer(
+    question: str, context: list[Candidate]
+) -> tuple[str, list[CitationReference]]:
+    result = await generate_answer_details(question, context)
+    return result.text, result.citations
+
+
+def sse_event(name: str, data: object) -> str:
+    return f"event: {name}\ndata: {json.dumps(data)}\n\n"
 
 
 async def generate_grounded_stream(
-    question: str, context: list[dict[str, Any]]
+    question: str, context: list[Candidate], reranked: bool | None
 ) -> AsyncGenerator[str, None]:
-    """Streams SSE events (citations metadata followed by delta tokens and completion)."""
+    """Send retrieval status, citations, answer deltas and completion in that order.
+
+    Failures are raised; the caller turns them into its own error event.
+    """
+    yield sse_event("retrieval", {"reranked": reranked})
     if not context:
-        yield f"event: citations\ndata: {json.dumps([])}\n\n"
-        yield f"event: delta\ndata: {json.dumps({'text': NO_CONTEXT_ANSWER})}\n\n"
-        yield f"event: done\ndata: {{}}\n\n"
+        yield sse_event("citations", [])
+        yield sse_event("delta", {"text": NO_CONTEXT_ANSWER})
+        yield sse_event("done", {})
         return
 
-    user_prompt, citations = _prepare_grounded_request(question, context)
-    citations_data = [citation.model_dump() for citation in citations]
+    messages, citations = build_grounded_messages(question, context)
+    # Citations go first so a client can show the sources while the answer is written.
+    yield sse_event("citations", [citation.model_dump() for citation in citations])
 
-    # 1. Send citations immediately so UI can render source cards
-    yield f"event: citations\ndata: {json.dumps(citations_data)}\n\n"
+    endpoint = resolve_endpoint("chat")
+    client = get_client(endpoint)
+    with model_errors("Answering model"):
+        stream = await client.chat.completions.create(
+            model=endpoint.model,
+            temperature=0.1,
+            messages=messages,
+            stream=True,
+        )
+        # Leaving the block closes the model request, also when the reader goes away.
+        async with stream as chunks:
+            async for chunk in chunks:
+                delta = (
+                    chunk.choices[0].delta.content
+                    if chunk.choices and chunk.choices[0].delta
+                    else None
+                )
+                if delta:
+                    yield sse_event("delta", {"text": delta})
 
-    client = get_async_openai_client()
-    chat_model = os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini")
-
-    stream = await client.chat.completions.create(
-        model=chat_model,
-        temperature=0.1,
-        messages=_chat_messages(user_prompt),
-        stream=True,
-    )
-
-    async for chunk in stream:
-        delta = chunk.choices[0].delta.content if chunk.choices and chunk.choices[0].delta else None
-        if delta:
-            yield f"event: delta\ndata: {json.dumps({'text': delta})}\n\n"
-
-    yield f"event: done\ndata: {{}}\n\n"
-
-
-async def generate_answer(question: str, context: list[dict[str, Any]]) -> str:
-    """Convenience wrapper returning answer string."""
-    answer, _ = await generate_grounded_answer(question, context)
-    return answer
+    yield sse_event("done", {})

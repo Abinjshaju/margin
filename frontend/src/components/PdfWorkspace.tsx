@@ -1,13 +1,15 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, FileText, Minus, Plus } from 'lucide-react'
 import { Document, Page, pdfjs } from 'react-pdf'
-import { renderPdfText } from '../pdfText'
+import { pdfNavigationReducer, resolveVisiblePage } from '../pdfNavigation'
+import { citedText, renderPdfText } from '../pdfText'
 import type { Citation } from '../types'
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
 
 type Props = {
-  file: File
+  /** An object URL of the original. */
+  file: string
   filename: string
   activeCitation: Citation | null
   onClearHighlight: () => void
@@ -15,14 +17,19 @@ type Props = {
 
 export function PdfWorkspace({ file, filename, activeCitation, onClearHighlight }: Props) {
   const [pages, setPages] = useState(0)
-  const [page, setPage] = useState(1)
+  const [page, dispatchPage] = useReducer(pdfNavigationReducer, 1)
   const [scale, setScale] = useState(1)
   const viewportRef = useRef<HTMLDivElement>(null)
-  const highlightedSnippet = useMemo(() => activeCitation?.snippet.replace(/^\.\.\.|\.\.\.$/g, '') ?? '', [activeCitation])
-  const visiblePage = activeCitation?.page ?? page
+  const highlightedSnippet = useMemo(() => citedText(activeCitation?.snippet ?? ''), [activeCitation])
+  const visiblePage = resolveVisiblePage(page, activeCitation)
+
+  const clearHighlight = useCallback(() => {
+    dispatchPage({ type: 'clearCitation', activeCitation })
+    onClearHighlight()
+  }, [activeCitation, onClearHighlight])
 
   const jumpToPage = useCallback((nextPage: number) => {
-    setPage(nextPage)
+    dispatchPage({ type: 'jump', page: nextPage })
     onClearHighlight()
     viewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }, [onClearHighlight])
@@ -53,7 +60,7 @@ export function PdfWorkspace({ file, filename, activeCitation, onClearHighlight 
         <div className="highlight-banner" role="status">
           <span className="source-number">{activeCitation.source_id}</span>
           Showing cited evidence on page {activeCitation.page}
-          <button onClick={onClearHighlight}>Clear</button>
+          <button onClick={clearHighlight}>Clear</button>
         </div>
       )}
       <div className="pdf-viewport" ref={viewportRef}>

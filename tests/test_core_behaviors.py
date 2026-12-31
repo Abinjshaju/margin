@@ -1,14 +1,14 @@
-from pathlib import Path
 import tomllib
+from pathlib import Path
 
+from margin.services.chunking import chunk_text
 from margin.services.generation import _evidence_snippet, _prepare_grounded_request
-from margin.services.ingestion import _chunk_page_text, get_chroma_path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_oversized_paragraphs_respect_chunk_size() -> None:
-    chunks = _chunk_page_text("x" * 9_500, page=7, chunk_size=4_000, overlap=300)
+    chunks = chunk_text("x" * 9_500, 7, "chars-4000")
 
     assert len(chunks) == 3
     assert all(len(chunk["text"]) <= 4_000 for chunk in chunks)
@@ -31,17 +31,21 @@ def test_evidence_snippet_selects_relevant_later_passage() -> None:
 def test_shared_generation_preparation_uses_evidence_snippet() -> None:
     prompt, citations = _prepare_grounded_request(
         "What was mobility revenue?",
-        [{
-            "document": "report.pdf",
-            "document_id": "document-1",
-            "page": 2,
-            "chunk_id": 4,
-            "score": 0.9,
-            "text": "Introduction. Mobility revenue was $1,092 million.",
-        }],
+        [
+            {
+                "document": "report.pdf",
+                "document_id": "document-1",
+                "page": 2,
+                "chunk_id": 4,
+                "score": 0.9,
+                "text": "Introduction. Mobility revenue was $1,092 million.",
+            }
+        ],
     )
 
-    assert "[Source 1]" in prompt
+    assert "[1] (File: report.pdf, Page: 2)" in prompt
+    assert "[Source 1]" not in prompt
+    assert citations[0].source_id == 1
     assert citations[0].snippet == "Mobility revenue was $1,092 million."
     assert citations[0].page == 2
 
@@ -67,9 +71,3 @@ def test_nginx_serves_pdf_worker_modules_as_javascript() -> None:
 
     assert "location ~ \\.mjs$" in nginx_configuration
     assert "default_type application/javascript;" in nginx_configuration
-
-
-def test_chroma_path_uses_runtime_data_directory(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("MARGIN_DATA_DIR", str(tmp_path))
-
-    assert get_chroma_path() == tmp_path / "chroma"

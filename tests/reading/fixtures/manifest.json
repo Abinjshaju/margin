@@ -1,0 +1,258 @@
+{
+  "generator": "scripts/generate_pdf_fixtures.py",
+  "license": "Repository-owned fixture generated with reportlab; Apache-2.0",
+  "documents": [
+    {
+      "file": "ruled_table.pdf",
+      "sha256": "2d94789ee49038920c9f218c8782974edf281f54d7705c07ac88bdb40dd13db2",
+      "facts": [
+        {
+          "page": 1,
+          "text": "North | 4,820",
+          "kind": "table"
+        },
+        {
+          "page": 1,
+          "text": "South | 3,610",
+          "kind": "table"
+        },
+        {
+          "page": 1,
+          "text": "East | 5,240",
+          "kind": "table"
+        },
+        {
+          "page": 1,
+          "text": "West | 2,975",
+          "kind": "table"
+        },
+        {
+          "page": 1,
+          "text": "Central | 4,105",
+          "kind": "table"
+        },
+        {
+          "page": 1,
+          "text": "Coastal | 3,880",
+          "kind": "table"
+        }
+      ]
+    },
+    {
+      "file": "unruled_table.pdf",
+      "sha256": "f8fabacedeabf10504861e15005f12971b0b04d888edcaa5c3f9113e5bccd605",
+      "facts": [
+        {
+          "page": 1,
+          "text": "Copper coils | 1,450",
+          "kind": "table"
+        },
+        {
+          "page": 1,
+          "text": "Glass panels | 890",
+          "kind": "table"
+        },
+        {
+          "page": 1,
+          "text": "Rubber seals | 2,310",
+          "kind": "table"
+        },
+        {
+          "page": 1,
+          "text": "Steel brackets | 675",
+          "kind": "table"
+        },
+        {
+          "page": 1,
+          "text": "Ceramic tiles | 1,120",
+          "kind": "table"
+        },
+        {
+          "page": 1,
+          "text": "Timber beams | 540",
+          "kind": "table"
+        }
+      ]
+    },
+    {
+      "file": "two_columns.pdf",
+      "sha256": "05fb17798f6ffff154ae0c45cb1c08bdb51fb98646ee4508a85cea8df37de7e3",
+      "facts": [
+        {
+          "page": 1,
+          "text": "Northern team logged forty visits.",
+          "kind": "column"
+        },
+        {
+          "page": 1,
+          "text": "Soil moisture rose steadily.",
+          "kind": "column"
+        },
+        {
+          "page": 1,
+          "text": "Readings began before sunrise.",
+          "kind": "column"
+        },
+        {
+          "page": 1,
+          "text": "Weekly maps reached the office.",
+          "kind": "column"
+        },
+        {
+          "page": 1,
+          "text": "Southern crew fixed twelve gauges.",
+          "kind": "column"
+        },
+        {
+          "page": 1,
+          "text": "Farmers reported stronger yields.",
+          "kind": "column"
+        },
+        {
+          "page": 1,
+          "text": "Review meeting set for next month.",
+          "kind": "column"
+        },
+        {
+          "page": 1,
+          "text": "Reservoir stayed above winter target.",
+          "kind": "column"
+        }
+      ]
+    },
+    {
+      "file": "headings_lists.pdf",
+      "sha256": "b0ab42d20703b147a05935f5b260d2fade5f7afd16a24cbcccd6535db2f5d19f",
+      "facts": [
+        {
+          "page": 1,
+          "text": "Operations Handbook",
+          "kind": "heading"
+        },
+        {
+          "page": 1,
+          "text": "Safety Checklist",
+          "kind": "heading"
+        },
+        {
+          "page": 1,
+          "text": "Reporting Rules",
+          "kind": "heading"
+        },
+        {
+          "page": 1,
+          "text": "Equipment Notes",
+          "kind": "heading"
+        },
+        {
+          "page": 1,
+          "text": "Wear protective gloves before handling solvents.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "Inspect the emergency shower every Friday.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "Store flammable liquids in the marked cabinet.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "Send the weekly summary to the operations desk.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "Record every incident within twenty-four hours.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "Replace cracked goggles immediately.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "Label every spare cable before storage.",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "file": "blank_page.pdf",
+      "sha256": "3db0f9108b79043cfd6e0e23d91d5483b92b03c71b6b8065d03f28bbacebaa72",
+      "facts": [
+        {
+          "page": 1,
+          "text": "Opening statement on the first page.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "The opening page lists three commitments.",
+          "kind": "text"
+        },
+        {
+          "page": 3,
+          "text": "Closing statement on the third page.",
+          "kind": "text"
+        },
+        {
+          "page": 3,
+          "text": "The closing page records the final approval.",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "file": "ligatures_hyphens.pdf",
+      "sha256": "5602a579500ed7f2db3d7e47719a38ee9172557952522e0827fadfeaf12bd847",
+      "facts": [
+        {
+          "page": 1,
+          "text": "The first flight left the office at dawn.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "The floor manager finalized the workflow.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "This is an experimental measurement of daily output.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "The extraordinary result surprised every observer.",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "file": "rotated_page.pdf",
+      "sha256": "f7c958d529743613a647136b5d6bf4dd1d13dc9fb5014624d0811848e24c1a37",
+      "facts": [
+        {
+          "page": 1,
+          "text": "The rotated notice confirms the archive schedule.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "Review the rotated page for the inspection date.",
+          "kind": "text"
+        },
+        {
+          "page": 1,
+          "text": "All rotated entries are due on Thursday.",
+          "kind": "text"
+        }
+      ]
+    }
+  ]
+}

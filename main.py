@@ -1,4 +1,4 @@
-from margin.main import app
+from margin.main import app as app
 
 
 def main() -> None:
@@ -9,4 +9,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

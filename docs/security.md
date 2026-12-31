@@ -2,46 +2,58 @@
 
 ## Intended threat model
 
-Margin is intended for one developer cloning the repository and running it on a trusted local machine. Compose binds ports 3000 and 8000 to `127.0.0.1` by default.
+Margin runs on a trusted computer or a private network. Its API serves several projects of the same owner: a key opens one library and nothing else. Compose publishes only the web app and the API, on `127.0.0.1` by default; Postgres and Qdrant are reachable only inside Docker.
 
-The current design is **not safe to expose directly to the public internet or an untrusted LAN**.
+It is **not ready for the public internet**: it has no TLS of its own, no user accounts and no malware scanning.
 
 ## Data flow and privacy
 
-When a PDF is uploaded:
+When a document is uploaded:
 
-1. The local backend reads and extracts it.
-2. Extracted chunks are sent to OpenAI for embeddings.
-3. Extracted text, metadata, and embeddings are persisted in local Chroma storage.
-4. Retrieved excerpts are sent to OpenAI with each question for generation.
-5. The original PDF remains in browser memory for preview and is not persisted by Margin.
+1. The API stores the original file, and the worker reads it in a separate, limited process.
+2. Its passages are sent to the configured embedding provider (OpenAI by default).
+3. The original file stays in the `margin_files` volume, text and metadata in Postgres, vectors in Postgres and Qdrant.
+4. A question is sent to the chat provider once to plan the search, and once more with the passages found (up to 12,500 prompt tokens, `MARGIN_PROMPT_TOKENS`).
+5. Deleting a document removes it from search at once; the worker then removes its file, passages and vectors.
 
-Do not use documents whose handling conflicts with OpenAI account terms, organizational policy, or privacy requirements.
+Per-job provider settings and credential precedence are described in
+[Architecture](architecture.md#model-providers). Judge configuration is independent
+and defaults to Groq; normal document QA does not call the judge. Localhost
+providers receive the same document data as remote providers would.
+
+Custom provider URLs use only their explicit `MARGIN_<JOB>_API_KEY`, with the
+`ollama` placeholder for keyless loopback hosts. OpenAI/Groq default keys are
+eligible only at the default endpoint or a custom HTTPS URL whose hostname is
+exactly the corresponding provider (`api.openai.com` for embedding/chat,
+`api.groq.com` for judge). They are never forwarded to other custom hosts,
+including localhost. Other custom remote hosts without an explicit job key fail
+with `MARGIN_<JOB>_API_KEY is not set`.
+
+Do not use documents whose handling conflicts with the selected provider's account terms, organizational policy, or privacy requirements.
 
 ## Existing controls
 
 - `.env`, local vector data, model-independent private docs, and generated files are ignored by Git.
-- `.env` and Chroma data are excluded from Docker build contexts.
-- Backend runtime uses a dedicated non-root UID/GID.
+- `.env` and local data are excluded from Docker build contexts.
+- Every container runs as an unprivileged user on a read-only file system, without Linux capabilities, and with a memory limit.
+- API keys carry 256 bits of randomness; only their SHA-256 hash is stored. A request for another library's document gets the same 404 as one that does not exist.
+- Documents are read in a child process with memory and time limits.
 - Multi-stage images omit builder toolchains from runtime images.
-- Compose sets `no-new-privileges` and binds published ports to loopback.
+- Compose sets `no-new-privileges` and binds published ports to loopback unless `MARGIN_BIND_ADDRESS` is set.
 - Nginx limits the multipart request envelope to 26 MiB while FastAPI enforces the authoritative 25 MiB PDF limit; Nginx also applies a basic per-IP API request rate.
 - Nginx adds CSP, clickjacking, MIME-sniffing, referrer, and browser-permission headers.
 - FastAPI CORS defaults to local frontend origins and limited methods/headers.
 - Questions are limited to 4,000 characters and `k` is bounded from 1 to 20.
-- Upload reads are bounded, filenames are reduced to a basename, and content must start with `%PDF-`.
-- PyMuPDF parsing does not execute JavaScript embedded in a PDF.
+- Upload reads are bounded, filenames are reduced to a basename, and the content must match the file type.
+- pypdfium2 text extraction does not execute JavaScript embedded in a PDF.
+- ONNX Runtime, which runs the reranker, sends usage telemetry to Microsoft by default; Margin turns that off (`ORT_DISABLE_TELEMETRY=1`).
 - The model has no tools, shell, external actions, or write-capable agent loop.
 
 ## Known limitations
 
-### No authentication or authorization
+### Keys, not users
 
-Anyone who can reach the API can upload, query, and spend the configured OpenAI account's credits. `document_id` is a filter, not an authorization boundary.
-
-### No tenant isolation
-
-All chunks share one Chroma collection. Omitting `document_id` searches across stored documents. Never claim multi-user privacy from the current metadata filter.
+Whoever holds a key can read its whole library and use the configured models. Within a library there are no users or per-person permissions. A key does not expire; revoke it with `margin key revoke`.
 
 ### Prompt injection
 
@@ -49,7 +61,7 @@ Documents and questions can contain instructions that conflict with the system p
 
 ### PDF validation is shallow
 
-Extension and magic-byte checks reject obvious non-PDF uploads, but they do not perform antivirus scanning, content disarm and reconstruction, sandboxed parsing, decompression-bomb analysis, or strict PDF conformance validation.
+Extension and magic-byte checks reject obvious non-PDF uploads, but they do not perform antivirus scanning, content disarm and reconstruction, decompression-bomb analysis, or strict PDF conformance validation.
 
 ### Denial of service and cost abuse
 
@@ -57,11 +69,11 @@ Basic limits exist, but expensive extraction, embedding, reranking, and generati
 
 ### Local persistence
 
-Indexed content remains in the Docker volume after `docker compose down`. It is not encrypted by the application and follows host filesystem protections.
+Documents remain in the Docker volumes after `docker compose down`. It is not encrypted by the application and follows host filesystem protections.
 
 ### Error disclosure
 
-The upload route contains a broad fallback that returns an exception string. Replace this with structured internal logging and a generic client message before any untrusted deployment.
+Unexpected errors are logged on the server with a request ID, and the client gets that ID with a general message. Logs contain no question or document text.
 
 ### Supply chain and image lifecycle
 
@@ -71,22 +83,19 @@ Lockfiles improve reproducibility, but base image tags are not pinned to immutab
 
 At minimum:
 
-1. Add identity, authentication, authorization, and document ownership.
-2. Enforce tenant filters server-side from authenticated identity, never from client input alone.
-3. Put TLS and a trusted reverse proxy or gateway in front of the application.
-4. Remove direct backend publication and restrict internal networks.
-5. Add identity-aware quotas, concurrency controls, request timeouts, and cost budgets.
-6. Add malware scanning and sandboxed document processing.
-7. Replace embedded Chroma with a secured network service that supports the intended tenancy model.
-8. Add secret management, key rotation, audit logs, redaction, retention, and deletion workflows.
-9. Pin and scan images and dependencies in CI.
-10. Run an application and LLM-specific threat model and penetration test.
+1. Put TLS and a trusted reverse proxy or gateway in front of the application.
+2. Add user accounts and permissions within a library if several people share one.
+3. Add quotas per key, request timeouts and cost budgets.
+4. Add malware scanning.
+5. Add backups, secret management, key rotation, audit logs and retention rules.
+6. Pin and scan images and dependencies in CI.
+7. Run an application and LLM-specific threat model and penetration test.
 
 ## Repository release checklist
 
 - Confirm `.env` is untracked and ignored.
 - Search the entire Git history for secrets, not only the current tree.
-- Choose a license.
+- Confirm `LICENSE` and `NOTICE` remain present and consistent with Apache-2.0.
 - Configure a private GitHub security-reporting channel.
 - Enable secret scanning, dependency alerts, and branch protection where available.
 - Keep third-party PDFs out of Git. Use publisher-hosted download scripts only when their terms permit local use, and do not imply that Margin's license covers downloaded material.

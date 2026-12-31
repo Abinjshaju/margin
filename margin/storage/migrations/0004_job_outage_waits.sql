@@ -1,0 +1,1 @@
+ALTER TABLE jobs ADD COLUMN outage_waits INT NOT NULL DEFAULT 0;

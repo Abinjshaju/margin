@@ -1,0 +1,627 @@
+{
+  "chunk_count": 40146,
+  "over_limit_chunks": 0,
+  "provenance": {
+    "commit": "e1162eefda1459ed2db0daf9614d266e8fd5daeb",
+    "dataset_revision": "69916e31c68aa5963c00248fd7f0bc12d04fd235",
+    "libraries": {
+      "chromadb": "1.5.9",
+      "flashrank": "0.2.10",
+      "openai": "3.6.0",
+      "pyarrow": "27.0.0",
+      "pymupdf": "1.28.2",
+      "rank-bm25": "0.2.2",
+      "tokenizers": "0.23.1"
+    },
+    "machine": {
+      "chip": "Apple M2 Pro",
+      "memory_bytes": 17179869184
+    },
+    "models": {
+      "embedding": "nomic-embed-text",
+      "reranker": "ms-marco-MiniLM-L-12-v2"
+    },
+    "provider_fingerprint": "89caf70a6a58a082c8bd16cc0a4ad72d0a2ab0a8d0f495421057ebb5ce6460ee",
+    "python": "3.14.3",
+    "sample_hash": "1793f7a087b107ce17f7a47956ad77d10deb6df7613d8cd5df5cd191da1759fd",
+    "sample_text_hash": "41354c1abd44052ed2f49836b2890e92274d919d0050f9bfedb0e1aaf89ce53d",
+    "settings": {
+      "chunking": "chars-4000",
+      "limit_documents": null,
+      "limit_questions": null,
+      "max_cost": 0.0,
+      "partial": false,
+      "setup_names": [
+        "keyword",
+        "dense",
+        "hybrid",
+        "hybrid-rerank"
+      ],
+      "setups": {
+        "dense": {
+          "candidate_k": 25,
+          "chunking": "chars-4000",
+          "dense": true,
+          "keyword": false,
+          "rerank": false,
+          "tokenizer": "normalized"
+        },
+        "hybrid": {
+          "candidate_k": 25,
+          "chunking": "chars-4000",
+          "dense": true,
+          "keyword": true,
+          "rerank": false,
+          "tokenizer": "normalized"
+        },
+        "hybrid-rerank": {
+          "candidate_k": 25,
+          "chunking": "chars-4000",
+          "dense": true,
+          "keyword": true,
+          "rerank": true,
+          "tokenizer": "normalized"
+        },
+        "keyword": {
+          "candidate_k": 25,
+          "chunking": "chars-4000",
+          "dense": false,
+          "keyword": true,
+          "rerank": false,
+          "tokenizer": "normalized"
+        }
+      },
+      "split": "tuning",
+      "tokenizer": "normalized",
+      "variant": "normalized"
+    }
+  },
+  "question_count": 188,
+  "setups": {
+    "dense": {
+      "by_type": {
+        "basic": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 23.12857142857143,
+            "min": 15
+          },
+          "means": {
+            "mrr@10": 0.7264285714285714,
+            "ndcg@10": 0.7477175918228488,
+            "recall@25": 0.8571428571428571,
+            "recall@5": 0.8
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 22.75,
+            "min": 18
+          },
+          "means": {
+            "mrr@10": 0.6875,
+            "ndcg@10": 0.44843518724933024,
+            "recall@25": 0.4523809523809524,
+            "recall@5": 0.39285714285714285
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 22.5,
+            "min": 19
+          },
+          "means": {
+            "mrr@10": 0.875,
+            "ndcg@10": 0.8596519144172562,
+            "recall@25": 0.875,
+            "recall@5": 0.875
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 22.333333333333332,
+            "min": 18
+          },
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.9355245321275764,
+            "recall@25": 0.9583333333333334,
+            "recall@5": 0.9583333333333334
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 23.4375,
+            "min": 19
+          },
+          "means": {
+            "mrr@10": 0.7745535714285714,
+            "ndcg@10": 0.8281966770053879,
+            "recall@25": 1.0,
+            "recall@5": 0.875
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 24.625,
+            "min": 24
+          },
+          "means": {
+            "mrr@10": 0.5875,
+            "ndcg@10": 0.6272228201007499,
+            "recall@25": 0.75,
+            "recall@5": 0.75
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "distinct_documents": {
+            "max": 24,
+            "mean": 19.125,
+            "min": 15
+          },
+          "means": {
+            "mrr@10": 1.0,
+            "ndcg@10": 0.8060689429259946,
+            "recall@25": 0.84375,
+            "recall@5": 0.6857638888888888
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 23.82,
+            "min": 20
+          },
+          "means": {
+            "mrr@10": 0.32935714285714285,
+            "ndcg@10": 0.36553860669788485,
+            "recall@25": 0.54,
+            "recall@5": 0.42
+          },
+          "question_count": 50
+        }
+      },
+      "distinct_documents": {
+        "max": 25,
+        "mean": 22.96808510638298,
+        "min": 15
+      },
+      "means": {
+        "mrr@10": 0.6617591185410334,
+        "ndcg@10": 0.6567775821333265,
+        "recall@25": 0.7692502532928065,
+        "recall@5": 0.6894419115163796
+      },
+      "question_count": 188
+    },
+    "hybrid": {
+      "by_type": {
+        "basic": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 23.15714285714286,
+            "min": 13
+          },
+          "means": {
+            "mrr@10": 0.7956462585034014,
+            "ndcg@10": 0.8310937186529671,
+            "recall@25": 0.9571428571428572,
+            "recall@5": 0.9
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 22.625,
+            "min": 19
+          },
+          "means": {
+            "mrr@10": 0.6666666666666666,
+            "ndcg@10": 0.5287174907720924,
+            "recall@25": 0.5936507936507937,
+            "recall@5": 0.45535714285714285
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "distinct_documents": {
+            "max": 23,
+            "mean": 20.375,
+            "min": 18
+          },
+          "means": {
+            "mrr@10": 0.8928571428571429,
+            "ndcg@10": 0.9236197617960068,
+            "recall@25": 1.0,
+            "recall@5": 0.875
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 21.583333333333332,
+            "min": 15
+          },
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.9569844069305647,
+            "recall@25": 1.0,
+            "recall@5": 0.9583333333333334
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 22.75,
+            "min": 17
+          },
+          "means": {
+            "mrr@10": 1.0,
+            "ndcg@10": 1.0,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 24.625,
+            "min": 23
+          },
+          "means": {
+            "mrr@10": 0.7708333333333334,
+            "ndcg@10": 0.8288662191964322,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "distinct_documents": {
+            "max": 22,
+            "mean": 17.875,
+            "min": 12
+          },
+          "means": {
+            "mrr@10": 1.0,
+            "ndcg@10": 0.8806223280220874,
+            "recall@25": 0.9479166666666666,
+            "recall@5": 0.7482638888888888
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 23.78,
+            "min": 20
+          },
+          "means": {
+            "mrr@10": 0.4506666666666667,
+            "ndcg@10": 0.5030370227812202,
+            "recall@25": 0.68,
+            "recall@5": 0.64
+          },
+          "question_count": 50
+        }
+      },
+      "distinct_documents": {
+        "max": 25,
+        "mean": 22.659574468085108,
+        "min": 12
+      },
+      "means": {
+        "mrr@10": 0.7466565349544073,
+        "ndcg@10": 0.7614457944170485,
+        "recall@25": 0.8772120905099628,
+        "recall@5": 0.8144419115163796
+      },
+      "question_count": 188
+    },
+    "hybrid-rerank": {
+      "by_type": {
+        "basic": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 23.15714285714286,
+            "min": 13
+          },
+          "means": {
+            "mrr@10": 0.7896598639455783,
+            "ndcg@10": 0.8199535206610796,
+            "recall@25": 0.9571428571428572,
+            "recall@5": 0.9
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 22.625,
+            "min": 19
+          },
+          "means": {
+            "mrr@10": 0.875,
+            "ndcg@10": 0.5417678507318503,
+            "recall@25": 0.5936507936507937,
+            "recall@5": 0.4023809523809524
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "distinct_documents": {
+            "max": 23,
+            "mean": 20.375,
+            "min": 18
+          },
+          "means": {
+            "mrr@10": 0.8928571428571429,
+            "ndcg@10": 0.9073546249638229,
+            "recall@25": 1.0,
+            "recall@5": 0.875
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 21.583333333333332,
+            "min": 15
+          },
+          "means": {
+            "mrr@10": 0.9166666666666666,
+            "ndcg@10": 0.8725309443223194,
+            "recall@25": 1.0,
+            "recall@5": 0.9166666666666666
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 22.75,
+            "min": 17
+          },
+          "means": {
+            "mrr@10": 0.9583333333333334,
+            "ndcg@10": 0.96875,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 24.625,
+            "min": 23
+          },
+          "means": {
+            "mrr@10": 0.9,
+            "ndcg@10": 0.9233566009043177,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "distinct_documents": {
+            "max": 22,
+            "mean": 17.875,
+            "min": 12
+          },
+          "means": {
+            "mrr@10": 0.96875,
+            "ndcg@10": 0.8115278154782739,
+            "recall@25": 0.9479166666666666,
+            "recall@5": 0.6684027777777778
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 23.78,
+            "min": 20
+          },
+          "means": {
+            "mrr@10": 0.42007936507936505,
+            "ndcg@10": 0.4770216131407807,
+            "recall@25": 0.68,
+            "recall@5": 0.54
+          },
+          "question_count": 50
+        }
+      },
+      "distinct_documents": {
+        "max": 25,
+        "mean": 22.659574468085108,
+        "min": 12
+      },
+      "means": {
+        "mrr@10": 0.7417890915231341,
+        "ndcg@10": 0.7403323196576316,
+        "recall@25": 0.8772120905099628,
+        "recall@5": 0.7761355960824047
+      },
+      "question_count": 188
+    },
+    "keyword": {
+      "by_type": {
+        "basic": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 23.514285714285716,
+            "min": 13
+          },
+          "means": {
+            "mrr@10": 0.8684523809523809,
+            "ndcg@10": 0.879676062627552,
+            "recall@25": 0.9142857142857143,
+            "recall@5": 0.9
+          },
+          "question_count": 70
+        },
+        "completeness": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 22.75,
+            "min": 19
+          },
+          "means": {
+            "mrr@10": 0.6822916666666666,
+            "ndcg@10": 0.5548585046149311,
+            "recall@25": 0.6007936507936508,
+            "recall@5": 0.47619047619047616
+          },
+          "question_count": 8
+        },
+        "conflicting_info": {
+          "distinct_documents": {
+            "max": 24,
+            "mean": 20.5,
+            "min": 18
+          },
+          "means": {
+            "mrr@10": 1.0,
+            "ndcg@10": 0.9846519144172562,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 8
+        },
+        "constrained": {
+          "distinct_documents": {
+            "max": 24,
+            "mean": 22.0,
+            "min": 16
+          },
+          "means": {
+            "mrr@10": 0.9166666666666666,
+            "ndcg@10": 0.9193271001521547,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 12
+        },
+        "intra_document_reasoning": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 23.125,
+            "min": 19
+          },
+          "means": {
+            "mrr@10": 1.0,
+            "ndcg@10": 1.0,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 16
+        },
+        "miscellaneous": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 24.625,
+            "min": 24
+          },
+          "means": {
+            "mrr@10": 1.0,
+            "ndcg@10": 1.0,
+            "recall@25": 1.0,
+            "recall@5": 1.0
+          },
+          "question_count": 8
+        },
+        "project_related": {
+          "distinct_documents": {
+            "max": 23,
+            "mean": 18.125,
+            "min": 10
+          },
+          "means": {
+            "mrr@10": 1.0,
+            "ndcg@10": 0.880887621134526,
+            "recall@25": 0.9184027777777778,
+            "recall@5": 0.796875
+          },
+          "question_count": 16
+        },
+        "semantic": {
+          "distinct_documents": {
+            "max": 25,
+            "mean": 24.0,
+            "min": 20
+          },
+          "means": {
+            "mrr@10": 0.48452380952380947,
+            "ndcg@10": 0.503135983042422,
+            "recall@25": 0.68,
+            "recall@5": 0.54
+          },
+          "question_count": 50
+        }
+      },
+      "distinct_documents": {
+        "max": 25,
+        "mean": 22.94148936170213,
+        "min": 10
+      },
+      "means": {
+        "mrr@10": 0.7950861195542047,
+        "ndcg@10": 0.788171989512157,
+        "recall@25": 0.8590467747382641,
+        "recall@5": 0.8008485309017224
+      },
+      "question_count": 188
+    }
+  },
+  "skipped_count": 12,
+  "speed": {
+    "cached": false,
+    "question_count": 30,
+    "stages_ms": {
+      "dense": {
+        "p50": 6.71056256396696,
+        "p95": 8.464616257697344
+      },
+      "embedding": {
+        "p50": 42.98620851477608,
+        "p95": 50.97270003752783
+      },
+      "fusion": {
+        "p50": 0.045000051613897085,
+        "p95": 0.06091446848586202
+      },
+      "keyword": {
+        "p50": 10014.873167034239,
+        "p95": 10128.351887490135
+      },
+      "rerank": {
+        "p50": 961.4123339997604,
+        "p95": 976.5803687449079
+      },
+      "total": {
+        "p50": 11032.263271452393,
+        "p95": 11141.060489718802
+      }
+    },
+    "warmup_questions": 1
+  },
+  "status": "complete"
+}

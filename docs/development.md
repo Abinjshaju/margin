@@ -15,12 +15,27 @@ uv sync
 uv run uvicorn margin.main:app --reload
 ```
 
+For Stage 1 evaluation tools (which require PyArrow), install the optional `evals` group separately:
+
+```bash
+uv sync --frozen --group evals
+```
+
 Useful addresses:
 
 - Health: `http://localhost:8000/health`
 - OpenAPI UI: `http://localhost:8000/docs`
 
 The root `main.py` is a thin compatibility entrypoint. The installable package and all domain code live under `margin/`; `pyproject.toml` explicitly configures uv's flat package layout.
+
+Python checks use Ruff rules `E, F, I, B, UP, SIM, C901` with a 100-character
+line limit, and strict mypy for `margin/`. Missing stubs are ignored only for
+the named third-party packages that do not provide them.
+
+```bash
+.venv/bin/ruff check .
+.venv/bin/mypy margin evals eval_benchmark.py scripts/generate_synthetic_fixture.py
+```
 
 ## Frontend development
 
@@ -48,7 +63,7 @@ Do not duplicate API calls across components; keep the boundary in `api.ts`.
 ```bash
 docker compose up --build -d
 docker compose ps
-docker compose logs -f frontend backend
+docker compose logs -f web api worker
 ```
 
 Source is copied into images; Compose does not mount source for hot reload. Rebuild the changed service.
@@ -57,11 +72,15 @@ Source is copied into images; Compose does not mount source for hot reload. Rebu
 
 | Change | Primary files | Also review |
 | --- | --- | --- |
-| Upload validation | `margin/services/ingestion.py` | Nginx body limit, tests, security docs |
-| Request/response field | `margin/models/schemas.py` | Routes, `frontend/src/types.ts`, API docs |
-| Retrieval logic | `margin/services/retrieval.py` | Benchmarks, retrieval docs, latency/cost |
+| Upload validation | `margin/api/upload.py`, `margin/imports/validation.py` | Nginx body limit, tests, security docs |
+| Request/response field | `margin/api/schemas.py` | Routes, `frontend/src/types.ts`, API docs |
+| New route | `margin/api/` | `tests/integration/test_isolation.py`, API docs |
+| Retrieval logic | `margin/services/search/` | `retrieval.py` application wrapper, retrieval docs, latency/cost |
+| Model settings and embeddings | `margin/services/providers.py` | Provider tests, configuration docs |
+| Vector persistence | `margin/services/search/qdrant_index.py` | `search/collections.py`, security docs |
+| PDF extraction | `margin/reading/pdf.py` | `tests/reading/test_pdf.py`, page metadata, ingestion, citation tests |
 | Prompt/citations | `margin/services/generation.py` | Markdown renderer, benchmark assertions |
-| Streaming protocol | `margin/services/generation.py`, route | `frontend/src/api.ts`, Nginx buffering |
+| Streaming protocol | `margin/services/generation.py`, `margin/api/answers.py` | `frontend/src/api.ts`, Nginx buffering |
 | PDF highlighting | `PdfWorkspace.tsx` | Citation snippet contract |
 | Container startup | Dockerfiles/Compose | health checks, getting-started docs |
 

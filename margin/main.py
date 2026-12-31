@@ -1,43 +1,75 @@
-import os
+"""Build the HTTP application: middleware, routes and startup."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from margin.routes.chat import router as chat_router
-from margin.routes.documents import router as documents_router
+from margin.api import answers, documents, health, jobs, search
+from margin.api.errors import ERROR_RESPONSES, CatchUnexpected, install_handlers
+from margin.api.limits import Slots
+from margin.api.middleware import REQUEST_ID_HEADER, PlainStartupFailure, RequestId
+from margin.services.search.collections import ALIAS_NAME
+from margin.settings import Settings
+from margin.startup import open_engine
 
+# Model settings are read from the environment when a model is called.
 load_dotenv()
 
 
-def _cors_origins() -> list[str]:
-    configured = os.getenv("MARGIN_CORS_ORIGINS", "http://localhost:3000,http://localhost:5173")
-    return [origin.strip() for origin in configured.split(",") if origin.strip()]
+def _lifespan(
+    settings: Settings, alias_name: str
+) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with open_engine(settings, alias_name=alias_name) as engine:
+            app.state.engine = engine
+            yield
 
-app = FastAPI(
-    title="Margin",
-    description="High-Performance Grounded Hybrid RAG Engine with Layout-Aware Ingestion, RRF Fusion & Cross-Encoder Reranking",
-    version="0.1.0",
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_cors_origins(),
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
-)
+    return lifespan
 
 
-@app.get("/health")
-def health_check() -> dict[str, str]:
-    return {"status": "ok"}
+def _add_middleware(app: FastAPI, settings: Settings) -> None:
+    """The last one added is the outermost."""
+    app.add_middleware(CatchUnexpected)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", REQUEST_ID_HEADER],
+        expose_headers=[REQUEST_ID_HEADER, "Retry-After"],
+    )
+    app.add_middleware(RequestId)
+    app.add_middleware(PlainStartupFailure)
 
 
-app.include_router(documents_router)
-app.include_router(chat_router)
+def create_app(settings: Settings | None = None, *, alias_name: str = ALIAS_NAME) -> FastAPI:
+    settings = settings or Settings.from_env()
+    app = FastAPI(
+        title="Margin",
+        description="Cited answers and search over separate document libraries.",
+        version="0.2.0",
+        lifespan=_lifespan(settings, alias_name),
+        responses=ERROR_RESPONSES,
+    )
+    app.state.answer_slots = Slots(settings.max_concurrent_answers)
+    app.state.search_slots = Slots(settings.max_concurrent_searches)
+    install_handlers(app)
+    _add_middleware(app, settings)
+    for module in (health, documents, jobs, search, answers):
+        app.include_router(module.router)
+    return app
+
+
+app = create_app()
 
 
 def main() -> None:
     import uvicorn
 
-    uvicorn.run("margin.main:app", host="0.0.0.0", port=8000, reload=True)
+    settings = Settings.from_env()
+    uvicorn.run("margin.main:app", host=settings.host, port=settings.port, reload=True)
