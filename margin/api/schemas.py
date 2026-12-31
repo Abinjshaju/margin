@@ -19,6 +19,12 @@ class ErrorBody(BaseModel):
     request_id: str
 
 
+class LibraryOut(BaseModel):
+    id: UUID
+    name: str
+    can_write: bool
+
+
 class ReasonOut(BaseModel):
     code: str
     message: str

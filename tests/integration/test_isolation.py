@@ -61,7 +61,11 @@ _BY_ID = {
     ),
 }
 # Routes that take no ID of anything; the tests below cover what they return.
-_WITHOUT_ID = {("get", "/v1/documents"), ("post", "/v1/documents")}
+_WITHOUT_ID = {
+    ("get", "/v1/library"),
+    ("get", "/v1/documents"),
+    ("post", "/v1/documents"),
+}
 _PUBLIC = {("get", "/health"), ("get", "/ready")}
 
 
@@ -107,6 +111,18 @@ def test_identical_uploads_stay_separate_and_listed_separately(api: Api) -> None
     for owner in (mine, theirs):
         listed = api.client.get("/v1/documents", headers=owner.library.reader).json()
         assert [item["id"] for item in listed["items"]] == [owner.document_id]
+
+
+def test_a_key_sees_only_its_own_library(api: Api) -> None:
+    mine, theirs = api.library(), api.library()
+
+    for library in (mine, theirs):
+        for headers, can_write in ((library.writer, True), (library.reader, False)):
+            body = api.client.get("/v1/library", headers=headers).json()
+            assert set(body) == {"id", "name", "can_write"}
+            assert body["id"] == str(library.library_id)
+            assert body["can_write"] is can_write
+            assert body["name"].startswith("library-")
 
 
 def test_search_and_answers_over_everything_stay_inside_the_library(api: Api) -> None:

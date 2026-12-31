@@ -100,6 +100,14 @@ Every response carries `X-Request-ID`. A client's own value is kept if it matche
 
 `kind` is `import` or `delete`; `status` is `queued`, `processing`, `ready` or `failed`. `reason` is `{"code", "message"}` when something went wrong, and `next_attempt_at` is set while a job waits to be tried again.
 
+## `GET /v1/library`
+
+The library this key opens, and whether the key may upload and delete.
+
+```json
+{"id": "uuid", "name": "docs", "can_write": true}
+```
+
 ## `POST /v1/documents`
 
 Upload a PDF, `.txt` or `.md` file as `multipart/form-data`. Fields: `file` (required), `source_id`, `source_url`, `metadata` (a JSON object as text). Any other field is a `422`.

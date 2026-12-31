@@ -39,6 +39,15 @@ async def find(pool: asyncpg.Pool, name: str) -> UUID | None:
     return row["id"] if row is not None else None
 
 
+async def get(pool: asyncpg.Pool, library_id: UUID) -> LibraryRecord | None:
+    row = await pool.fetchrow(
+        "SELECT id, name, created_at FROM libraries WHERE id = $1", library_id
+    )
+    if row is None:
+        return None
+    return LibraryRecord(library_id=row["id"], name=row["name"], created_at=row["created_at"])
+
+
 async def list_all(pool: asyncpg.Pool) -> list[LibraryRecord]:
     rows = await pool.fetch("SELECT id, name, created_at FROM libraries ORDER BY name")
     return [
