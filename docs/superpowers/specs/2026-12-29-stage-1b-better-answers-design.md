@@ -57,8 +57,8 @@ Fixed before the trials ran:
 
 ## Acceptance
 
-- [ ] Each change has its own measured effect on the tuning questions, including any that didn't help.
-- [ ] The chosen setup and the original are compared once on unused held-out questions.
-- [ ] The report and README give the result, its uncertainty and the added waiting time.
-- [ ] Uploading, asking, citations and highlights still work in the browser.
-- [ ] Tests, type checks and a fresh-copy install pass.
+- [x] Each change has its own measured effect on the tuning questions, including any that didn't help. *(Measured with a private judge, so these scores are not published.)*
+- [x] The chosen setup and the original are compared once on unused held-out questions.
+- [x] The report and README give the result, its uncertainty and the added waiting time.
+- [x] Uploading, asking, citations and highlights still work in the browser.
+- [x] Tests, type checks and a fresh-copy install pass.
