@@ -101,12 +101,14 @@ Evaluation fills its own library of the same engine, in a separate database; see
 
 The browser holds:
 
-- The uploaded PDF object URL for preview.
-- Current document ID.
+- The API key, in `sessionStorage`, until the tab closes.
+- The documents loaded so far; importing ones are polled.
+- Which documents to search; none chosen means the whole library.
 - Chat messages and citation state.
+- An object URL of the open document for preview.
 - Current PDF page, zoom, and selected citation.
 
-Refreshing the browser clears that UI session.
+Refreshing the browser clears everything but the key; the documents are loaded again.
 
 ## Upload sequence
 
@@ -119,11 +121,11 @@ Refreshing the browser clears that UI session.
 7. Pages are chunked without crossing page boundaries.
 8. The configured embedding provider (OpenAI by default) embeds every chunk.
 9. Passages go to Postgres and vectors to Qdrant.
-10. The version is published, and the client's job poll reports `ready`.
+10. The version is published, and the browser's next poll of the document list shows it as ready.
 
 ## Question sequence
 
-1. Browser sends the question, `document_ids`, and `limit` (default `8` matching places) to `POST /v1/answers`.
+1. Browser sends the question, the chosen `document_ids` if any, and `limit` (default `8` matching places) to `POST /v1/answers`.
 2. Pydantic bounds question length and result count (`1`–`20`), and every listed document must belong to the key's library and be published.
 3. On a non-empty index, `plan_searches` sends the question to the configured chat provider once more (with `temperature=0`, `seed=1`, up to 400 output tokens, 10 s timeout; set `MARGIN_PLAN_REASONING_EFFORT=none` for local thinking models) to plan 2–4 short search queries, falling back to the original question alone on any failure.
 4. The configured embedding provider (OpenAI by default) embeds the question and planned queries.

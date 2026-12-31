@@ -234,6 +234,6 @@ The downloaded document is written under ignored `data/` storage, remains Tesla'
 - Upload size boundary at exactly 25 MB and 25 MB plus one byte.
 - Corrupted and encrypted PDFs.
 - Docker volume persistence after recreation.
-- Browser end-to-end upload, stream, citation click, and highlight.
+- Browser end-to-end upload, stream, citation click, highlight, narrowing, and delete. These are checked by hand today.
 - Adversarial documents containing prompt-injection instructions.
 - Retrieval latency and burst-concurrency measurements.

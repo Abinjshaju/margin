@@ -30,7 +30,7 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `margin/cli/`: the `margin` command; `margin/imports/bulk.py` holds the folder import.
 - `margin/services/retrieval.py`: `retrieve` returns search results for the answers route.
 - `margin/services/records.py`: typed page, candidate and citation contracts.
-- `frontend/`: independent React application; communicate through `frontend/src/api.ts`.
+- `frontend/`: independent React application; communicate through `frontend/src/api.ts`. `library.ts` and `scope.ts` hold the document list and search filter rules; `hooks/` hold state, `components/` only render.
 - `evals/`: pinned dataset preparation, document metrics, resumable search runner, answer generation and offline smoke.
 - `evals/answers/generation.py`, `evals/grading/judge.py`, `evals/grading/labels.py`, `evals/Modelfile`: two-phase held-out answer generation, blinded rate-limited judging, human-agreement labels, and 16K-context Ollama model definition.
 - `evals/search/compare.py`, `evals/report/{pricing,expected_files,inputs,schemas,build}.py`: paired run comparison, named price table, Pydantic summary validation, and deterministic `docs/evaluation/stage-1.{md,json}` report generation; `evals/report/stage2.py` holds the fixed Stage 2 pass or fail rule.
@@ -52,7 +52,7 @@ Do not move frontend rendering or state into FastAPI. Do not serve the React sou
 ## Non-negotiable behavior
 
 - Preserve 1-indexed page metadata through ingestion and retrieval.
-- Scope frontend questions with the uploaded `document_id`.
+- A frontend question searches the whole library unless documents are chosen. Send the chosen ones as `document_ids`, always show what is searched, and never send an empty list.
 - Keep citations numbered consistently between generated text and returned metadata.
 - Do not silently remove the fallback when FlashRank is unavailable.
 - Keep SSE proxy buffering disabled.
