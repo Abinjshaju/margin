@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { BookOpen, RotateCcw, Sparkles } from 'lucide-react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Citation, Message } from '../types'
 import { ProblemDetail } from './ProblemDetail'
@@ -31,28 +31,31 @@ function AnswerContent({ content, citations, onCitationClick }: { content: strin
       .join(' '),
   )
 
+  // Kept between renders: new components would replace the buttons and lose the keyboard focus.
+  const components = useMemo<Components>(() => ({
+    a: ({ href, children }) => {
+      const match = href?.match(/^#citation-(\d+)$/)
+      if (!match) return <a href={href}>{children}</a>
+      const sourceId = Number(match[1])
+      const citation = citations.find((item) => item.source_id === sourceId)
+      return (
+        <button
+          className="inline-citation"
+          disabled={!citation?.document_id}
+          title={citation ? `Open ${citation.document}, page ${citation.page}` : `Source ${sourceId}`}
+          onClick={() => citation && onCitationClick(citation)}
+        >
+          {sourceId}
+        </button>
+      )
+    },
+  }), [citations, onCitationClick])
+
   return (
     <div className="answer-copy">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        components={{
-          a: ({ href, children }) => {
-            const match = href?.match(/^#citation-(\d+)$/)
-            if (!match) return <a href={href}>{children}</a>
-            const sourceId = Number(match[1])
-            const citation = citations.find((item) => item.source_id === sourceId)
-            return (
-              <button
-                className="inline-citation"
-                disabled={!citation?.document_id}
-                title={citation ? `Open ${citation.document}, page ${citation.page}` : `Source ${sourceId}`}
-                onClick={() => citation && onCitationClick(citation)}
-              >
-                {sourceId}
-              </button>
-            )
-          },
-        }}
+        components={components}
       >
         {markdown}
       </ReactMarkdown>
@@ -84,6 +87,9 @@ export function ChatWorkspace({ messages, onAsk, onCitationClick, onClear, busy,
             {message.role === 'assistant' ? (
               <>
                 <AnswerContent content={message.content} citations={message.citations} onCitationClick={onCitationClick} />
+                {message.streaming && !message.content && (
+                  <span className="answer-wait">{message.citations.length ? 'Writing the answer…' : 'Searching…'}</span>
+                )}
                 {message.streaming && <span className="stream-caret" />}
                 {message.problem && <ProblemDetail className="upload-error" problem={message.problem} />}
                 {!!message.citations.length && !message.streaming && (

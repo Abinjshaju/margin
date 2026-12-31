@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useAsk } from '../hooks/useAsk'
 import { useLibrary } from '../hooks/useLibrary'
 import { useUploads } from '../hooks/useUploads'
@@ -41,12 +41,12 @@ export function LibrarySession({ apiKey, onRejectedKey, onSignOut }: Props) {
     setView('workspace')
   }
 
-  const showCitation = (citation: Citation) => {
+  const showCitation = useCallback((citation: Citation) => {
     if (!citation.document_id) return
     // The cited version, which may be older than the current one.
     setOpened({ id: citation.document_id, filename: citation.document, versionId: citation.version_id })
     setActiveCitation(citation)
-  }
+  }, [])
 
   const showCurrentVersion = () => {
     setOpened((current) => current && { ...current, versionId: null })

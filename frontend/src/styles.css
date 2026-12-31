@@ -141,6 +141,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible 
 .answer-copy a { color:var(--green); text-underline-offset:2px; }
 .inline-citation { display:inline-grid; place-items:center; vertical-align:2px; margin:0 2px; border:0; background:var(--green); color:#fff; border-radius:9px; min-width:17px; height:17px; padding:0 4px; font:600 8px Inter,ui-sans-serif,sans-serif; cursor:pointer; }
 .inline-citation:disabled { opacity:.45; cursor:default; }
+.answer-wait { color:var(--muted); font-size:12px; }
 .stream-caret { display:inline-block; width:5px; height:14px; margin-left:3px; background:var(--green); animation:blink .8s step-end infinite; vertical-align:-2px; }
 .source-list { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:13px; }
 .source-list>span { color:var(--muted); text-transform:uppercase; font-size:7px; letter-spacing:.12em; margin-right:4px; }
