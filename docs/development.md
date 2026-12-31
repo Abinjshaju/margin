@@ -61,6 +61,18 @@ Key files:
 
 Do not duplicate API calls across components; keep the boundary in `api.ts`.
 
+## Python client development
+
+`clients/python` is a package of its own, so a project that connects does not install the engine.
+
+```bash
+cd clients/python
+uv sync --all-extras
+uv run ruff check . && uv run mypy src tests && uv run pytest -q
+```
+
+`tests/integration/test_client.py` in the main test suite runs the same client against the real API.
+
 ## Integrated Docker development
 
 ```bash
@@ -76,7 +88,7 @@ Source is copied into images; Compose does not mount source for hot reload. Rebu
 | Change | Primary files | Also review |
 | --- | --- | --- |
 | Upload validation | `margin/api/upload.py`, `margin/imports/validation.py` | Nginx body limit, tests, security docs |
-| Request/response field | `margin/api/schemas.py` | Routes, `frontend/src/types.ts`, API docs |
+| Request/response field | `margin/api/schemas.py` | Routes, `frontend/src/types.ts`, `clients/python/src/margin_client/models.py`, API docs |
 | New route | `margin/api/` | `tests/integration/test_isolation.py`, API docs |
 | Retrieval logic | `margin/services/search/` | `retrieval.py` application wrapper, retrieval docs, latency/cost |
 | Model settings and embeddings | `margin/services/providers.py` | Provider tests, configuration docs |

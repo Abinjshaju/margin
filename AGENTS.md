@@ -45,6 +45,8 @@ Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: g
 - `tests/test_rag_benchmark.py`: live benchmark against a running Margin; it spends API credits.
 - `data/`, `.env`, and `private-docs/`: local and intentionally ignored.
 
+- `clients/python/`: `margin_client`, a separate package with its own lock file and tests: the HTTP client, streamed answers and the MCP server. It uses only the public API and must never import `margin/`.
+
 Evaluation code may import `margin/`; application code must never import `evals/`.
 
 Do not move frontend rendering or state into FastAPI. Do not serve the React source from Python. Nginx is the production-like same-origin boundary in Docker.
@@ -61,7 +63,7 @@ Do not move frontend rendering or state into FastAPI. Do not serve the React sou
 
 ## Change checklist
 
-- Update schemas, API docs, frontend types, and examples together when contracts change.
+- Update schemas, API docs, frontend types, the Python client's `models.py`, and examples together when contracts change.
 - Add a focused fast test for validation or security boundaries.
 - Run `uv run pytest tests/test_security_boundaries.py tests/test_core_behaviors.py` for backend boundary changes.
 - Run `.venv/bin/ruff check .` and `.venv/bin/mypy margin` for Python changes.
