@@ -20,6 +20,7 @@ This directory is the durable public knowledge base for Margin. It describes the
 4. [Testing and evaluation](testing.md)
 5. [Stage 1 evaluation report](evaluation/stage-1.md)
 6. [Stage 1b evaluation report](evaluation/stage-1b.md): the current default against the original pipeline
+7. [Stage 2 evaluation report](evaluation/stage-2.md): the move to Postgres and Qdrant, with one missed check
 
 ### I want to change or extend the code
 

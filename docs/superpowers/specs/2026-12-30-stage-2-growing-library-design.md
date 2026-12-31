@@ -199,7 +199,7 @@ Fixed before any new code runs:
 - [x] Killing the worker in the middle of an import loses nothing and duplicates nothing.
 - [x] Deleting a document removes it from Postgres, Qdrant and the file folder.
 - [x] The index is rebuilt from Postgres and switched while searches keep working.
-- [ ] The measuring rules pass on 20,000 documents, and the report is published.
+- [ ] The measuring rules pass on 20,000 documents, and the report is published. *Search passed, the answers rule was missed; the owner accepted this on 31 December 2026 ([report](../../evaluation/stage-2.md)).*
 - [x] A fresh clone runs with Docker Compose by following the README.
 - [ ] It runs on the owner's server, empty, within its memory and disk limits and reachable only over Tailscale.
 

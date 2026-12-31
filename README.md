@@ -67,7 +67,7 @@ The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample
 - **Decision:** answers did not improve, so at the end of Stage 1 the app kept the original settings (the original pipeline without search in steps or expansion). A separate AI judge (`openai/gpt-oss-120b`) marked 54.5% of the original answers correct and 50.0% of the answers from the best alternative, which sends 12 short passages. That gap could be chance (99 and 100 answers graded; one grade failed). Stage 1b below replaced those settings.
 - **A person checked the AI judge.** The project owner marked 50 of those answers without seeing the grades or which setup wrote them, and agreed with the judge on 48 (96%).
 
-**Stage 2 moved the data to Postgres and Qdrant without losing search quality.** The rule was fixed beforehand: with the same passages, vectors and reranking, neither score below may drop by more than 0.01. On the 188 tuning questions:
+**Stage 2 moved the data to Postgres and Qdrant. Search quality held, but the answers check missed its limit.** The rule was fixed beforehand: with the same passages, vectors and reranking, neither score below may drop by more than 0.01. On the 188 tuning questions:
 
 | | Stage 1 storage | Postgres + Qdrant |
 | --- | ---: | ---: |
@@ -75,6 +75,8 @@ The test uses public EnterpriseRAG-Bench questions over a 20,000-document sample
 | Recall@25 | 0.855 | 0.876 |
 
 The small gains may be chance. All 20,000 documents ran inside the Compose memory limits.
+
+A second check allowed at most 3 fewer correct answers on 100 tuning questions, and the new engine missed it. The documents that questions need still reached the model as often as before, so we accepted the engine, but a small loss in answers can't be ruled out. The 59% above was measured before the move. The [Stage 2 report](docs/evaluation/stage-2.md) has the details.
 
 The [Stage 1 report](docs/evaluation/stage-1.md) has every setup we tried, the confidence intervals and the method.
 
