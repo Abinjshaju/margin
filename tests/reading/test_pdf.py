@@ -197,8 +197,11 @@ from margin.reading import PdfLimits, read_pdf
 fixtures = Path(sys.argv[1])
 for path in sorted(fixtures.glob("*.pdf")):
     read_pdf(path.read_bytes(), PdfLimits())
-usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-peak_mib = usage / (1024 * 1024) if sys.platform == "darwin" else usage / 1024
+if sys.platform == "darwin":
+    peak_mib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024)
+else:  # ru_maxrss on Linux also counts the process that started this one
+    status = Path("/proc/self/status").read_text()
+    peak_mib = int(status.split("VmHWM:")[1].split()[0]) / 1024
 print(json.dumps({"peak_mib": round(peak_mib, 1)}))
 """
     completed = subprocess.run(

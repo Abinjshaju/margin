@@ -21,7 +21,8 @@ async def _embed(texts: list[str]) -> list[list[float]]:
 
 
 @pytest.fixture(autouse=True)
-def eval_databases(monkeypatch, test_database_url, test_qdrant_prefix, qdrant_url) -> None:
+def eval_databases(monkeypatch, db_pool, test_database_url, test_qdrant_prefix, qdrant_url) -> None:
+    del db_pool  # it empties the tables that earlier tests filled
     monkeypatch.setenv("MARGIN_EVAL_DATABASE_URL", test_database_url)
     monkeypatch.setenv("MARGIN_EVAL_QDRANT_URL", qdrant_url)
     monkeypatch.setattr(library, "ALIAS_NAME", f"{test_qdrant_prefix}benchmark")
