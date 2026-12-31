@@ -17,7 +17,7 @@ This directory is the durable public knowledge base for Margin. It describes the
 3. [API reference](api-reference.md)
 4. [Testing and evaluation](testing.md)
 5. [Stage 1 evaluation report](evaluation/stage-1.md)
-6. [Stage 1b evaluation report](evaluation/stage-1b.md) (generated once Stage 1b answer and grade summaries are committed)
+6. [Stage 1b evaluation report](evaluation/stage-1b.md): the current default against the original pipeline
 
 ### I want to change or extend the code
 
