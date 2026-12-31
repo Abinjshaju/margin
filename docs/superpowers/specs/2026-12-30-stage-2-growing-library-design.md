@@ -208,7 +208,7 @@ Fixed before any new code runs:
 
 **Part 3**
 - [ ] A new project adds a document and gets a cited answer by following one short page.
-- [ ] An MCP client gets the same citations as the API.
+- [x] An MCP client gets the same citations as the API.
 
 **Part 4**
 - [ ] Every document in the full corpus is imported or listed with a reason, with no duplicates.
