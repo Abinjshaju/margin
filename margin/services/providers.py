@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import httpx
@@ -35,7 +35,7 @@ def get_model_name(job: Literal["embedding", "chat", "judge"]) -> str:
         raise ValueError(f"Unknown model job: {job}")
     if job == "judge":
         return os.getenv("MARGIN_JUDGE_MODEL") or "openai/gpt-oss-120b"
-    default = "text-embedding-3-small" if job == "embedding" else "gpt-4o-mini"
+    default = "text-embedding-3-small" if job == "embedding" else "gpt-6-luna"
     return (
         os.getenv(f"MARGIN_{job.upper()}_MODEL")
         or os.getenv(f"OPENAI_{job.upper()}_MODEL")
@@ -66,6 +66,33 @@ def resolve_endpoint(job: Literal["embedding", "chat", "judge"]) -> ModelEndpoin
     if not api_key:
         raise HTTPException(status_code=500, detail=missing_key)
     return ModelEndpoint(base_url=base_url, api_key=api_key, model=model)
+
+
+# GPT-6 models that can answer without reasoning first; the others need at least "low".
+_REASONING_OPTIONAL = frozenset({"gpt-6-luna", "gpt-6-sol", "gpt-6.1-terra"})
+
+
+def chat_settings(
+    model: str,
+    temperature: float,
+    max_output_tokens: int | None = None,
+    reasoning_effort: str | None = None,
+) -> dict[str, Any]:
+    """Return sampling, reasoning and length settings in the form the model accepts.
+
+    OpenAI's GPT-6 models refuse a temperature while they reason, and name the limit anew.
+    """
+    gpt6 = model.startswith("gpt-6")
+    if gpt6 and not reasoning_effort:
+        reasoning_effort = "none" if model in _REASONING_OPTIONAL else "low"
+    settings: dict[str, Any] = {}
+    if reasoning_effort:
+        settings["reasoning_effort"] = reasoning_effort
+    if not gpt6 or reasoning_effort == "none":
+        settings["temperature"] = temperature
+    if max_output_tokens is not None:
+        settings["max_completion_tokens" if gpt6 else "max_tokens"] = max_output_tokens
+    return settings
 
 
 @cache

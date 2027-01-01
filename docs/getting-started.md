@@ -26,7 +26,7 @@ Optional:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Embeds PDF chunks and questions |
-| `OPENAI_CHAT_MODEL` | `gpt-4o-mini` | Generates grounded answers |
+| `OPENAI_CHAT_MODEL` | `gpt-6-luna` | Generates grounded answers |
 | `MARGIN_EMBEDDING_BASE_URL` | `https://api.openai.com/v1` | Overrides the embedding provider base URL (e.g., local Ollama) |
 | `MARGIN_EMBEDDING_API_KEY` | `OPENAI_API_KEY` (on `api.openai.com`) | Overrides the embedding provider API key |
 | `MARGIN_EMBEDDING_MODEL` | `OPENAI_EMBEDDING_MODEL` | Overrides the embedding model ID |

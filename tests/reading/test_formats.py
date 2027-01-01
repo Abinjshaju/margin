@@ -10,7 +10,7 @@ from margin.reading.formats import clean_filename, detect_format
 
 def test_clean_filename_strips_paths_and_rejects_control_chars() -> None:
     assert clean_filename("../../secret/report.pdf") == "report.pdf"
-    assert clean_filename("C:\\Users\\ben\\notes.txt") == "notes.txt"
+    assert clean_filename("C:\\Users\\someone\\notes.txt") == "notes.txt"
     with pytest.raises(InvalidRequest):
         clean_filename("a" * 256 + ".pdf")
     with pytest.raises(InvalidRequest):
