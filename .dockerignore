@@ -15,6 +15,7 @@ build
 *.egg-info
 .env
 data
+clients
 evals
 docs
 private-docs

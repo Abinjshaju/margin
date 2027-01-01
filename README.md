@@ -2,7 +2,7 @@
 
 Margin is a citation-first question-answering engine for your own documents (PDF, text and Markdown). It combines layout-aware reading, hybrid retrieval, local cross-encoder reranking, grounded LLM generation (OpenAI by default, with local/OpenAI-compatible providers supported via `MARGIN_*` settings), and a React PDF workspace that takes every citation back to highlighted source text.
 
-Clone it and run it with Docker Compose: five services in 2 GB of memory. Other projects can use the same engine through its [API](docs/api-reference.md), each with its own library and key. There is no hosted version, and it is not built for the public internet.
+Clone it and run it with Docker Compose: five services in 2 GB of memory. Other projects can use the same engine through a small [Python client, an MCP server](docs/connect.md) or the plain [HTTP API](docs/api-reference.md), each with its own library and key. There is no hosted version, and it is not built for the public internet.
 
 ## Demo
 
@@ -26,6 +26,7 @@ All organizations, products, and figures shown in the demo are fictional test da
 - Strictly grounded answers with page and snippet references.
 - Server-Sent Events (SSE) for token-by-token responses.
 - A library screen: upload several files, follow their import, ask everything or chosen documents, delete.
+- A Python client and a read-only MCP server, so other programs and AI agents get the same cited answers.
 - React, TypeScript, PDF.js, Markdown rendering, citation navigation, and evidence highlights.
 - Multi-stage Docker builds, an Nginx reverse proxy, health checks, and persistent Postgres and Qdrant storage.
 - A repository-owned synthetic benchmark covering direct facts, financial tables, multi-hop synthesis, and technical summarization.

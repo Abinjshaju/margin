@@ -8,9 +8,10 @@ This directory is the durable public knowledge base for Margin. It describes the
 
 1. [Getting started](getting-started.md)
 2. [Deployment on a private server](deployment.md)
-3. [Operations and CLI commands](operations.md)
-4. [Troubleshooting](troubleshooting.md)
-5. [Security model](security.md)
+3. [Connect a project or an AI agent](connect.md)
+4. [Operations and CLI commands](operations.md)
+5. [Troubleshooting](troubleshooting.md)
+6. [Security model](security.md)
 
 ### I want to understand the RAG design
 

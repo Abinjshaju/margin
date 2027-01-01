@@ -3,9 +3,7 @@ name = "margin"
 version = "0.1.0"
 description = "Margin - High-Performance Grounded Hybrid RAG Engine"
 readme = "README.md"
-authors = [
-    { name = "Abin J Shaju", email = "abinjshaju@gmail.com" }
-]
+authors = [{ name = "Abin J Shaju" }]
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
@@ -44,6 +42,11 @@ build-backend = "uv_build"
 module-name = "margin"
 module-root = ""
 
+[tool.pytest.ini_options]
+# The integration tests use the client as it is in this repository. Its own tests run in its folder.
+pythonpath = ["clients/python/src"]
+testpaths = ["tests"]
+
 [tool.ruff]
 target-version = "py311"
 line-length = 100
@@ -54,6 +57,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "C901"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
+mypy_path = "clients/python/src"
 
 [[tool.mypy.overrides]]
 # These installed libraries do not publish typing stubs or py.typed markers.

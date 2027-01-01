@@ -42,6 +42,14 @@ jobs:
       - run: uv run mypy margin evals eval_benchmark.py scripts/generate_synthetic_fixture.py scripts/measure_stack.py
       - run: uv run pytest tests -q --ignore=tests/test_rag_benchmark.py
       - run: uv run python -m evals run --smoke
+      - name: Check the Python client on its own
+        working-directory: clients/python
+        run: |
+          uv sync --frozen --all-extras
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy src tests
+          uv run pytest -q
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
