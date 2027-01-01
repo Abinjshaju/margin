@@ -1,0 +1,26 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out API keys, private documents and sensitive logs. For a security problem, follow SECURITY.md instead.
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Setup
+      description: Margin commit, operating system, and the embedding and chat models
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Error message or request ID

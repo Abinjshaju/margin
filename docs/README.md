@@ -1,6 +1,6 @@
 # Margin documentation
 
-This directory is the durable public knowledge base for Margin. It describes the repository as it exists, including limitations and unfinished work. Private development chronology remains outside Git in `private-docs/`.
+These guides describe Margin as it is today, including its limits and unfinished work.
 
 ## Reading paths
 
@@ -16,12 +16,14 @@ This directory is the durable public knowledge base for Margin. It describes the
 ### I want to understand the RAG design
 
 1. [Architecture](architecture.md)
-2. [Retrieval pipeline](retrieval-pipeline.md)
-3. [API reference](api-reference.md)
-4. [Testing and evaluation](testing.md)
-5. [Stage 1 evaluation report](evaluation/stage-1.md)
-6. [Stage 1b evaluation report](evaluation/stage-1b.md): the current default against the original pipeline
-7. [Stage 2 evaluation report](evaluation/stage-2.md): the move to Postgres and Qdrant, with one missed check
+2. [Design decisions](design-decisions.md)
+3. [Retrieval pipeline](retrieval-pipeline.md)
+4. [API reference](api-reference.md)
+5. [Testing and evaluation](testing.md)
+6. [PDF reader comparison](evaluation/pdf-readers.md)
+7. [Stage 1 evaluation report](evaluation/stage-1.md)
+8. [Stage 1b evaluation report](evaluation/stage-1b.md): the current default against the original pipeline
+9. [Stage 2 evaluation report](evaluation/stage-2.md): the move to Postgres and Qdrant, with one missed check
 
 ### I want to change or extend the code
 

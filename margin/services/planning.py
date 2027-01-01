@@ -6,7 +6,7 @@ import logging
 import os
 from typing import Any
 
-from margin.services.providers import get_client, resolve_endpoint
+from margin.services.providers import chat_settings, get_client, resolve_endpoint
 
 logger = logging.getLogger(__name__)
 
@@ -76,18 +76,19 @@ async def request_search_plan(question: str) -> list[str]:
         client = get_client(endpoint)
         kwargs: dict[str, Any] = {
             "model": endpoint.model,
-            "temperature": 0,
+            **chat_settings(
+                endpoint.model,
+                temperature=0,
+                max_output_tokens=PLAN_MAX_OUTPUT_TOKENS,
+                reasoning_effort=os.getenv("MARGIN_PLAN_REASONING_EFFORT"),
+            ),
             "seed": 1,
-            "max_tokens": PLAN_MAX_OUTPUT_TOKENS,
             "timeout": PLAN_TIMEOUT_SECONDS,
             "messages": [
                 {"role": "system", "content": PLANNING_SYSTEM_PROMPT},
                 {"role": "user", "content": question},
             ],
         }
-        effort = os.getenv("MARGIN_PLAN_REASONING_EFFORT")
-        if effort:
-            kwargs["reasoning_effort"] = effort
         response = await asyncio.wait_for(
             client.chat.completions.create(**kwargs),
             timeout=PLAN_TIMEOUT_SECONDS,

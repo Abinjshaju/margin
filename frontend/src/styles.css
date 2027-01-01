@@ -148,7 +148,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible 
 .source-list button { border:1px solid #cfd8d3; background:#f6faf7; display:flex; align-items:center; gap:5px; padding:4px 6px; cursor:pointer; color:#5c7066; font-size:8px; }
 .source-list b { width:14px; height:14px; display:grid; place-items:center; background:var(--green); color:#fff; border-radius:50%; font-size:7px; }
 .source-name { max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.source-list em { font-style:normal; color:#8b938e; }
 .question-form { margin:0 20px 18px; border:1px solid #c9c7be; background:#fffefa; box-shadow:0 8px 30px rgba(38,37,32,.06); }
 .question-form textarea { width:100%; border:0; outline:0; resize:none; background:transparent; padding:13px 14px 7px; font-size:11px; line-height:1.5; color:var(--ink); }
 .question-form textarea:focus-visible { outline:2px solid #397a63; outline-offset:2px; }

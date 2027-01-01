@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from openai.types.chat import ChatCompletionMessageParam
 
-from margin.services.providers import get_client, model_errors, resolve_endpoint
+from margin.services.providers import chat_settings, get_client, model_errors, resolve_endpoint
 from margin.services.records import Candidate, CitationReference
 from margin.services.tokens import count_tokens
 
@@ -176,8 +176,8 @@ async def generate_answer_details(question: str, context: list[Candidate]) -> Ge
     with model_errors("Answering model"):
         response = await client.chat.completions.create(
             model=endpoint.model,
-            temperature=0.1,
             messages=messages,
+            **chat_settings(endpoint.model, temperature=0.1),
         )
 
     choice = response.choices[0]
@@ -231,8 +231,8 @@ async def generate_grounded_stream(
     with model_errors("Answering model"):
         stream = await client.chat.completions.create(
             model=endpoint.model,
-            temperature=0.1,
             messages=messages,
+            **chat_settings(endpoint.model, temperature=0.1),
             stream=True,
         )
         # Leaving the block closes the model request, also when the reader goes away.

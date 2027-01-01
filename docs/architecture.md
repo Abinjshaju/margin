@@ -2,24 +2,20 @@
 
 ## System boundary
 
-Margin has two runtime services and configurable OpenAI-compatible model providers:
+Docker Compose runs five services, and the models come from any OpenAI-compatible server:
 
 ```text
-Browser
-  │ HTTP / SSE
-  ▼
-Nginx + React frontend (:3000)
-  │ /api/* on the Compose network
-  ▼
-FastAPI backend (:8000)
-  ├─ pypdfium2
-  ├─ Postgres, Qdrant and the original files
-  ├─ (the worker process imports and deletes documents)
-  ├─ FlashRank ONNX model in application process
-  └─ OpenAI-compatible APIs → independent embedding and chat providers
+Browser ──► web: Nginx + React (:3000) ──┐ /api/*
+Python client, MCP server, HTTP ─────────┴─► api: FastAPI (:8000)
+                                               ├─ postgres: documents, passages, vectors, jobs
+                                               ├─ qdrant: search index
+                                               ├─ FlashRank model, inside the process
+                                               └─ model servers for embeddings and answers
+
+worker ─► takes jobs from postgres ─► reads (pypdfium2), splits, embeds and indexes documents
 ```
 
-Nginx serves built frontend assets and proxies `/api/` to the backend. FastAPI does not serve or compile the React application.
+The api and the worker share one image and a volume with the original files. Nginx serves built frontend assets and proxies `/api/` to the backend. FastAPI does not serve or compile the React application.
 
 ## Backend layers
 
@@ -67,7 +63,7 @@ start with a `retrieval` event carrying the same status before citations.
 
 Embedding and chat jobs default to OpenAI with `OPENAI_API_KEY`,
 `OPENAI_EMBEDDING_MODEL=text-embedding-3-small`, and
-`OPENAI_CHAT_MODEL=gpt-4o-mini`. Each job can independently override its base URL,
+`OPENAI_CHAT_MODEL=gpt-6-luna`. Each job can independently override its base URL,
 key, and model using `MARGIN_EMBEDDING_BASE_URL`, `MARGIN_EMBEDDING_API_KEY`, and
 `MARGIN_EMBEDDING_MODEL`, or the corresponding `MARGIN_CHAT_*` variables.
 Unspecified embedding/chat models retain the OpenAI model settings. Without a

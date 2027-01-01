@@ -95,7 +95,7 @@ export function ChatWorkspace({ messages, onAsk, onCitationClick, onClear, busy,
                 {!!message.citations.length && !message.streaming && (
                   <div className="source-list"><span>Sources</span>{message.citations.map((citation) => (
                     <button key={citation.source_id} disabled={!citation.document_id} onClick={() => onCitationClick(citation)}>
-                      <b>{citation.source_id}</b><span className="source-name">{citation.document}</span><span>Page {citation.page}</span>{citation.score != null && <em>{Math.round(citation.score * 100)}%</em>}
+                      <b>{citation.source_id}</b><span className="source-name">{citation.document}</span><span>Page {citation.page}</span>
                     </button>
                   ))}</div>
                 )}

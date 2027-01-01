@@ -39,12 +39,25 @@ def test_existing_defaults_and_legacy_model_overrides(monkeypatch):
         None, "openai-test", "text-embedding-3-small"
     )
     assert providers.resolve_endpoint("chat") == providers.ModelEndpoint(
-        None, "openai-test", "gpt-4o-mini"
+        None, "openai-test", "gpt-6-luna"
     )
     monkeypatch.setenv("OPENAI_EMBEDDING_MODEL", "legacy-embedding")
     monkeypatch.setenv("OPENAI_CHAT_MODEL", "legacy-chat")
     assert providers.resolve_endpoint("embedding").model == "legacy-embedding"
     assert providers.resolve_endpoint("chat").model == "legacy-chat"
+
+
+def test_chat_settings_match_what_each_model_accepts():
+    assert providers.chat_settings("gpt-6-luna", 0.1, 400) == {
+        "temperature": 0.1,
+        "reasoning_effort": "none",
+        "max_completion_tokens": 400,
+    }
+    assert providers.chat_settings("gpt-6-luna", 0.1, reasoning_effort="low") == {
+        "reasoning_effort": "low"
+    }
+    assert providers.chat_settings("gpt-6-astra", 0.1) == {"reasoning_effort": "low"}
+    assert providers.chat_settings("gemma4", 0.1, 400) == {"temperature": 0.1, "max_tokens": 400}
 
 
 @pytest.mark.parametrize("job", ["embedding", "chat", "judge"])
