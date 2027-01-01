@@ -47,7 +47,16 @@ def test_an_answer_cites_the_version_and_source_it_used(api: Api) -> None:
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert set(body) == {"answer", "citations", "reranked"}
+    assert set(body) == {
+        "answer",
+        "citations",
+        "reranked",
+        "keyword_only",
+        "answered",
+        "invalid_citations",
+        "grounded",
+        "cached",
+    }
     assert body["answer"] == "".join(ANSWER_PARTS)
     [citation] = body["citations"]
     [passage] = api.client.post(
@@ -88,19 +97,28 @@ def test_no_passages_answers_without_calling_a_model(api: Api, stream: bool) -> 
             "answer": NO_CONTEXT_ANSWER,
             "citations": [],
             "reranked": None,
+            "keyword_only": False,
+            "answered": False,
+            "invalid_citations": [],
+            "grounded": None,
+            "cached": None,
         }
     assert api.models.chat_calls == 0
 
 
 @pytest.mark.parametrize("stream", [False, True])
-def test_an_embedding_outage_is_a_503_before_any_stream(api: Api, stream: bool) -> None:
+def test_an_embedding_outage_still_answers_from_matching_words(api: Api, stream: bool) -> None:
     library = _library_with_a_document(api)
     api.models.embedding_status = 503
 
     response = _ask(api, library, stream=stream)
 
-    assert response.status_code == 503, response.text
-    assert response.headers["content-type"] == "application/json"
+    assert response.status_code == 200, response.text
+    if stream:
+        assert _events(response.text)[0] == ("retrieval", {"reranked": None, "keyword_only": True})
+    else:
+        assert response.json()["keyword_only"] is True
+        assert response.json()["citations"]
 
 
 @pytest.mark.parametrize("status", [401, 404, 429, 500])
@@ -156,9 +174,6 @@ def test_a_full_answer_queue_is_429_and_slots_come_back(api: Api, stream: bool) 
     api.call(_release, slots)
 
     # One slot: each of these only works if the one before gave it back.
-    api.models.embedding_status = 503
-    assert _ask(api, library, stream=stream).status_code == 503
-    api.models.embedding_status = 200
     api.models.chat_status = 503
     _ask(api, library, stream=stream)
     api.models.chat_status = 200

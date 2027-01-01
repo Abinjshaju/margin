@@ -19,9 +19,10 @@ from margin.services.search import (
 
 async def _plan_if_enabled(
     question: str, scope: SearchScope, config: RetrievalConfig, index: SearchIndex
-) -> tuple[list[str], float]:
+) -> tuple[list[str] | None, float]:
+    """Return the planned queries, empty if planning failed and None if there was no need."""
     if not config.steps or not await index.has_passages(scope):
-        return [], 0.0
+        return None, 0.0
     started = perf_counter()
     queries = await plan_searches(question)
     return queries, (perf_counter() - started) * 1000
@@ -29,7 +30,7 @@ async def _plan_if_enabled(
 
 async def _run_search(
     question: str,
-    queries: list[str],
+    queries: list[str] | None,
     search_k: int,
     scope: SearchScope,
     config: RetrievalConfig,
@@ -58,6 +59,7 @@ async def retrieve(
         result.timings_ms["planning"] = planning_ms
         result.timings_ms["total"] = result.timings_ms.get("total", 0.0) + planning_ms
 
+        result.planned = None if queries is None else bool(queries)
     if not config.expand:
         return result
     budget = get_prompt_token_budget()
@@ -68,4 +70,4 @@ async def retrieve(
         fits=lambda sources: prompt_fits_budget(question, sources, budget),
         max_matches=k,
     )
-    return SearchResult(expanded, result.reranked, result.timings_ms)
+    return replace(result, items=expanded)

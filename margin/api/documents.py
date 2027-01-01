@@ -40,6 +40,10 @@ _UPLOAD_BODY: dict[str, Any] = {
                         "source_id": {"type": "string"},
                         "source_url": {"type": "string"},
                         "metadata": {"type": "string", "description": "A JSON object of text"},
+                        "access": {
+                            "type": "string",
+                            "description": "Access groups of the key, separated by commas",
+                        },
                     },
                 }
             }
@@ -52,7 +56,7 @@ async def _document(engine: Engine, scope: LibraryScope, document_id: UUID) -> D
     record = await documents.get(engine.pool, scope, document_id)
     if record is None:
         raise NotFound("Document not found")
-    return DocumentOut.of(record)
+    return DocumentOut.of(record, scope)
 
 
 async def _job(engine: Engine, scope: LibraryScope, job_id: UUID) -> JobOut:
@@ -84,7 +88,8 @@ async def list_documents(
         engine.pool, principal.scope, status=status, cursor=cursor, limit=limit
     )
     return DocumentListOut(
-        items=[DocumentOut.of(record) for record in page.items], next_cursor=page.next_cursor
+        items=[DocumentOut.of(record, principal.scope) for record in page.items],
+        next_cursor=page.next_cursor,
     )
 
 

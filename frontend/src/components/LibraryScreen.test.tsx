@@ -9,7 +9,7 @@ const nothing = () => undefined
 function render(documents: DocumentInfo[], canWrite = true) {
   return renderToStaticMarkup(
     <LibraryScreen
-      library={{ id: 'library-1', name: 'my-project', can_write: canWrite }}
+      library={{ id: 'library-1', name: 'my-project', can_write: canWrite, access: ['library'] }}
       loading={false} problem={null} asking={false} hasConversation={false} uploads={[]}
       search={{ scope: [], documents, hasMore: false, onLoadMore: nothing, onChange: nothing }}
       onAsk={nothing} onUpload={nothing} onRetryUpload={nothing} onDismissUpload={nothing} onOpen={nothing}

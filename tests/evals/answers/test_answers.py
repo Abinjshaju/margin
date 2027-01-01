@@ -94,8 +94,8 @@ def offline_answers(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(
         generation,
-        "resolve_endpoint",
-        lambda job: embed_ep if job == "embedding" else chat_ep,
+        "chat_endpoints",
+        lambda: [chat_ep],
     )
 
     async def fake_embed(texts, kind, endpoint=None):
@@ -861,9 +861,7 @@ def _setup_30_doc_cli_env(tmp_path: Path, monkeypatch) -> tuple[Path, list[list[
     monkeypatch.setattr(
         answers, "resolve_endpoint", lambda job: embed_ep if job == "embedding" else chat_ep
     )
-    monkeypatch.setattr(
-        generation, "resolve_endpoint", lambda job: embed_ep if job == "embedding" else chat_ep
-    )
+    monkeypatch.setattr(generation, "chat_endpoints", lambda: [chat_ep])
 
     async def fake_embed(texts, kind, endpoint=None):
         del kind, endpoint

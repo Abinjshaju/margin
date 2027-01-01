@@ -135,7 +135,7 @@ def test_stream_without_context_reports_null_status_without_a_model(
 
     events = parse_events(asyncio.run(collect()))
     assert [name for name, _ in events] == ["retrieval", "citations", "delta", "done"]
-    assert events[0][1] == {"reranked": None}
+    assert events[0][1] == {"reranked": None, "keyword_only": False}
     assert events[1][1] == []
     assert events[2][1] == {"text": generation.NO_CONTEXT_ANSWER}
     model.assert_not_called()
@@ -154,7 +154,9 @@ def test_stream_generator_emits_explicit_status_before_resolving_a_model(
         finally:
             await stream.aclose()
 
-    assert parse_events(asyncio.run(first_event())) == [("retrieval", {"reranked": False})]
+    assert parse_events(asyncio.run(first_event())) == [
+        ("retrieval", {"reranked": False, "keyword_only": False})
+    ]
     model.assert_not_called()
 
 

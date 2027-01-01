@@ -1,12 +1,12 @@
 """Plan short follow-up search queries with one bounded chat call."""
 
 import asyncio
-import json
 import logging
 import os
 from typing import Any
 
-from margin.services.providers import chat_settings, get_client, resolve_endpoint
+from margin.services.model_json import first_json_object
+from margin.services.providers import chat_settings, get_breaker, get_client, resolve_endpoint
 
 logger = logging.getLogger(__name__)
 
@@ -32,18 +32,8 @@ class UnusablePlanError(RuntimeError):
     """Raised when the model reply is not valid JSON or yields no usable queries."""
 
 
-def _extract_first_json_object(text: str) -> dict[str, Any]:
-    start = text.find("{")
-    if start < 0:
-        raise ValueError("No JSON object in planning reply")
-    parsed, _ = json.JSONDecoder().raw_decode(text, start)
-    if not isinstance(parsed, dict):
-        raise ValueError("Planning reply JSON is not an object")
-    return parsed
-
-
 def _parse_planned_queries(raw_text: str, question: str) -> list[str]:
-    payload = _extract_first_json_object(raw_text)
+    payload = first_json_object(raw_text)
     raw_queries = payload.get("queries")
     if not isinstance(raw_queries, list):
         raise ValueError("Planning reply missing 'queries' list")
@@ -73,6 +63,9 @@ async def request_search_plan(question: str) -> list[str]:
     """Request up to 4 search queries; distinguish provider outages from unusable replies."""
     try:
         endpoint = resolve_endpoint("chat")
+        # Planning only reads the breaker: its short time limit says little about the model.
+        if get_breaker(endpoint).is_open:
+            raise PlanningUnavailableError("Search planning unavailable: the chat model is down")
         client = get_client(endpoint)
         kwargs: dict[str, Any] = {
             "model": endpoint.model,
@@ -93,6 +86,8 @@ async def request_search_plan(question: str) -> list[str]:
             client.chat.completions.create(**kwargs),
             timeout=PLAN_TIMEOUT_SECONDS,
         )
+    except PlanningUnavailableError:
+        raise
     except Exception as exc:
         raise PlanningUnavailableError(
             f"Search planning unavailable: {type(exc).__name__}"

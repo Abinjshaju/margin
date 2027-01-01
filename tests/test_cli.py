@@ -115,7 +115,9 @@ def test_cli_list_commands_print_rows_to_stdout(
     monkeypatch.setattr(
         cli_admin.keys,
         "list_for_library",
-        AsyncMock(return_value=[KeyRecord(key_id, lib_id, True, datetime.now(UTC), None)]),
+        AsyncMock(
+            return_value=[KeyRecord(key_id, lib_id, True, ("library",), datetime.now(UTC), None)]
+        ),
     )
 
     assert cli.main(["library", "list"]) == 0
@@ -125,7 +127,7 @@ def test_cli_list_commands_print_rows_to_stdout(
 
     assert cli.main(["key", "list", "docs"]) == 0
     key_cap = capsys.readouterr()
-    assert key_cap.out == f"{key_id}\twrite\tactive\n"
+    assert key_cap.out == f"{key_id}\twrite\tactive\tlibrary\n"
     assert key_cap.err == ""
 
 

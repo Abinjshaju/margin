@@ -1,6 +1,6 @@
 [project]
 name = "margin-client"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python client and MCP server for a running Margin"
 readme = "README.md"
 authors = [{ name = "Abin J Shaju" }]

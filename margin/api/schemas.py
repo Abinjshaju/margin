@@ -6,10 +6,19 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
+from margin.scope import LibraryScope
 from margin.services.records import DEFAULT_PASSAGES, CitationReference
-from margin.storage.documents import DocumentRecord
+from margin.services.response_caching import Match
+from margin.storage.documents import DocumentFilter, DocumentRecord
 from margin.storage.job_views import JobRecord
 
 
@@ -23,6 +32,7 @@ class LibraryOut(BaseModel):
     id: UUID
     name: str
     can_write: bool
+    access: list[str]
 
 
 class ReasonOut(BaseModel):
@@ -73,6 +83,7 @@ class DocumentOut(BaseModel):
     filename: str
     media_type: str
     metadata: dict[str, str]
+    access: list[str]
     status: str
     pages: int | None
     passages: int
@@ -80,7 +91,7 @@ class DocumentOut(BaseModel):
     created_at: datetime
 
     @classmethod
-    def of(cls, document: DocumentRecord) -> DocumentOut:
+    def of(cls, document: DocumentRecord, scope: LibraryScope) -> DocumentOut:
         # An accepted upload always has a version and a job.
         assert document.version_id and document.filename and document.media_type
         assert document.status and document.latest_job
@@ -92,6 +103,8 @@ class DocumentOut(BaseModel):
             filename=document.filename,
             media_type=document.media_type,
             metadata=document.metadata,
+            # A key learns nothing about groups it does not hold.
+            access=sorted(set(document.access) & set(scope.access)),
             status=document.status,
             pages=document.pages,
             passages=document.passages,
@@ -117,13 +130,47 @@ class DocumentListOut(BaseModel):
 StatusFilter = Literal["importing", "ready", "failed"]
 
 
+class FilterIn(BaseModel):
+    """Only documents for which every given condition holds."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    metadata: dict[str, str] | None = Field(default=None, min_length=1, max_length=20)
+    # A time without a zone would mean something else on another server.
+    updated_after: AwareDatetime | None = None
+    updated_before: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def _says_something(self) -> FilterIn:
+        if self.metadata is None and self.updated_after is None and self.updated_before is None:
+            raise ValueError("filter needs at least one condition")
+        for key, value in (self.metadata or {}).items():
+            _storable(key)
+            _storable(value)
+        return self
+
+    def conditions(self) -> DocumentFilter:
+        return DocumentFilter(self.metadata, self.updated_after, self.updated_before)
+
+
+def _storable(value: str) -> str:
+    """Refuse what Postgres can't hold, which would otherwise be an internal error."""
+    value.encode("utf-8")
+    if "\0" in value:
+        raise ValueError("text can't contain a null character")
+    return value
+
+
 class SearchRequest(BaseModel):
     # A misspelled filter must fail rather than silently search the whole library.
     model_config = ConfigDict(extra="forbid")
 
     question: str = Field(min_length=1, max_length=4000)
     document_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=100)
+    filter: FilterIn | None = None
     limit: int = Field(default=DEFAULT_PASSAGES, ge=1, le=20)
+    # Do the work again even if the same request was answered before.
+    fresh: bool = False
 
     @field_validator("question")
     @classmethod
@@ -150,9 +197,16 @@ class PassageOut(BaseModel):
 class SearchOut(BaseModel):
     passages: list[PassageOut]
     reranked: bool | None
+    keyword_only: bool = False
+    cached: Match | None = None
 
 
 class AnswerOut(BaseModel):
     answer: str
     citations: list[CitationReference]
     reranked: bool | None
+    keyword_only: bool = False
+    answered: bool
+    invalid_citations: list[int]
+    grounded: bool | None
+    cached: Match | None = None

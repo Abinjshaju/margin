@@ -18,6 +18,24 @@ def _positive_int(name: str, default: int) -> int:
     return value
 
 
+def _whole_number(name: str, default: int) -> int:
+    """Like _positive_int, but 0 is allowed and switches the feature off."""
+    return 0 if os.getenv(name, "").strip() == "0" else _positive_int(name, default)
+
+
+def _similarity(name: str) -> float | None:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return None
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a number from 0.9 to 1, got {raw!r}") from exc
+    if not 0.9 <= value <= 1:
+        raise ValueError(f"{name} must be a number from 0.9 to 1, got {raw!r}")
+    return value
+
+
 def _cors_origins() -> tuple[str, ...]:
     configured = os.getenv("MARGIN_CORS_ORIGINS", "http://localhost:3000,http://localhost:5173")
     return tuple(origin.strip() for origin in configured.split(",") if origin.strip())
@@ -36,6 +54,9 @@ class Settings:
     min_free_disk_gb: int
     max_concurrent_answers: int = 4
     max_concurrent_searches: int = 8
+    cache_ttl_seconds: int = 0
+    cache_max_entries: int = 1000
+    similar_cache_threshold: float | None = None
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -51,4 +72,7 @@ class Settings:
             min_free_disk_gb=_positive_int("MARGIN_MIN_FREE_DISK_GB", 2),
             max_concurrent_answers=_positive_int("MARGIN_MAX_CONCURRENT_ANSWERS", 4),
             max_concurrent_searches=_positive_int("MARGIN_MAX_CONCURRENT_SEARCHES", 8),
+            cache_ttl_seconds=_whole_number("MARGIN_CACHE_TTL_SECONDS", 86_400),
+            cache_max_entries=_positive_int("MARGIN_CACHE_MAX_ENTRIES", 1000),
+            similar_cache_threshold=_similarity("MARGIN_SIMILAR_CACHE_THRESHOLD"),
         )

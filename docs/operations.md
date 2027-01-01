@@ -21,6 +21,39 @@ margin index check
   - Changes nothing. Prints up to 20 versions that lack searchable passages and up to 20 that have points they should not have, and exits with `1` if there are any.
   - The passage totals it prints can differ while imports and deletes run; they don't affect the exit code.
 
+## Response cache
+
+Finished answers and searches are kept in Postgres and reused for the same question, scope, access groups and settings. Any change to a library's documents forgets all of its stored responses.
+
+```bash
+margin cache show LIBRARY
+margin cache clear LIBRARY
+```
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `MARGIN_CACHE_TTL_SECONDS` | `86400` | Longest life of a stored response; `0` switches the cache off |
+| `MARGIN_CACHE_MAX_ENTRIES` | `1000` | Stored responses per library; the oldest go first |
+| `MARGIN_SIMILAR_CACHE_THRESHOLD` | unset | Also reuse answers to reworded questions, from this similarity (0.9 to 1); start at `0.95` |
+
+- Only complete answers are kept: not refusals, answers with impossible citations or a failed or missing check, or anything produced while a model or step was down.
+- Reworded questions must also share their key words, names and numbers, so few match. The rule can still be wrong, which is why it is off by default.
+- A stored response holds the question, the answer and its quotes. Deleting any document of the library removes them at once.
+
+## When a model is down
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `MARGIN_MODEL_TIMEOUT_SECONDS` | `180` | Longest wait for a model to answer, retries included; for a streamed answer, until it starts and then between pieces |
+| `MARGIN_MODEL_MAX_RETRIES` | `2` | Further tries after a timeout, 429 or 5xx, each after a longer, varied pause |
+| `MARGIN_FALLBACK_CHAT_BASE_URL`, `_API_KEY`, `_MODEL` | unset | A second model that answers while the first is unavailable |
+| `MARGIN_CHECK_ANSWERS` | `false` | Ask the chat model whether the sources support each answer |
+
+- After three failures in a row a model is left alone for 30 seconds, then tried once more, so requests fail quickly instead of queueing.
+- **The fallback model receives the question and the document passages.** Don't point it at a hosted service if the documents must stay on your network.
+- Without the embedding model, search goes on by keyword and says so (`keyword_only`).
+- The answer check adds a model call per answer: expect local answers to take noticeably longer.
+
 ## Bulk folder import
 
 Import every `.pdf`, `.txt` and `.md` file of a local folder into a library:

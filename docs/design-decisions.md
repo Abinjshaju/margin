@@ -62,6 +62,20 @@ Docker enforces a memory limit on each of the five services, so Margin fits besi
 - **Full vectors stay on disk,** with compressed ones in memory.
 - **Cost:** one import runs at a time.
 
+## Stored answers are forgotten on any change
+
+A finished answer is reused only while its library is exactly as it was. A database trigger deletes a library's stored answers whenever one of its documents is published, changed or deleted.
+
+- **Instead of:** working out which answers a change affects. A new document can change any answer, also one that doesn't cite it.
+- **Why Postgres and not Redis:** the change and the forgetting are one transaction, so no old answer survives a crash, and there is no extra service.
+- **Cost:** a library that changes all the time gains little.
+
+Answers to reworded questions are not reused by default. With `nomic-embed-text`, questions about "paid leave" and "sick leave" scored 0.93 alike, above several real rewordings. Margin therefore also compares the key words, which is safe but matches little.
+
+## No refusal by search score
+
+Refusing to answer when the best passage scores low sounds safe. In 100 saved benchmark answers, a cut-off at 0.5 would have refused 6 questions, 5 of which had cited a right document, and caught none of the 13 the model declined itself. It was not added.
+
 ## Any OpenAI-compatible model
 
 Embeddings and answers each have their own address, key and model, so both can run locally. A key for one provider is never sent to another host.

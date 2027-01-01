@@ -108,4 +108,9 @@ def answer() -> dict[str, Any]:
             }
         ],
         "reranked": True,
+        "keyword_only": False,
+        "answered": True,
+        "invalid_citations": [],
+        "grounded": None,
+        "cached": None,
     }

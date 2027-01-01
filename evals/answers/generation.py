@@ -125,6 +125,8 @@ def _check_prompt_budget(question: Question, context: list[Candidate]) -> None:
 
 
 def _validate_generated(question: Question, generated: GeneratedAnswer) -> None:
+    if generated.used_fallback:
+        raise InvalidRun(f"The fallback model answered {question.id}; unset it for evaluations")
     if generated.prompt_tokens is None or generated.completion_tokens is None:
         raise InvalidRun(f"Answer generation missing token usage on {question.id}")
     if (

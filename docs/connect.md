@@ -35,7 +35,7 @@ for source in answer.citations:
     print(f"[{source.source_id}] {source.document}, page {source.page}: {source.snippet}")
 ```
 
-The numbers in the text, like `[1]`, match `source_id`.
+The numbers in the text, like `[1]`, match `source_id`. `answer.answered` is `False` when the documents did not hold the answer.
 
 ### Other things it can do
 
@@ -44,6 +44,9 @@ The numbers in the text, like `[1]`, match `source_id`.
 | `margin.stream(question)` | The answer while it is written: `with margin.stream(q) as s: for text in s: ...`; `s.citations` is there first |
 | `margin.search(question)` | The matching passages, without a written answer |
 | `margin.ask(question, document_ids=[...])` | Only the named documents; also for `search` and `stream` |
+| `margin.ask(question, filter={"metadata": {"team": "hr"}})` | Only documents with that metadata, or `updated_after`/`updated_before`; also for `search` and `stream` |
+| `margin.ask(question, fresh=True)` | A new answer even if the same question was answered before |
+| `margin.add(file, access=["finance"])` | Visible only to keys of that [access group](api-reference.md#access-groups) |
 | `margin.add(file, source_id="ticket-1")` | Sending the same `source_id` again replaces the document |
 | `margin.add(b"...", filename="note.md")` | Content from memory instead of a file |
 | `margin.upload(...)`, `margin.wait(job_id)` | The two halves of `add`, to send many files first and wait later |

@@ -5,12 +5,13 @@ from __future__ import annotations
 import contextlib
 import hashlib
 from collections.abc import AsyncIterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import UUID
 
 import asyncpg
 from asyncpg.pool import PoolConnectionProxy
 
+from margin.access import groups_for_upload
 from margin.engine import Engine
 from margin.errors import Conflict, Overloaded, StorageFull
 from margin.imports.validation import request_digest, validate_upload_fields
@@ -34,6 +35,7 @@ class Upload:
     source_url: str | None = None
     metadata: dict[str, str] | None = None
     idempotency_key: str | None = None
+    access: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +95,9 @@ async def _reuse_or_replace(
     staged: StagedFile,
     digest: bytes,
 ) -> Accepted:
+    if upload.access is not None and set(upload.access) != set(existing.access):
+        # Search copies carry the groups, so changing them means importing the document again.
+        raise Conflict("To change a document's access groups, delete it and upload it again")
     if existing.state != "failed" and existing.sha256 == staged.sha256:
         await versions.update_optional_fields(
             conn, existing.document_id, source_url=upload.source_url, metadata=upload.metadata
@@ -152,7 +157,7 @@ async def _find_existing_version(
             raise Conflict("Document already exists with this source_id")
         return existing
     return await versions.find_unnamed_by_sha256_for_update(
-        conn, scope.library_id, staged.sha256, scope.access
+        conn, scope.library_id, staged.sha256, groups_for_upload(upload.access, scope.access)
     )
 
 
@@ -179,7 +184,7 @@ async def _decide_in_tx(
     await _check_room(conn, engine, staged.size)
     doc_id = await versions.create_document(
         conn,
-        scope,
+        replace(scope, access=groups_for_upload(upload.access, scope.access)),
         source_id=upload.source_id,
         source_url=upload.source_url,
         metadata=upload.metadata,
@@ -200,6 +205,8 @@ async def _decide_in_tx(
 
 
 async def accept_upload(engine: Engine, scope: LibraryScope, upload: Upload) -> Accepted:
+    if upload.access is not None:
+        upload = replace(upload, access=groups_for_upload(upload.access, scope.access))
     clean_name = validate_upload_fields(
         filename=upload.filename,
         source_id=upload.source_id,
@@ -218,6 +225,7 @@ async def accept_upload(engine: Engine, scope: LibraryScope, upload: Upload) -> 
             source_id=upload.source_id,
             source_url=upload.source_url,
             metadata=upload.metadata,
+            access=upload.access or scope.access,
         )
 
         if upload.idempotency_key is not None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -236,3 +237,46 @@ def test_no_connection_names_the_address(fake: FakeMargin, margin: Margin) -> No
 
     with pytest.raises(MarginUnreachable, match="http://margin.test: refused"):
         margin.library()
+
+
+def test_filters_and_fresh_are_sent_only_when_given(
+    fake: FakeMargin, margin: Margin, answer: dict[str, Any]
+) -> None:
+    fake.reply(answer)
+    since = datetime(2026, 1, 1, tzinfo=UTC)
+    margin.ask("launch", filter={"metadata": {"team": "a"}, "updated_after": since}, fresh=True)
+    assert fake.body()["filter"] == {
+        "metadata": {"team": "a"},
+        "updated_after": "2026-01-01T00:00:00+00:00",
+    }
+    assert fake.body()["fresh"] is True
+
+    margin.ask("launch", filter={})
+    assert fake.body()["filter"] == {}, "a lost filter must be refused, not ignored"
+
+
+def test_what_margin_says_about_an_answer_is_kept(
+    fake: FakeMargin, margin: Margin, answer: dict[str, Any]
+) -> None:
+    older = {name: answer[name] for name in ("answer", "citations", "reranked")}
+    fake.reply(older)
+    assert margin.ask("launch").cached is None
+
+    fake.replies.clear()
+    fake.reply({**answer, "answered": False, "invalid_citations": [7], "cached": "similar"})
+    result = margin.ask("launch")
+    assert (result.answered, result.invalid_citations, result.cached) == (False, [7], "similar")
+
+
+def test_the_library_names_the_groups_of_the_key(fake: FakeMargin, margin: Margin) -> None:
+    fake.reply({"id": "l", "name": "docs", "can_write": False, "access": ["hr"]})
+    assert margin.library().access == ["hr"]
+
+
+def test_access_groups_travel_with_the_upload(
+    fake: FakeMargin, margin: Margin, document: Build, job: Build
+) -> None:
+    fake.reply({"document": document(access=["hr"]), "job": job()})
+    upload = margin.upload(b"Pay", filename="pay.txt", access=["finance", "hr"])
+    assert b"finance,hr" in fake.requests[-1].content
+    assert upload.document.access == ["hr"]

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { BookOpen, RotateCcw, Sparkles } from 'lucide-react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { answerNotes } from '../answerNotes'
 import type { Citation, Message } from '../types'
 import { ProblemDetail } from './ProblemDetail'
 import { QuestionForm } from './QuestionForm'
@@ -92,6 +93,9 @@ export function ChatWorkspace({ messages, onAsk, onCitationClick, onClear, busy,
                 )}
                 {message.streaming && <span className="stream-caret" />}
                 {message.problem && <ProblemDetail className="upload-error" problem={message.problem} />}
+                {!message.streaming && answerNotes(message.status).map((note) => (
+                  <p className="answer-note" key={note}>{note}</p>
+                ))}
                 {!!message.citations.length && !message.streaming && (
                   <div className="source-list"><span>Sources</span>{message.citations.map((citation) => (
                     <button key={citation.source_id} disabled={!citation.document_id} onClick={() => onCitationClick(citation)}>

@@ -13,6 +13,8 @@ from margin.api import answers, documents, health, jobs, libraries, search
 from margin.api.errors import ERROR_RESPONSES, CatchUnexpected, install_handlers
 from margin.api.limits import Slots
 from margin.api.middleware import REQUEST_ID_HEADER, PlainStartupFailure, RequestId
+from margin.services import query_vectors
+from margin.services.query_vectors import remembered
 from margin.services.search.collections import ALIAS_NAME
 from margin.settings import Settings
 from margin.startup import open_engine
@@ -28,6 +30,7 @@ def _lifespan(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with open_engine(settings, alias_name=alias_name) as engine:
             app.state.engine = engine
+            remembered.resize(query_vectors.API_MEMORY)
             yield
 
     return lifespan
@@ -52,7 +55,7 @@ def create_app(settings: Settings | None = None, *, alias_name: str = ALIAS_NAME
     app = FastAPI(
         title="Margin",
         description="Cited answers and search over separate document libraries.",
-        version="0.2.0",
+        version="0.3.0",
         lifespan=_lifespan(settings, alias_name),
         responses=ERROR_RESPONSES,
     )

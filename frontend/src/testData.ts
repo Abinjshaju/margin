@@ -8,7 +8,7 @@ export const aJob = (changes: Partial<Job> = {}): Job => ({
 
 export const aDocument = (id: string, changes: Partial<DocumentInfo> = {}): DocumentInfo => ({
   id, version_id: `${id}-version`, source_id: null, source_url: null, filename: `${id}.pdf`,
-  media_type: 'application/pdf', metadata: {}, status: 'ready', pages: 3, passages: 9,
+  media_type: 'application/pdf', metadata: {}, access: ['library'], status: 'ready', pages: 3, passages: 9,
   latest_job: aJob({ document_id: id, status: 'ready' }), created_at: '2026-01-01T00:00:00Z', ...changes,
 })
 

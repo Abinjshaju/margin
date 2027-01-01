@@ -119,7 +119,7 @@ def test_a_key_sees_only_its_own_library(api: Api) -> None:
     for library in (mine, theirs):
         for headers, can_write in ((library.writer, True), (library.reader, False)):
             body = api.client.get("/v1/library", headers=headers).json()
-            assert set(body) == {"id", "name", "can_write"}
+            assert set(body) == {"id", "name", "can_write", "access"}
             assert body["id"] == str(library.library_id)
             assert body["can_write"] is can_write
             assert body["name"].startswith("library-")

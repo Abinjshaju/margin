@@ -123,7 +123,7 @@ By default (`RetrievalConfig.app_default()` sets `expand=True`, while `Retrieval
 - Passages on the same page merge into one numbered source, removing suffix/prefix overlaps of at least 20 characters once and joining shorter or non-overlapping passages with a blank line, while keeping 1-indexed page metadata (so one match crossing pages can produce multiple sources).
 - Prompt size is bounded by `PROMPT_TOKEN_BUDGET` (`12,500` tokens by default, or `MARGIN_PROMPT_TOKENS`). Local models need about `16,384` tokens of context or a lower `MARGIN_PROMPT_TOKENS`. If a region exceeds the prompt budget, it shrinks to its matching passage; if that still does not fit, expansion stops (the first match is always returned).
 
-No score or improvement is claimed here for this default setup; public held-out evaluation has not run yet.
+Together with search in steps, this raised correct answers on the held-out questions from 49 to 59 of 100 ([report](evaluation/stage-1b.md)).
 
 ## 9. Grounded generation
 
