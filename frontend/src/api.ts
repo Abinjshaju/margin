@@ -1,10 +1,34 @@
 import { ApiError, apiFetch } from './http'
-import type { Citation, DocumentInfo, Job } from './types'
+import type { Citation, DocumentInfo, DocumentPage, Job, LibraryInfo } from './types'
 
 const DEFAULT_PASSAGES = 8
 
 export async function checkKey(key: string): Promise<void> {
   await apiFetch(key, '/v1/documents?limit=1')
+}
+
+export async function getLibrary(key: string, signal?: AbortSignal): Promise<LibraryInfo> {
+  const response = await apiFetch(key, '/v1/library', { signal })
+  return (await response.json()) as LibraryInfo
+}
+
+type ListOptions = { limit: number; status?: DocumentInfo['status']; cursor?: string }
+
+/** One page of documents, newest first. */
+export async function listDocuments(
+  key: string,
+  { limit, status, cursor }: ListOptions,
+  signal?: AbortSignal,
+): Promise<DocumentPage> {
+  const query = new URLSearchParams({ limit: String(limit) })
+  if (status) query.set('status', status)
+  if (cursor) query.set('cursor', cursor)
+  const response = await apiFetch(key, `/v1/documents?${query}`, { signal })
+  return (await response.json()) as DocumentPage
+}
+
+export async function deleteDocument(key: string, documentId: string, signal?: AbortSignal): Promise<void> {
+  await apiFetch(key, `/v1/documents/${encodeURIComponent(documentId)}`, { method: 'DELETE', signal })
 }
 
 export async function uploadDocument(
@@ -24,11 +48,6 @@ export async function uploadDocument(
   return (await response.json()) as { document: DocumentInfo; job: Job }
 }
 
-export async function getJob(key: string, jobId: string, signal?: AbortSignal): Promise<Job> {
-  const response = await apiFetch(key, `/v1/jobs/${encodeURIComponent(jobId)}`, { signal })
-  return (await response.json()) as Job
-}
-
 export async function getDocument(key: string, documentId: string, signal?: AbortSignal): Promise<DocumentInfo> {
   const response = await apiFetch(key, `/v1/documents/${encodeURIComponent(documentId)}`, { signal })
   return (await response.json()) as DocumentInfo
@@ -37,11 +56,11 @@ export async function getDocument(key: string, documentId: string, signal?: Abor
 export async function fetchOriginal(
   key: string,
   documentId: string,
-  versionId: string,
+  versionId: string | null,
   signal?: AbortSignal,
 ): Promise<Blob> {
-  const path = `/v1/documents/${encodeURIComponent(documentId)}/file?version_id=${encodeURIComponent(versionId)}`
-  const response = await apiFetch(key, path, { signal })
+  const query = versionId ? `?version_id=${encodeURIComponent(versionId)}` : ''
+  const response = await apiFetch(key, `/v1/documents/${encodeURIComponent(documentId)}/file${query}`, { signal })
   return response.blob()
 }
 
@@ -52,17 +71,24 @@ type StreamCallbacks = {
 
 type StreamError = { code?: string; message?: string; request_id?: string }
 
+/** Asks about the given documents, or about the whole library without any. */
 export async function streamAnswer(
   key: string,
   question: string,
-  documentId: string,
+  documentIds: string[],
   callbacks: StreamCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
   const response = await apiFetch(key, '/v1/answers', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, document_ids: [documentId], limit: DEFAULT_PASSAGES, stream: true }),
+    // The API refuses an empty list, so that a lost filter can't widen a search.
+    body: JSON.stringify({
+      question,
+      ...(documentIds.length > 0 && { document_ids: documentIds }),
+      limit: DEFAULT_PASSAGES,
+      stream: true,
+    }),
     signal,
   })
   if (!response.body) throw new Error('This browser does not support streaming responses.')

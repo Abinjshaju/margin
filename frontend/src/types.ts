@@ -1,3 +1,5 @@
+export type LibraryInfo = { id: string; name: string; can_write: boolean }
+
 export type Job = {
   id: string
   kind: string
@@ -40,6 +42,11 @@ export type Citation = {
   source_url: string | null
 }
 
+/** The file shown in the preview. Without a version, the current one. */
+export type OpenedDocument = { id: string; filename: string; versionId: string | null }
+
+export type DocumentPage = { items: DocumentInfo[]; next_cursor: string | null }
+
 /** An error as shown to the reader. */
 export type Problem = { message: string; requestId: string | null }
 
@@ -48,6 +55,8 @@ export type Message = {
   role: 'user' | 'assistant'
   content: string
   citations: Citation[]
+  /** On a question: which documents were searched. */
+  searched?: string
   streaming?: boolean
   problem?: Problem
 }

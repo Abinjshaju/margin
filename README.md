@@ -8,11 +8,11 @@ Clone it and run it with Docker Compose: five services in 2 GB of memory. Other 
 
 ![Margin demo: upload a PDF, ask a grounded question, and open highlighted citation evidence](docs/assets/margin-demo.gif)
 
-The walkthrough uses the repository-owned synthetic benchmark PDF: upload, indexing, grounded question answering, numbered citations, source navigation, and visible PDF text highlights are all running through the Docker Compose stack.
+The walkthrough uses the repository-owned synthetic benchmark PDF: upload, indexing, grounded question answering, numbered citations, source navigation, and visible PDF text highlights are all running through the Docker Compose stack. It was recorded before the library screen below replaced the single upload page.
 
-| Upload workspace | Citation-linked evidence |
+| Library | Citation-linked evidence |
 | --- | --- |
-| ![Margin PDF upload screen](docs/assets/margin-upload.png) | ![Margin answer with the cited PDF evidence highlighted](docs/assets/margin-citation-highlight.png) |
+| ![Margin library with its documents and their import state](docs/assets/margin-library.png) | ![Margin answer with the cited PDF evidence highlighted](docs/assets/margin-citation-highlight.png) |
 
 All organizations, products, and figures shown in the demo are fictional test data included with the repository.
 
@@ -25,6 +25,7 @@ All organizations, products, and figures shown in the demo are fictional test da
 - Local FlashRank cross-encoder reranking.
 - Strictly grounded answers with page and snippet references.
 - Server-Sent Events (SSE) for token-by-token responses.
+- A library screen: upload several files, follow their import, ask everything or chosen documents, delete.
 - React, TypeScript, PDF.js, Markdown rendering, citation navigation, and evidence highlights.
 - Multi-stage Docker builds, an Nginx reverse proxy, health checks, and persistent Postgres and Qdrant storage.
 - A repository-owned synthetic benchmark covering direct facts, financial tables, multi-hop synthesis, and technical summarization.

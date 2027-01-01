@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { DocumentSession } from './components/DocumentSession'
+import { LibrarySession } from './components/LibrarySession'
 import { KeyScreen } from './components/KeyScreen'
 import { clearKey, readKey } from './session'
 
@@ -21,5 +21,5 @@ export default function App() {
   }
 
   if (!apiKey) return <KeyScreen notice={notice} onAccepted={setApiKey} />
-  return <DocumentSession apiKey={apiKey} onRejectedKey={onRejectedKey} onSignOut={signOut} />
+  return <LibrarySession apiKey={apiKey} onRejectedKey={onRejectedKey} onSignOut={signOut} />
 }

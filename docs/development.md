@@ -49,9 +49,12 @@ Open `http://localhost:5173`. Vite proxies `/api/*` to `127.0.0.1:8000` and remo
 
 Key files:
 
-- `src/App.tsx`: document session and stream orchestration.
+- `src/App.tsx`: the key screen or the library session.
+- `src/components/LibrarySession.tsx`: everything loaded with one key: which screen, open document, search filter.
 - `src/api.ts`: all HTTP/SSE communication.
-- `src/components/UploadScreen.tsx`: upload interaction.
+- `src/components/LibraryScreen.tsx`: the document list, uploads, deletion and the question box.
+- `src/hooks/`: `useLibrary` (list and polling), `useUploads` (upload queue), `useAsk` (answers), `useOriginal` (preview file).
+- `src/library.ts`, `src/scope.ts`: list and search filter rules without React.
 - `src/components/PdfWorkspace.tsx`: PDF.js rendering and evidence highlights.
 - `src/components/ChatWorkspace.tsx`: Markdown answers and citation controls.
 - `src/types.ts`: frontend mirror of relevant Pydantic contracts.

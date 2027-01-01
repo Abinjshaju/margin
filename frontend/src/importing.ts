@@ -1,6 +1,5 @@
-import { getDocument, getJob, uploadDocument } from './api'
 import { ApiError, describeError, isTransient } from './http'
-import type { DocumentInfo, Job, Problem } from './types'
+import type { Job, Problem } from './types'
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024
 const ACCEPTED_NAME = /\.(pdf|txt|md)$/i
@@ -13,8 +12,6 @@ const PHASES: Record<string, string> = {
   indexing: 'Adding it to search',
 }
 
-export class ImportFailed extends Error {}
-
 export function checkFile(file: { name: string; size: number }): string | null {
   if (!ACCEPTED_NAME.test(file.name)) return 'Please choose a PDF, .txt or .md file.'
   if (file.size > MAX_FILE_BYTES) return 'That file is larger than the 25 MB limit.'
@@ -26,7 +23,7 @@ export function pollDelay(poll: number): number {
   return Math.min(MAX_DELAY_MS, FIRST_DELAY_MS * (poll - STEADY_POLLS + 1))
 }
 
-function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
+export function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
     const onAbort = () => {
@@ -39,52 +36,6 @@ function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
     }, milliseconds)
     signal.addEventListener('abort', onAbort, { once: true })
   })
-}
-
-/** Reads until the value is final, waiting between reads. Passing failures are retried, not reported. */
-async function poll<T>(read: () => Promise<T>, isFinal: (value: T) => boolean, signal: AbortSignal): Promise<T> {
-  for (let attempt = 1; ; attempt += 1) {
-    if (attempt > 1) await wait(pollDelay(attempt), signal)
-    try {
-      const value = await read()
-      signal.throwIfAborted()
-      if (isFinal(value)) return value
-    } catch (reason) {
-      if (signal.aborted || !isTransient(reason)) throw reason
-    }
-  }
-}
-
-const isFinished = (job: Job) => job.status === 'ready' || job.status === 'failed'
-
-type ImportRequest = {
-  key: string
-  file: File
-  idempotencyKey: string
-  signal: AbortSignal
-  onJob: (job: Job) => void
-}
-
-/** Uploads a file and waits until its document can be asked about. */
-export async function importDocument({ key, file, idempotencyKey, signal, onJob }: ImportRequest): Promise<DocumentInfo> {
-  const { document, job } = await uploadDocument(key, file, idempotencyKey, signal)
-  if (document.status === 'ready') return document
-  onJob(job)
-  const readJob = async () => {
-    const latest = await getJob(key, job.id, signal)
-    onJob(latest)
-    return latest
-  }
-  let finished = job
-  if (!isFinished(job)) {
-    // The upload has just answered with the job, so the first read of it waits.
-    await wait(pollDelay(1), signal)
-    finished = await poll(readJob, isFinished, signal)
-  }
-  if (finished.status === 'failed') {
-    throw new ImportFailed(finished.reason?.message ?? 'The document could not be imported.')
-  }
-  return poll(() => getDocument(key, document.id, signal), () => true, signal)
 }
 
 export function describeJob(job: Job): string {
@@ -101,6 +52,5 @@ export function uploadProblem(reason: unknown): UploadProblem {
   if (reason instanceof ApiError && reason.status === 403) {
     return { ...problem, message: 'This key can only read, so it cannot upload documents.', canRetry: false }
   }
-  // Retrying a failed import with the same key would return the same failed job.
-  return { ...problem, canRetry: !(reason instanceof ImportFailed) && isTransient(reason) }
+  return { ...problem, canRetry: isTransient(reason) }
 }

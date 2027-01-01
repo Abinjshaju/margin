@@ -204,7 +204,7 @@ Fixed before any new code runs:
 - [ ] It runs on the owner's server, empty, within its memory and disk limits and reachable only over Tailscale.
 
 **Part 2**
-- [ ] Upload, status, asking, narrowing, citations, highlights and delete work in a browser.
+- [x] Upload, status, asking, narrowing, citations, highlights and delete work in a browser.
 
 **Part 3**
 - [ ] A new project adds a document and gets a cited answer by following one short page.

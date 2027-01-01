@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from margin.api import answers, documents, health, jobs, search
+from margin.api import answers, documents, health, jobs, libraries, search
 from margin.api.errors import ERROR_RESPONSES, CatchUnexpected, install_handlers
 from margin.api.limits import Slots
 from margin.api.middleware import REQUEST_ID_HEADER, PlainStartupFailure, RequestId
@@ -60,7 +60,7 @@ def create_app(settings: Settings | None = None, *, alias_name: str = ALIAS_NAME
     app.state.search_slots = Slots(settings.max_concurrent_searches)
     install_handlers(app)
     _add_middleware(app, settings)
-    for module in (health, documents, jobs, search, answers):
+    for module in (health, libraries, documents, jobs, search, answers):
         app.include_router(module.router)
     return app
 

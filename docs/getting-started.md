@@ -88,10 +88,10 @@ The second command prints the key once. Keep it: Margin stores only its hash. Le
 ### First use
 
 1. Open `http://localhost:3000` and enter the key.
-2. Upload a PDF, text or Markdown file no larger than 25 MB.
-3. Wait until it is ready.
-4. Ask a question.
-5. Click an inline citation or source badge to open its PDF page and highlight matching evidence.
+2. Choose **Upload**, or drop files on the page: PDF, text or Markdown, up to 25 MB each. Every file shows its progress, or why it failed.
+3. Ask a question once a document is ready. It searches the whole library.
+4. To narrow the search, use **Searching: all documents** under the question. Opening a document from the list also limits questions to it.
+5. Click a citation or source to open its document at the cited page with the evidence highlighted.
 
 The browser keeps the preview of the open document only until the page is reloaded; the document itself stays in the library. To import a whole folder, see [Operations](operations.md#bulk-folder-import).
 
