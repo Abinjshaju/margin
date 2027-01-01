@@ -1,5 +1,5 @@
 import { ApiError, apiFetch } from './http'
-import type { Citation, DocumentInfo, DocumentPage, Job, LibraryInfo } from './types'
+import type { AnswerStatus, Citation, DocumentInfo, DocumentPage, Job, LibraryInfo } from './types'
 
 const DEFAULT_PASSAGES = 8
 
@@ -67,6 +67,7 @@ export async function fetchOriginal(
 type StreamCallbacks = {
   onCitations: (citations: Citation[]) => void
   onDelta: (text: string) => void
+  onStatus: (status: Partial<AnswerStatus>) => void
 }
 
 type StreamError = { code?: string; message?: string; request_id?: string }
@@ -106,6 +107,7 @@ export async function streamAnswer(
     }
     if (!data.length) return
     const payload: unknown = JSON.parse(data.join('\n'))
+    if (event === 'retrieval' || event === 'done') callbacks.onStatus(payload as Partial<AnswerStatus>)
     if (event === 'citations') callbacks.onCitations(payload as Citation[])
     if (event === 'delta') callbacks.onDelta((payload as { text?: string }).text ?? '')
     if (event === 'error') {

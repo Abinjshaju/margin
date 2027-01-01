@@ -51,7 +51,7 @@ export function testServer(documents = [aDocument('guide')]) {
     const method = init.method ?? 'GET'
     const route = routes.find((route) => route.method === method && route.path === path)
     if (route) return route.handle(url, init)
-    if (method === 'GET' && path === '/v1/library') return json({ id: 'library', name: 'Test library', can_write: true })
+    if (method === 'GET' && path === '/v1/library') return json({ id: 'library', name: 'Test library', can_write: true, access: ['library'] })
     if (method === 'GET' && path === '/v1/documents') return page(documents)
     if (method === 'GET' && path.endsWith('/file')) return new Response('pdf', { headers: { 'Content-Type': 'application/pdf' } })
     throw new Error(`Unexpected request: ${method} ${url}`)

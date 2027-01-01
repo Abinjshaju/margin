@@ -1,4 +1,4 @@
-export type LibraryInfo = { id: string; name: string; can_write: boolean }
+export type LibraryInfo = { id: string; name: string; can_write: boolean; access: string[] }
 
 export type Job = {
   id: string
@@ -23,6 +23,8 @@ export type DocumentInfo = {
   filename: string
   media_type: string
   metadata: Record<string, string>
+  /** The reader's own access groups that open this document. */
+  access: string[]
   status: 'importing' | 'ready' | 'failed'
   pages: number | null
   passages: number
@@ -47,6 +49,16 @@ export type OpenedDocument = { id: string; filename: string; versionId: string |
 
 export type DocumentPage = { items: DocumentInfo[]; next_cursor: string | null }
 
+/** What Margin says about an answer. Parts arrive before and after the text. */
+export type AnswerStatus = {
+  reranked: boolean | null
+  keyword_only: boolean
+  cached: 'exact' | 'similar' | null
+  answered: boolean
+  invalid_citations: number[]
+  grounded: boolean | null
+}
+
 /** An error as shown to the reader. */
 export type Problem = { message: string; requestId: string | null }
 
@@ -58,5 +70,6 @@ export type Message = {
   /** On a question: which documents were searched. */
   searched?: string
   streaming?: boolean
+  status?: Partial<AnswerStatus>
   problem?: Problem
 }

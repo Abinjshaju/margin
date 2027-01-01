@@ -16,7 +16,7 @@ function chunkedResponse(events: string, chunkSize = 7): Response {
   }))
 }
 
-const callbacks = () => ({ onCitations: vi.fn(), onDelta: vi.fn() })
+const callbacks = () => ({ onCitations: vi.fn(), onDelta: vi.fn(), onStatus: vi.fn() })
 
 function stubFetch(response: () => Response) {
   const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => response())
@@ -96,7 +96,7 @@ describe('streamAnswer', () => {
       'event: retrieval\ndata: {"reranked":true}\n\n',
       `event: citations\ndata: ${JSON.stringify(citations)}\n\n`,
       'event: delta\ndata: {"text":"Answer [1]"}\n\n',
-      'event: done\ndata: {}\n\n',
+      'event: done\ndata: {"grounded":false}\n\n',
     ].join('')
     const fetch = stubFetch(() => chunkedResponse(events))
     const received = callbacks()
@@ -105,6 +105,7 @@ describe('streamAnswer', () => {
 
     expect(received.onCitations).toHaveBeenCalledExactlyOnceWith(citations)
     expect(received.onDelta).toHaveBeenCalledExactlyOnceWith('Answer [1]')
+    expect(received.onStatus.mock.calls).toEqual([[{ reranked: true }], [{ grounded: false }]])
     expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual({
       question: 'question', document_ids: ['doc-1'], limit: 8, stream: true,
     })

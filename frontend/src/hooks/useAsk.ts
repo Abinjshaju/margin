@@ -40,6 +40,7 @@ export function useAsk(apiKey: string, onRejectedKey: () => void) {
     try {
       await streamAnswer(apiKey, question, scope.map(({ id }) => id), {
         onCitations: (citations) => update(answerId, () => ({ citations })),
+        onStatus: (status) => update(answerId, (message) => ({ status: { ...message.status, ...status } })),
         onDelta: (delta) => update(answerId, (message) => ({ content: message.content + delta })),
       }, signal)
       update(answerId, () => ({ streaming: false }))
