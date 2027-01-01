@@ -6,7 +6,7 @@ import logging
 import os
 from typing import Any
 
-from margin.services.providers import chat_settings, get_client, resolve_endpoint
+from margin.services.providers import chat_settings, get_breaker, get_client, resolve_endpoint
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +73,9 @@ async def request_search_plan(question: str) -> list[str]:
     """Request up to 4 search queries; distinguish provider outages from unusable replies."""
     try:
         endpoint = resolve_endpoint("chat")
+        # Planning only reads the breaker: its short time limit says little about the model.
+        if get_breaker(endpoint).is_open:
+            raise PlanningUnavailableError("Search planning unavailable: the chat model is down")
         client = get_client(endpoint)
         kwargs: dict[str, Any] = {
             "model": endpoint.model,
@@ -93,6 +96,8 @@ async def request_search_plan(question: str) -> list[str]:
             client.chat.completions.create(**kwargs),
             timeout=PLAN_TIMEOUT_SECONDS,
         )
+    except PlanningUnavailableError:
+        raise
     except Exception as exc:
         raise PlanningUnavailableError(
             f"Search planning unavailable: {type(exc).__name__}"

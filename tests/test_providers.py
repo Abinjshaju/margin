@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import httpx
+import openai
 import pytest
 from fastapi import HTTPException
 from openai import AsyncOpenAI, omit
@@ -196,7 +197,12 @@ def test_endpoint_is_frozen_and_clients_are_cached_per_endpoint(monkeypatch):
         )
         is first
     )
-    factory.assert_called_once_with(base_url=endpoint.base_url, api_key="ollama")
+    factory.assert_called_once_with(
+        base_url=endpoint.base_url,
+        api_key="ollama",
+        timeout=openai.Timeout(180, connect=5),
+        max_retries=2,
+    )
     providers.get_client(providers.ModelEndpoint(endpoint.base_url, "new-key", endpoint.model))
     providers.get_client(
         providers.ModelEndpoint("http://localhost:1234/v1", "ollama", endpoint.model)

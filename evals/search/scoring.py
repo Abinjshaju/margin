@@ -24,6 +24,8 @@ class QuestionRow(TypedDict):
 
 
 def validate_reranking(result: SearchResult, setup: str) -> None:
+    if result.keyword_only:
+        raise InvalidRun("The embedding model was down; evaluation is invalid")
     if SETUPS[setup].rerank and len(result.items) > 1 and result.reranked is not True:
         raise InvalidRun("Reranking failed; evaluation is invalid and no summary will be written")
 

@@ -95,18 +95,38 @@ def test_one_unavailable_document_refuses_the_whole_request(api: Api, unavailabl
     assert (response.status_code, response.json()["code"]) == (404, "not_found")
 
 
-def test_an_embedding_outage_is_a_503_without_provider_text(api: Api) -> None:
+def test_an_embedding_outage_still_finds_matching_words(api: Api) -> None:
     library = api.library()
     api.ready_document(library)
     api.models.embedding_status = 503
 
     response = _search(api, library)
 
+    assert response.status_code == 200, response.text
+    assert response.json()["keyword_only"] is True
+    assert len(response.json()["passages"]) == 1
+
+
+def test_an_index_outage_is_a_503(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    library = api.library()
+    api.ready_document(library)
+    _break_the_index(api, monkeypatch)
+
+    response = _search(api, library)
+
     assert (response.status_code, response.json()["code"]) == (503, "service_unavailable")
-    assert "private provider detail" not in response.text
 
 
-def test_a_full_search_queue_is_429_and_slots_come_back(api: Api) -> None:
+def _break_the_index(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def refuse(*_: object, **__: object) -> None:
+        raise OSError("private address")
+
+    monkeypatch.setattr(api.engine.qdrant, "query_points", refuse)
+
+
+def test_a_full_search_queue_is_429_and_slots_come_back(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
     library = api.library()
     api.ready_document(library)
     slots = Slots(1, wait_seconds=0.05)
@@ -118,9 +138,9 @@ def test_a_full_search_queue_is_429_and_slots_come_back(api: Api) -> None:
     assert busy.headers["retry-after"] == "10"
     api.call(_release, slots)
 
-    api.models.embedding_status = 503
-    assert _search(api, library).status_code == 503
-    api.models.embedding_status = 200
+    with monkeypatch.context() as outage:
+        _break_the_index(api, outage)
+        assert _search(api, library).status_code == 503
     assert _search(api, library).status_code == 200
 
 

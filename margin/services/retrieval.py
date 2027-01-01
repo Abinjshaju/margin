@@ -1,5 +1,6 @@
 """Application entry point for the search pipeline."""
 
+import os
 from dataclasses import replace
 from time import perf_counter
 
@@ -19,9 +20,10 @@ from margin.services.search import (
 
 async def _plan_if_enabled(
     question: str, scope: SearchScope, config: RetrievalConfig, index: SearchIndex
-) -> tuple[list[str], float]:
+) -> tuple[list[str] | None, float]:
+    """Return the planned queries, empty if planning failed and None if there was no need."""
     if not config.steps or not await index.has_passages(scope):
-        return [], 0.0
+        return None, 0.0
     started = perf_counter()
     queries = await plan_searches(question)
     return queries, (perf_counter() - started) * 1000
@@ -29,7 +31,7 @@ async def _plan_if_enabled(
 
 async def _run_search(
     question: str,
-    queries: list[str],
+    queries: list[str] | None,
     search_k: int,
     scope: SearchScope,
     config: RetrievalConfig,
@@ -38,6 +40,28 @@ async def _run_search(
     if config.steps and queries:
         return await search_in_steps(question, queries, search_k, scope, config, index)
     return await search(question, search_k, scope, config, index)
+
+
+def _minimum_evidence_score() -> float | None:
+    """The reranker score the best passage must reach; unset means any passage will do."""
+    raw = os.getenv("MARGIN_MIN_EVIDENCE_SCORE")
+    if not raw:
+        return None
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError("MARGIN_MIN_EVIDENCE_SCORE must be a number from 0 to 1") from exc
+    if not 0 <= value <= 1:
+        raise ValueError("MARGIN_MIN_EVIDENCE_SCORE must be a number from 0 to 1")
+    return value
+
+
+def _evidence_is_weak(result: SearchResult) -> bool:
+    minimum = _minimum_evidence_score()
+    # Without reranking, scores are on another scale and say nothing about relevance.
+    if minimum is None or not result.reranked or not result.items:
+        return False
+    return max(item["score"] for item in result.items) < minimum
 
 
 async def retrieve(
@@ -58,6 +82,10 @@ async def retrieve(
         result.timings_ms["planning"] = planning_ms
         result.timings_ms["total"] = result.timings_ms.get("total", 0.0) + planning_ms
 
+        result.planned = None if queries is None else bool(queries)
+    if _evidence_is_weak(result):
+        return replace(result, items=[])
+
     if not config.expand:
         return result
     budget = get_prompt_token_budget()
@@ -68,4 +96,4 @@ async def retrieve(
         fits=lambda sources: prompt_fits_budget(question, sources, budget),
         max_matches=k,
     )
-    return SearchResult(expanded, result.reranked, result.timings_ms)
+    return replace(result, items=expanded)

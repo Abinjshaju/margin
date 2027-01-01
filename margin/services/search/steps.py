@@ -79,4 +79,5 @@ async def search_in_steps(
         items=_merge_step_results(weighted, k),
         reranked=reranked,
         timings_ms=_sum_timings(all_results),
+        keyword_only=any(res.keyword_only for res in all_results),
     )

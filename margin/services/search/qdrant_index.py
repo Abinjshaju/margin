@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
+from functools import partial
 from uuid import UUID, uuid5
 
 import asyncpg
@@ -17,7 +18,7 @@ from margin.services.search.collections import (
     lock_collections_shared,
     writable_collections,
 )
-from margin.services.search.qdrant_errors import qdrant_call
+from margin.services.search.qdrant_errors import qdrant_call, qdrant_read
 from margin.services.search.sparse import sparse_document, sparse_query
 from margin.storage import documents as document_store
 from margin.storage import passages as passage_store
@@ -297,8 +298,9 @@ class QdrantIndex:
         search_params: models.SearchParams,
         limit: int,
     ) -> tuple[list[Candidate], int]:
-        async with qdrant_call():
-            response = await self.client.query_points(
+        response = await qdrant_read(
+            partial(
+                self.client.query_points,
                 collection_name=self.alias_name,
                 query=query,
                 using=using,
@@ -307,6 +309,7 @@ class QdrantIndex:
                 limit=limit,
                 with_payload=["version_id", "position"],
             )
+        )
         hits = response.points
         refs: list[tuple[UUID, int]] = []
         scores: list[float] = []

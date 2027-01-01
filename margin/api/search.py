@@ -36,4 +36,8 @@ async def search_passages(
     config = replace(RetrievalConfig.app_default(), steps=False, expand=False)
     async with request.app.state.search_slots.hold():
         result = await search(body.question, body.limit, scope, config, search_index(engine))
-    return SearchOut(passages=[_passage(item) for item in result.items], reranked=result.reranked)
+    return SearchOut(
+        passages=[_passage(item) for item in result.items],
+        reranked=result.reranked,
+        keyword_only=result.keyword_only,
+    )

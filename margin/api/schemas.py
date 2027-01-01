@@ -150,9 +150,11 @@ class PassageOut(BaseModel):
 class SearchOut(BaseModel):
     passages: list[PassageOut]
     reranked: bool | None
+    keyword_only: bool = False
 
 
 class AnswerOut(BaseModel):
     answer: str
     citations: list[CitationReference]
     reranked: bool | None
+    keyword_only: bool = False

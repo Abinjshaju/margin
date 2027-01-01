@@ -1,14 +1,27 @@
 import json
+import logging
 import os
 import re
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
+from typing import Any
 
 from openai.types.chat import ChatCompletionMessageParam
 
-from margin.services.providers import chat_settings, get_client, model_errors, resolve_endpoint
+from margin.services.providers import (
+    ModelEndpoint,
+    ModelUnavailable,
+    call_model,
+    chat_endpoints,
+    chat_settings,
+    get_client,
+    model_errors,
+)
 from margin.services.records import Candidate, CitationReference
 from margin.services.tokens import count_tokens
+
+logger = logging.getLogger(__name__)
 
 PROMPT_TOKEN_BUDGET = 12_500
 
@@ -20,6 +33,7 @@ class GeneratedAnswer:
     prompt_tokens: int | None
     completion_tokens: int | None
     finish_reason: str | None
+    used_fallback: bool = False
 
 
 SYSTEM_PROMPT = (
@@ -164,21 +178,39 @@ def prompt_fits_budget(
     return estimated <= budget
 
 
+async def _ask_model(
+    messages: list[ChatCompletionMessageParam], *, stream: bool = False
+) -> tuple[Any, bool]:
+    """Return the model's reply, and whether it came from the fallback model."""
+    endpoints = chat_endpoints()
+    for endpoint in endpoints[:-1]:
+        try:
+            return await _ask_endpoint(endpoint, messages, stream), False
+        except ModelUnavailable as exc:
+            logger.warning("Using the fallback model: %s", exc)
+    return await _ask_endpoint(endpoints[-1], messages, stream), len(endpoints) > 1
+
+
+async def _ask_endpoint(
+    endpoint: ModelEndpoint, messages: list[ChatCompletionMessageParam], stream: bool
+) -> Any:
+    create: Callable[..., Awaitable[Any]] = get_client(endpoint).chat.completions.create
+    settings = chat_settings(endpoint.model, temperature=0.1)
+    if stream:
+        settings["stream"] = True
+    return await call_model(
+        "Answering model",
+        endpoint,
+        partial(create, model=endpoint.model, messages=messages, **settings),
+    )
+
+
 async def generate_answer_details(question: str, context: list[Candidate]) -> GeneratedAnswer:
     if not context:
         return GeneratedAnswer(NO_CONTEXT_ANSWER, [], 0, 0, None)
 
     messages, citations = build_grounded_messages(question, context)
-
-    endpoint = resolve_endpoint("chat")
-    client = get_client(endpoint)
-
-    with model_errors("Answering model"):
-        response = await client.chat.completions.create(
-            model=endpoint.model,
-            messages=messages,
-            **chat_settings(endpoint.model, temperature=0.1),
-        )
+    response, used_fallback = await _ask_model(messages)
 
     choice = response.choices[0]
     raw_answer = choice.message.content or ""
@@ -194,6 +226,7 @@ async def generate_answer_details(question: str, context: list[Candidate]) -> Ge
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
         finish_reason=finish_reason,
+        used_fallback=used_fallback,
     )
 
 
@@ -208,42 +241,55 @@ def sse_event(name: str, data: object) -> str:
     return f"event: {name}\ndata: {json.dumps(data)}\n\n"
 
 
+OnComplete = Callable[[GeneratedAnswer], Awaitable[dict[str, Any]]]
+
+
+async def _nothing_to_add(answer: GeneratedAnswer) -> dict[str, Any]:
+    return {}
+
+
 async def generate_grounded_stream(
-    question: str, context: list[Candidate], reranked: bool | None
+    question: str,
+    context: list[Candidate],
+    reranked: bool | None,
+    *,
+    keyword_only: bool = False,
+    on_complete: OnComplete = _nothing_to_add,
 ) -> AsyncGenerator[str, None]:
     """Send retrieval status, citations, answer deltas and completion in that order.
 
+    on_complete sees the whole answer and returns what the closing event says about it.
     Failures are raised; the caller turns them into its own error event.
     """
-    yield sse_event("retrieval", {"reranked": reranked})
+    yield sse_event("retrieval", {"reranked": reranked, "keyword_only": keyword_only})
     if not context:
         yield sse_event("citations", [])
         yield sse_event("delta", {"text": NO_CONTEXT_ANSWER})
-        yield sse_event("done", {})
+        nothing_found = GeneratedAnswer(NO_CONTEXT_ANSWER, [], 0, 0, None)
+        yield sse_event("done", await on_complete(nothing_found))
         return
 
     messages, citations = build_grounded_messages(question, context)
     # Citations go first so a client can show the sources while the answer is written.
     yield sse_event("citations", [citation.model_dump() for citation in citations])
 
-    endpoint = resolve_endpoint("chat")
-    client = get_client(endpoint)
+    parts: list[str] = []
+    finish_reason: str | None = None
+    stream, used_fallback = await _ask_model(messages, stream=True)
     with model_errors("Answering model"):
-        stream = await client.chat.completions.create(
-            model=endpoint.model,
-            messages=messages,
-            **chat_settings(endpoint.model, temperature=0.1),
-            stream=True,
-        )
         # Leaving the block closes the model request, also when the reader goes away.
         async with stream as chunks:
             async for chunk in chunks:
-                delta = (
-                    chunk.choices[0].delta.content
-                    if chunk.choices and chunk.choices[0].delta
-                    else None
-                )
+                if not chunk.choices:
+                    continue
+                choice = chunk.choices[0]
+                finish_reason = getattr(choice, "finish_reason", None) or finish_reason
+                delta = choice.delta.content if choice.delta else None
                 if delta:
+                    parts.append(delta)
                     yield sse_event("delta", {"text": delta})
 
-    yield sse_event("done", {})
+    answer = GeneratedAnswer(
+        "".join(parts).strip(), citations, None, None, finish_reason, used_fallback
+    )
+    yield sse_event("done", await on_complete(answer))

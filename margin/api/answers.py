@@ -70,14 +70,19 @@ async def answer_question(
         # Retrieval runs before the response starts, so its failures are real status codes.
         result = await retrieve(body.question, scope, search_index(engine), k=body.limit)
         if body.stream:
-            events = generate_grounded_stream(body.question, result.items, result.reranked)
+            events = generate_grounded_stream(
+                body.question, result.items, result.reranked, keyword_only=result.keyword_only
+            )
             handed_to_stream = True
             return _ClosingStream(
                 _with_error_event(events, request.state.request_id), slots.release
             )
         generated = await generate_answer_details(body.question, result.items)
         return AnswerOut(
-            answer=generated.text, citations=generated.citations, reranked=result.reranked
+            answer=generated.text,
+            citations=generated.citations,
+            reranked=result.reranked,
+            keyword_only=result.keyword_only,
         )
     finally:
         if not handed_to_stream:

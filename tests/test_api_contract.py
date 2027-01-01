@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -267,6 +268,8 @@ def _status_error(status: int) -> openai.APIStatusError:
         openai.APIConnectionError(request=httpx.Request("POST", "http://model.invalid")),
         openai.APITimeoutError(request=httpx.Request("POST", "http://model.invalid")),
         httpx.ReadError("secret"),
+        import_module("httpx2").ReadError("secret"),
+        TimeoutError("secret"),
         *[_status_error(status) for status in (401, 403, 404, 429, 500, 503)],
     ],
 )
@@ -287,7 +290,7 @@ def test_a_bad_model_request_is_not_called_an_outage() -> None:
 def test_the_chat_stream_is_closed_when_the_reader_leaves(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from margin.services import generation
+    from margin.services import generation, providers
 
     class Stream:
         closed = False
@@ -307,7 +310,8 @@ def test_the_chat_stream_is_closed_when_the_reader_leaves(
         return Stream()
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    monkeypatch.setattr(generation, "resolve_endpoint", lambda _job: SimpleNamespace(model="m"))
+    endpoint = providers.ModelEndpoint(None, "key", "m")
+    monkeypatch.setattr(generation, "chat_endpoints", lambda: [endpoint])
     monkeypatch.setattr(generation, "get_client", lambda _endpoint: client)
     context: Any = [
         {
