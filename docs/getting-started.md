@@ -51,6 +51,16 @@ MARGIN_CHAT_MODEL=margin-gemma4
 MARGIN_PLAN_REASONING_EFFORT=none
 ```
 
+`margin-gemma4` is `gemma4` with room for a longer prompt. Create it once, in the Margin folder:
+
+```bash
+ollama pull nomic-embed-text
+ollama pull gemma4
+ollama create margin-gemma4 -f evals/Modelfile
+```
+
+Settings for the response cache, a fallback model and time limits are in [Operations](operations.md#response-cache).
+
 Choose the embedding model before importing documents; changing it later means importing everything again. It must return 768 numbers per text, as `nomic-embed-text` does. Margin asks OpenAI's `text-embedding-3` models for that size.
 
 Never commit `.env`. It is excluded from Git and Docker build contexts.

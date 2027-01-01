@@ -42,6 +42,5 @@ def answer_settings(limit: int) -> dict[str, Any]:
         "chat": [os.getenv("MARGIN_CHAT_BASE_URL"), get_model_name("chat")],
         "prompts": [SYSTEM_PROMPT, PLANNING_SYSTEM_PROMPT],
         "budget": get_prompt_token_budget(),
-        "minimum_score": os.getenv("MARGIN_MIN_EVIDENCE_SCORE"),
         "checked": check_is_enabled(),
     }

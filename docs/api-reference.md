@@ -11,10 +11,20 @@ Every `/v1` route needs `Authorization: Bearer <key>`. A key belongs to one libr
 ```bash
 margin library create docs
 margin key create docs --write   # without --write the key can only read
+margin key create docs --group finance   # also sees documents of that access group
 export MARGIN_KEY=margin_...
 ```
 
 A missing, malformed, unknown or revoked key gets the same `401` with `WWW-Authenticate: Bearer`. Uploading and deleting need a write key, otherwise `403`. An ID that belongs to another library answers exactly like an ID that does not exist.
+
+### Access groups
+
+Within a library, a document belongs to one or more access groups, and a key sees only documents that share a group with it. Everything belongs to the group `library` unless you say otherwise, so without groups nothing changes.
+
+- `margin key create docs --group finance` opens the shared documents and those of `finance`; repeat `--group` for more. With `--only-groups` the key opens the named groups only.
+- An upload names its groups in the `access` field. It can only use groups its own key holds (`403` otherwise). A key that holds several must name them (`400` otherwise), so that a restricted document is never shared by accident.
+- A document keeps its groups when it is replaced. To change them, delete it and upload it again (`409` otherwise).
+- A write key may replace and delete any document it can see.
 
 ## Errors
 
@@ -26,12 +36,12 @@ Every error has the same body:
 
 | Status | `code` | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | A field value the upload or cursor rules refuse |
+| 400 | `invalid_request` | A field value the upload, cursor or filter rules refuse |
 | 401 | `unauthorized` | No valid key |
-| 403 | `forbidden` | A read key on a write route |
+| 403 | `forbidden` | A read key on a write route, or an access group the key does not hold |
 | 404 | `not_found` | Unknown, foreign or deleted ID; unknown route |
 | 405 | `method_not_allowed` | Wrong method |
-| 409 | `conflict` | `Idempotency-Key` reused with different content, or a `source_id` the key may not replace |
+| 409 | `conflict` | `Idempotency-Key` reused with different content, a `source_id` the key may not replace, or other access groups for an existing document |
 | 413 | `too_large` | Upload over the limit |
 | 415 | `unsupported_type` | Not a PDF, text or Markdown file |
 | 422 | `invalid_request` | A missing, unknown or out-of-range field; the message names it and never repeats the value |
@@ -50,6 +60,8 @@ Every response carries `X-Request-ID`. A client's own value is kept if it matche
 | `source_id` / `source_url` | 500 / 2,000 characters; the URL must be `http` or `https` |
 | `metadata` | 20 text entries, keys up to 64 and values up to 500 characters |
 | `Idempotency-Key` | 200 characters |
+| `access` | 16 groups of up to 64 lowercase letters, digits, `-` or `_` |
+| `filter` | 20 metadata values; it may match at most 5,000 documents |
 | `question` | 1–4,000 characters |
 | `limit` (search, answers) | 1–20, default 8 |
 | `document_ids` | 1–100 |
@@ -69,6 +81,7 @@ Every response carries `X-Request-ID`. A client's own value is kept if it matche
   "filename": "plan.pdf",
   "media_type": "application/pdf",
   "metadata": {"team": "launch"},
+  "access": ["library"],
   "status": "ready",
   "pages": 3,
   "passages": 12,
@@ -77,7 +90,7 @@ Every response carries `X-Request-ID`. A client's own value is kept if it matche
 }
 ```
 
-`status` is that of the newest version (`importing`, `ready` or `failed`), and `latest_job`, `filename`, `media_type`, `pages` and `passages` describe that version too. `version_id` is the published version, which is what search uses; before the first publication it is the newest one.
+`status` is that of the newest version (`importing`, `ready` or `failed`), and `latest_job`, `filename`, `media_type`, `pages` and `passages` describe that version too. `version_id` is the published version, which is what search uses; before the first publication it is the newest one. `access` lists only groups the key holds itself.
 
 **Job**
 
@@ -102,15 +115,15 @@ Every response carries `X-Request-ID`. A client's own value is kept if it matche
 
 ## `GET /v1/library`
 
-The library this key opens, and whether the key may upload and delete.
+The library this key opens, its access groups, and whether it may upload and delete.
 
 ```json
-{"id": "uuid", "name": "docs", "can_write": true}
+{"id": "uuid", "name": "docs", "can_write": true, "access": ["library"]}
 ```
 
 ## `POST /v1/documents`
 
-Upload a PDF, `.txt` or `.md` file as `multipart/form-data`. Fields: `file` (required), `source_id`, `source_url`, `metadata` (a JSON object as text). Any other field is a `422`.
+Upload a PDF, `.txt` or `.md` file as `multipart/form-data`. Fields: `file` (required), `source_id`, `source_url`, `metadata` (a JSON object as text), `access` (groups separated by commas). Any other field is a `422`.
 
 ```bash
 curl -H "Authorization: Bearer $MARGIN_KEY" -H "Idempotency-Key: plan-1" \
@@ -188,13 +201,36 @@ curl -H "Authorization: Bearer $MARGIN_KEY" -H "Content-Type: application/json" 
       "source_url": "https://example.com/ticket-1"
     }
   ],
-  "reranked": true
+  "reranked": true,
+  "keyword_only": false,
+  "cached": null
 }
 ```
 
 Without `document_ids` the whole library is searched. With them, one unknown, foreign, deleted or not yet published ID refuses the whole request with `404`. No match gives an empty list.
 
-`reranked` is `true` when reranking succeeded, `false` when it failed and the fused order was used, and `null` when there was nothing to rerank.
+`reranked` is `true` when reranking succeeded, `false` when it failed and the fused order was used, and `null` when there was nothing to rerank. `keyword_only` is `true` when the embedding model could not be reached and only passages sharing words with the question were found.
+
+### Filters
+
+`filter` narrows a search or an answer to documents that meet every condition given:
+
+```json
+{
+  "question": "What is the travel policy?",
+  "filter": {
+    "metadata": {"department": "hr"},
+    "updated_after": "2026-01-01T00:00:00Z",
+    "updated_before": "2027-01-01T00:00:00Z"
+  }
+}
+```
+
+Metadata values must match exactly. The dates are about when the current version was uploaded and need a time zone; `updated_before` itself is not included. If no document matches, the result is empty. Search never uses replaced versions, with or without a filter.
+
+### Stored responses
+
+The same request gives the stored response as long as nothing in the library has changed, for up to 24 hours. `cached` is then `"exact"`, or `"similar"` for an answer to a reworded question, which is off by default ([Operations](operations.md#response-cache)). Send `"fresh": true` to have the work done again.
 
 ## `POST /v1/answers`
 
@@ -224,15 +260,24 @@ Without `stream`:
       "source_url": "https://example.com/ticket-1"
     }
   ],
-  "reranked": true
+  "reranked": true,
+  "keyword_only": false,
+  "answered": true,
+  "invalid_citations": [],
+  "grounded": null,
+  "cached": null
 }
 ```
+
+- `answered` is `false` when the documents did not hold the answer.
+- `invalid_citations` lists numbers in the text that no source has.
+- `grounded` is the verdict of a second model call on whether every statement is in the sources, and `null` unless `MARGIN_CHECK_ANSWERS=true`. It is another model's opinion, not proof.
 
 With `stream`, the response is `text/event-stream`:
 
 ```text
 event: retrieval
-data: {"reranked": true}
+data: {"reranked": true, "keyword_only": false}
 
 event: citations
 data: [{"source_id": 1, "...": "..."}]
@@ -241,10 +286,10 @@ event: delta
 data: {"text": "The launch"}
 
 event: done
-data: {}
+data: {"answered": true, "invalid_citations": [], "grounded": null}
 ```
 
-Retrieval runs before the response starts, so its failures are ordinary status codes. A failure while the answer is being written ends the stream with `event: error` and the usual error body, without `done`. Closing the connection ends the model request.
+A stored answer sends the same events, with its whole text in one `delta` and `cached` in `retrieval`. Retrieval runs before the response starts, so its failures are ordinary status codes. A failure while the answer is being written ends the stream with `event: error` and the usual error body, without `done`. Closing the connection ends the model request.
 
 With no matching passages the answer is "I couldn't find any relevant context in the uploaded documents." with no citations.
 

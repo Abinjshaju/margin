@@ -258,8 +258,9 @@ def test_filters_and_fresh_are_sent_only_when_given(
 def test_what_margin_says_about_an_answer_is_kept(
     fake: FakeMargin, margin: Margin, answer: dict[str, Any]
 ) -> None:
-    fake.reply(answer)
-    assert margin.ask("launch").cached is None, "an older Margin does not send it"
+    older = {name: answer[name] for name in ("answer", "citations", "reranked")}
+    fake.reply(older)
+    assert margin.ask("launch").cached is None
 
     fake.replies.clear()
     fake.reply({**answer, "answered": False, "invalid_citations": [7], "cached": "similar"})

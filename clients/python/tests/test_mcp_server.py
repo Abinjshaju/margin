@@ -52,6 +52,14 @@ def test_ask_gives_exactly_what_the_api_gave(
     assert fake.body() == {"question": "When?", "document_ids": ["doc-1"], "limit": 8}
 
 
+def test_an_agent_can_limit_a_search_by_metadata(
+    fake: FakeMargin, margin: Margin, answer: dict[str, Any]
+) -> None:
+    fake.reply(answer)
+    call(margin, "ask_library", question="When?", metadata={"team": "sales"})
+    assert fake.body()["filter"] == {"metadata": {"team": "sales"}}
+
+
 def test_search_gives_the_passages(fake: FakeMargin, margin: Margin) -> None:
     passage = {
         "document_id": "doc-1",
@@ -63,11 +71,12 @@ def test_search_gives_the_passages(fake: FakeMargin, margin: Margin) -> None:
         "text": "In May.",
         "source_url": None,
     }
-    fake.reply({"passages": [passage], "reranked": True})
+    found = {"passages": [passage], "reranked": True, "keyword_only": False, "cached": None}
+    fake.reply(found)
 
     result = call(margin, "search_library", question="When?", limit=3)
 
-    assert result.structured_content == {"passages": [passage], "reranked": True}
+    assert result.structured_content == found
 
 
 def test_documents_are_listed_with_the_next_page(

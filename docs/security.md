@@ -14,7 +14,8 @@ When a document is uploaded:
 2. Its passages are sent to the configured embedding provider (OpenAI by default).
 3. The original file stays in the `margin_files` volume, text and metadata in Postgres, vectors in Postgres and Qdrant.
 4. A question is sent to the chat provider once to plan the search, and once more with the passages found (up to 12,500 prompt tokens, `MARGIN_PROMPT_TOKENS`).
-5. Deleting a document removes it from search at once; the worker then removes its file, passages and vectors.
+5. Finished answers and searches are stored in Postgres for up to 24 hours ([response cache](operations.md#response-cache)).
+6. Deleting a document removes it from search and forgets every stored response of its library at once; the worker then removes its file, passages and vectors.
 
 Per-job provider settings and credential precedence are described in
 [Architecture](architecture.md#model-providers). Judge configuration is independent
@@ -37,6 +38,9 @@ Do not use documents whose handling conflicts with the selected provider's accou
 - `.env` and local data are excluded from Docker build contexts.
 - Every container runs as an unprivileged user on a read-only file system, without Linux capabilities, and with a memory limit.
 - API keys carry 256 bits of randomness; only their SHA-256 hash is stored. A request for another library's document gets the same 404 as one that does not exist.
+- Access groups limit a key to part of its library. They are checked in Qdrant during the search and again in Postgres when the text is loaded, and stored responses are never shared between keys with different groups.
+- Document text can't close the block that marks it as quoted material in the prompt.
+- Model calls have a time limit, and a model that keeps failing is left alone for a while.
 - Documents are read in a child process with memory and time limits.
 - Multi-stage images omit builder toolchains from runtime images.
 - Compose sets `no-new-privileges` and binds published ports to loopback unless `MARGIN_BIND_ADDRESS` is set.
@@ -53,11 +57,11 @@ Do not use documents whose handling conflicts with the selected provider's accou
 
 ### Keys, not users
 
-Whoever holds a key can read its whole library and use the configured models. Within a library there are no users or per-person permissions. A key does not expire; revoke it with `margin key revoke`.
+Whoever holds a key can read every document of its access groups and use the configured models. Access groups belong to keys; there are no user accounts, so a project that serves several people has to choose the right key for each. Keyword ranking uses word counts of the whole library, so in principle scores can hint at how common a word is in documents a key can't see. A key does not expire; revoke it with `margin key revoke`.
 
 ### Prompt injection
 
-Documents and questions can contain instructions that conflict with the system prompt. Grounding instructions help answer quality but are not a robust isolation mechanism. Margin does not currently detect or classify injection attempts.
+Documents and questions can contain instructions that conflict with the system prompt. Grounding instructions help answer quality but are not a robust isolation mechanism. Margin does not detect injection attempts. In a small trial with a local model (8 planted instructions, one try each), 2 were followed: one false statement was repeated and one image link was copied. The web app loads no outside images; other clients should not either.
 
 ### PDF validation is shallow
 

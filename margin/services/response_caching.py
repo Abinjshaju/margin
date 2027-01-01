@@ -13,7 +13,7 @@ import asyncpg
 
 from margin.scope import SearchScope
 from margin.services.providers import ModelUnavailable
-from margin.services.similar_questions import cosine, same_specifics
+from margin.services.similar_questions import cosine, same_key_words
 from margin.storage import response_cache
 from margin.storage.database import is_db_outage
 from margin.storage.response_cache import Entry, Kind
@@ -140,7 +140,7 @@ class ResponseCache:
         scored = [
             (cosine(vector, other.vector), other.key)
             for other in candidates
-            if same_specifics(question, other.question)
+            if same_key_words(question, other.question)
         ]
         best, key = max(scored, default=(0.0, b""))
         if self._policy.similar_threshold is None or best < self._policy.similar_threshold:

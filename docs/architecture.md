@@ -22,7 +22,7 @@ The api and the worker share one image and a volume with the original files. Ngi
 ### HTTP layer
 
 - `margin/main.py`: `create_app(settings)`, middleware and lifespan. `margin/startup.py` opens the Engine (Postgres pool, migrations, Qdrant collection); if either database is down the process ends with one line.
-- `margin/api/`: `documents`, `jobs`, `search`, `answers` and `health` routes; `auth.py` takes the library from the key; `errors.py` gives every failure one shape; `upload.py` streams multipart bodies under a size limit; `limits.py` bounds concurrent answers and searches; `middleware.py` adds request IDs.
+- `margin/api/`: `documents`, `jobs`, `search`, `answers` and `health` routes; `auth.py` takes the library from the key; `errors.py` gives every failure one shape; `upload.py` streams multipart bodies under a size limit; `scoping.py` turns document IDs and filters into what may be searched; `caching.py` decides what a stored response depends on; `limits.py` bounds concurrent answers and searches; `middleware.py` adds request IDs.
 
 Routes translate HTTP but delegate domain work to `imports/`, `services/` and `storage/`. See the [API reference](api-reference.md).
 
@@ -37,6 +37,8 @@ Routes translate HTTP but delegate domain work to `imports/`, `services/` and `s
 - `search/config.py`: frozen retrieval switches, `RetrievalConfig.baseline()`, and `RetrievalConfig.app_default()` (`chars-4000`, `whitespace`).
 - `search/index.py`: the `SearchIndex` protocol; `search/qdrant_index.py` implements it with Qdrant and Postgres.
 - `search/collections.py`, `rebuild.py`, `index_check.py`: the Qdrant collection, its rebuild and its check.
+- `response_caching.py`, `similar_questions.py`, `query_vectors.py`: reuse of finished responses and question vectors; the SQL is in `storage/response_cache.py`.
+- `answer_checks.py`: refusals, impossible citations and the optional second look at an answer.
 - `search/keywords.py`, `sparse.py`: word splitting and BM25 word weights.
 - `search/fusion.py`: pure reciprocal rank fusion.
 - `search/reranking.py`: FlashRank scoring and existing fused-order fallback.
@@ -138,7 +140,8 @@ Refreshing the browser clears everything but the key; the documents are loaded a
 - FlashRank failure logs one warning with exception information, falls back to the RRF order, and reports `reranked=false` to API clients.
 - Empty retrieval returns an explicit no-context answer, including when no API keys are configured.
 - API and stream failures appear as an assistant error message in the UI.
-- A model outage is a `503` (or an `error` event mid-stream); a planning outage falls back to the plain question.
+- An outage of the answering model is a `503` (or an `error` event mid-stream), unless a fallback model is configured. A planning outage falls back to the plain question, and an embedding outage to keyword search with `keyword_only=true`.
+- After three failures in a row a model is not called for 30 seconds (`resilience.py`). A failing response cache only costs time.
 
 ## Deliberate separation
 

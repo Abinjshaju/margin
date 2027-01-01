@@ -1,6 +1,5 @@
 """Application entry point for the search pipeline."""
 
-import os
 from dataclasses import replace
 from time import perf_counter
 
@@ -42,28 +41,6 @@ async def _run_search(
     return await search(question, search_k, scope, config, index)
 
 
-def _minimum_evidence_score() -> float | None:
-    """The reranker score the best passage must reach; unset means any passage will do."""
-    raw = os.getenv("MARGIN_MIN_EVIDENCE_SCORE")
-    if not raw:
-        return None
-    try:
-        value = float(raw)
-    except ValueError as exc:
-        raise ValueError("MARGIN_MIN_EVIDENCE_SCORE must be a number from 0 to 1") from exc
-    if not 0 <= value <= 1:
-        raise ValueError("MARGIN_MIN_EVIDENCE_SCORE must be a number from 0 to 1")
-    return value
-
-
-def _evidence_is_weak(result: SearchResult) -> bool:
-    minimum = _minimum_evidence_score()
-    # Without reranking, scores are on another scale and say nothing about relevance.
-    if minimum is None or not result.reranked or not result.items:
-        return False
-    return max(item["score"] for item in result.items) < minimum
-
-
 async def retrieve(
     question: str,
     scope: SearchScope,
@@ -83,9 +60,6 @@ async def retrieve(
         result.timings_ms["total"] = result.timings_ms.get("total", 0.0) + planning_ms
 
         result.planned = None if queries is None else bool(queries)
-    if _evidence_is_weak(result):
-        return replace(result, items=[])
-
     if not config.expand:
         return result
     budget = get_prompt_token_budget()

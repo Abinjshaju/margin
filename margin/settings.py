@@ -30,9 +30,9 @@ def _similarity(name: str) -> float | None:
     try:
         value = float(raw)
     except ValueError as exc:
-        raise ValueError(f"{name} must be a number from 0.5 to 1, got {raw!r}") from exc
-    if not 0.5 <= value <= 1:
-        raise ValueError(f"{name} must be a number from 0.5 to 1, got {raw!r}")
+        raise ValueError(f"{name} must be a number from 0.9 to 1, got {raw!r}") from exc
+    if not 0.9 <= value <= 1:
+        raise ValueError(f"{name} must be a number from 0.9 to 1, got {raw!r}")
     return value
 
 

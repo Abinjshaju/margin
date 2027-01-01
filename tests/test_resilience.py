@@ -10,11 +10,11 @@ import httpx
 import pytest
 
 from margin.errors import ServiceUnavailable
-from margin.services import generation, planning, providers, retrieval
+from margin.services import generation, planning, providers
 from margin.services.providers import ModelEndpoint, ModelUnavailable, call_model
 from margin.services.records import Candidate
 from margin.services.resilience import CircuitBreaker
-from margin.services.search import RetrievalConfig, SearchResult, pipeline, qdrant_errors
+from margin.services.search import RetrievalConfig, pipeline, qdrant_errors
 
 PRIMARY = ModelEndpoint("http://primary.test/v1", "key", "big")
 FALLBACK = ModelEndpoint("http://fallback.test/v1", "key", "small")
@@ -213,30 +213,6 @@ def test_a_search_by_meaning_alone_still_fails(monkeypatch: pytest.MonkeyPatch) 
         asyncio.run(
             pipeline.search("launch", 5, scope, RetrievalConfig(keyword=False), WordIndex())
         )
-
-
-@pytest.mark.parametrize(
-    "minimum, reranked, kept",
-    [("", True, 1), ("0.5", True, 0), ("0.2", True, 1), ("0.5", False, 1), ("0.5", None, 1)],
-)
-def test_weak_evidence_is_dropped_only_by_reranker_score(
-    monkeypatch: pytest.MonkeyPatch, minimum: str, reranked: bool | None, kept: int
-) -> None:
-    async def found(*_: Any, **__: Any) -> SearchResult:
-        return SearchResult([_candidate(score=0.3)], reranked, {})
-
-    async def unplanned(*_: Any) -> tuple[None, float]:
-        return None, 0.0
-
-    async def unchanged(items: list[Candidate], *_: Any, **__: Any) -> list[Candidate]:
-        return items
-
-    monkeypatch.setenv("MARGIN_MIN_EVIDENCE_SCORE", minimum)
-    monkeypatch.setattr(retrieval, "search", found)
-    monkeypatch.setattr(retrieval, "_plan_if_enabled", unplanned)
-    monkeypatch.setattr(retrieval, "expand_matches", unchanged)
-    scope: Any = None
-    assert len(asyncio.run(retrieval.retrieve("When?", scope, WordIndex())).items) == kept
 
 
 @pytest.mark.parametrize("failures, works", [(1, True), (2, False)])
