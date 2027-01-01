@@ -271,6 +271,16 @@ class Api:
             write_key_id=write.key_id,
         )
 
+    def key(self, library: Library, *groups: str, can_write: bool = False) -> dict[str, str]:
+        """Headers of one more key for a library, holding exactly these access groups."""
+
+        async def make() -> keys.NewKey:
+            return await keys.create(
+                self.engine.pool, library.library_id, can_write=can_write, access=groups
+            )
+
+        return {"Authorization": f"Bearer {self.call(make).secret}"}
+
     def upload(
         self,
         headers: dict[str, str],

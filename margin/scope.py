@@ -3,11 +3,13 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from margin.access import SHARED_GROUP
+
 
 @dataclass(frozen=True)
 class LibraryScope:
     library_id: UUID
-    access: tuple[str, ...] = ("library",)
+    access: tuple[str, ...] = (SHARED_GROUP,)
 
 
 @dataclass(frozen=True)

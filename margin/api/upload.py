@@ -15,7 +15,7 @@ from margin.imports.accept import MAX_UPLOAD_BYTES, Upload
 
 MAX_BODY_BYTES = MAX_UPLOAD_BYTES + 64 * 1024
 CHUNK_BYTES = 64 * 1024
-_TEXT_FIELDS = ("source_id", "source_url", "metadata")
+_TEXT_FIELDS = ("source_id", "source_url", "metadata", "access")
 
 
 def _unprocessable(message: str) -> MarginError:
@@ -78,6 +78,10 @@ def _metadata(raw: str | None) -> dict[str, str] | None:
     return value
 
 
+def _access(raw: str | None) -> tuple[str, ...] | None:
+    return None if raw is None else tuple(raw.split(","))
+
+
 async def _chunks(file: UploadFile) -> AsyncIterator[bytes]:
     while chunk := await file.read(CHUNK_BYTES):
         yield chunk
@@ -96,5 +100,6 @@ async def read_upload(request: Request) -> AsyncIterator[Upload]:
             source_id=texts.get("source_id"),
             source_url=texts.get("source_url"),
             metadata=_metadata(texts.get("metadata")),
+            access=_access(texts.get("access")),
             idempotency_key=request.headers.get("idempotency-key"),
         )

@@ -63,6 +63,7 @@ async def find_named_for_update(
 async def find_unnamed_by_sha256_for_update(
     conn: Conn, library_id: UUID, sha256: bytes, access: tuple[str, ...]
 ) -> ExistingVersion | None:
+    """Find the same content for exactly the same groups; for others it is a new document."""
     row = await conn.fetchrow(
         """
         SELECT
@@ -78,7 +79,7 @@ async def find_unnamed_by_sha256_for_update(
         WHERE d.library_id = $1
           AND d.deleted_at IS NULL
           AND d.source_id IS NULL
-          AND d.access && $3::text[]
+          AND d.access @> $3::text[] AND d.access <@ $3::text[]
           AND v.sha256 = $2
         ORDER BY (v.state <> 'failed') DESC, d.created_at DESC, d.id DESC
         LIMIT 1

@@ -1,11 +1,11 @@
 """Plan short follow-up search queries with one bounded chat call."""
 
 import asyncio
-import json
 import logging
 import os
 from typing import Any
 
+from margin.services.model_json import first_json_object
 from margin.services.providers import chat_settings, get_breaker, get_client, resolve_endpoint
 
 logger = logging.getLogger(__name__)
@@ -32,18 +32,8 @@ class UnusablePlanError(RuntimeError):
     """Raised when the model reply is not valid JSON or yields no usable queries."""
 
 
-def _extract_first_json_object(text: str) -> dict[str, Any]:
-    start = text.find("{")
-    if start < 0:
-        raise ValueError("No JSON object in planning reply")
-    parsed, _ = json.JSONDecoder().raw_decode(text, start)
-    if not isinstance(parsed, dict):
-        raise ValueError("Planning reply JSON is not an object")
-    return parsed
-
-
 def _parse_planned_queries(raw_text: str, question: str) -> list[str]:
-    payload = _extract_first_json_object(raw_text)
+    payload = first_json_object(raw_text)
     raw_queries = payload.get("queries")
     if not isinstance(raw_queries, list):
         raise ValueError("Planning reply missing 'queries' list")

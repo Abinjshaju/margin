@@ -12,6 +12,7 @@ from uuid import UUID
 
 from margin.engine import Engine
 from margin.errors import ServiceUnavailable
+from margin.storage import response_cache
 from margin.storage.locks import lock_document_for_update, version_file_lock_key
 
 logger = logging.getLogger(__name__)
@@ -215,6 +216,7 @@ async def sweep(engine: Engine, *, include_files: bool = True) -> None:
         "delete_expired_superseded_versions", _delete_expired_superseded_versions(engine)
     )
     await _run_step("delete_expired_idempotency_keys", _delete_expired_idempotency_keys(engine))
+    await _run_step("delete_expired_responses", response_cache.delete_expired(engine.pool))
     if include_files:
         await _run_step("sweep_orphan_library_files", _sweep_orphan_library_files(engine, cutoff))
         await _run_step(

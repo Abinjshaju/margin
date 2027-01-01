@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable, Sequence
 import asyncpg
 import uvicorn
 
-from margin.cli.admin import handle_key, handle_library, register_admin_commands
+from margin.cli.admin import handle_cache, handle_key, handle_library, register_admin_commands
 from margin.cli.importing import handle_import, register_import_command
 from margin.cli.index import handle_index, register_index_commands
 from margin.cli.worker import redact_secret, run_worker_cli
@@ -58,6 +58,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return asyncio.run(_with_pool(settings, lambda pool: handle_library(args, pool)))
         if args.command == "key":
             return asyncio.run(_with_pool(settings, lambda pool: handle_key(args, pool)))
+        if args.command == "cache":
+            return asyncio.run(_with_pool(settings, lambda pool: handle_cache(args, pool)))
         if args.command == "index":
             return asyncio.run(handle_index(args, settings))
         if args.command == "import":

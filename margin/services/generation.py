@@ -54,6 +54,8 @@ NO_CONTEXT_ANSWER = (
     "I couldn't find any relevant context in the uploaded documents to answer your question."
 )
 _WORD_PATTERN = re.compile(r"[\w.-]+", re.UNICODE)
+# A document must not be able to close the block that marks its text as evidence.
+_BLOCK_TAG = re.compile(r"<\s*/?\s*(?:context|answer)\s*>", re.IGNORECASE)
 _PASSAGE_PATTERN = re.compile(r"(?<=[.!?])\s+|\n+")
 _QUESTION_STOPWORDS = {
     "and",
@@ -116,7 +118,10 @@ def _prepare_grounded_request(
 
     for source_id, item in enumerate(context, start=1):
         context_blocks.append(
-            f"[{source_id}] (File: {item['document']}, Page: {item['page']})\n{item['text']}\n"
+            _BLOCK_TAG.sub(
+                "",
+                f"[{source_id}] (File: {item['document']}, Page: {item['page']})\n{item['text']}\n",
+            )
         )
         citations.append(
             CitationReference(

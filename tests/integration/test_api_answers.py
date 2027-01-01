@@ -47,7 +47,16 @@ def test_an_answer_cites_the_version_and_source_it_used(api: Api) -> None:
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert set(body) == {"answer", "citations", "reranked", "keyword_only"}
+    assert set(body) == {
+        "answer",
+        "citations",
+        "reranked",
+        "keyword_only",
+        "answered",
+        "invalid_citations",
+        "grounded",
+        "cached",
+    }
     assert body["answer"] == "".join(ANSWER_PARTS)
     [citation] = body["citations"]
     [passage] = api.client.post(
@@ -89,6 +98,10 @@ def test_no_passages_answers_without_calling_a_model(api: Api, stream: bool) -> 
             "citations": [],
             "reranked": None,
             "keyword_only": False,
+            "answered": False,
+            "invalid_citations": [],
+            "grounded": None,
+            "cached": None,
         }
     assert api.models.chat_calls == 0
 

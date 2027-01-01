@@ -22,6 +22,7 @@ _DOCUMENT_FIELDS = {
     "filename",
     "media_type",
     "metadata",
+    "access",
     "status",
     "pages",
     "passages",

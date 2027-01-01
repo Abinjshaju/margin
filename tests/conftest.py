@@ -5,6 +5,7 @@ import pytest
 from tokenizers import Tokenizer, models, normalizers, pre_tokenizers, processors
 
 from margin.services import providers, tokens
+from margin.services.query_vectors import remembered
 
 
 @pytest.fixture(autouse=True)
@@ -13,6 +14,7 @@ def reset_caches() -> Iterator[None]:
     tokens._optional_tokenizer.cache_clear()
     # One test's outage must not close the door on the next one's model.
     providers.get_breaker.cache_clear()
+    remembered.resize(0)
     yield
     tokens.load_tokenizer.cache_clear()
     tokens._optional_tokenizer.cache_clear()

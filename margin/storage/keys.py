@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID, uuid4
 
 import asyncpg
 
+from margin.access import SHARED_GROUP, clean_groups
 from margin.errors import NotFound
 from margin.scope import LibraryScope, Principal
 
@@ -25,6 +27,7 @@ class KeyRecord:
     key_id: UUID
     library_id: UUID
     can_write: bool
+    access: tuple[str, ...]
     created_at: datetime
     revoked_at: datetime | None
 
@@ -33,20 +36,28 @@ def _hash_secret(secret: str) -> bytes:
     return hashlib.sha256(secret.encode("utf-8")).digest()
 
 
-async def create(pool: asyncpg.Pool, library_id: UUID, *, can_write: bool) -> NewKey:
+async def create(
+    pool: asyncpg.Pool,
+    library_id: UUID,
+    *,
+    can_write: bool,
+    access: Sequence[str] = (SHARED_GROUP,),
+) -> NewKey:
+    groups = clean_groups(access)
     key_id = uuid4()
     secret = f"margin_{secrets.token_urlsafe(32)}"
     token_hash = _hash_secret(secret)
     try:
         await pool.execute(
             """
-            INSERT INTO api_keys (id, library_id, token_hash, can_write)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO api_keys (id, library_id, token_hash, can_write, access)
+            VALUES ($1, $2, $3, $4, $5)
             """,
             key_id,
             library_id,
             token_hash,
             can_write,
+            list(groups),
         )
     except asyncpg.ForeignKeyViolationError as exc:
         raise NotFound(f"Library {library_id} not found") from exc
@@ -59,7 +70,7 @@ async def authenticate(pool: asyncpg.Pool, secret: str) -> Principal | None:
     token_hash = _hash_secret(secret)
     row = await pool.fetchrow(
         """
-        SELECT id, library_id, can_write
+        SELECT id, library_id, can_write, access
         FROM api_keys
         WHERE token_hash = $1 AND revoked_at IS NULL
         """,
@@ -68,7 +79,7 @@ async def authenticate(pool: asyncpg.Pool, secret: str) -> Principal | None:
     if row is None:
         return None
     return Principal(
-        scope=LibraryScope(library_id=row["library_id"]),
+        scope=LibraryScope(library_id=row["library_id"], access=tuple(row["access"])),
         key_id=row["id"],
         can_write=bool(row["can_write"]),
     )
@@ -90,7 +101,7 @@ async def revoke(pool: asyncpg.Pool, key_id: UUID) -> bool:
 async def list_for_library(pool: asyncpg.Pool, library_id: UUID) -> list[KeyRecord]:
     rows = await pool.fetch(
         """
-        SELECT id, library_id, can_write, created_at, revoked_at
+        SELECT id, library_id, can_write, access, created_at, revoked_at
         FROM api_keys
         WHERE library_id = $1
         ORDER BY created_at
@@ -102,6 +113,7 @@ async def list_for_library(pool: asyncpg.Pool, library_id: UUID) -> list[KeyReco
             key_id=row["id"],
             library_id=row["library_id"],
             can_write=bool(row["can_write"]),
+            access=tuple(row["access"]),
             created_at=row["created_at"],
             revoked_at=row["revoked_at"],
         )

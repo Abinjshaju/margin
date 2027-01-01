@@ -82,15 +82,20 @@ def request_digest(
     source_id: str | None,
     source_url: str | None,
     metadata: dict[str, str] | None,
+    access: tuple[str, ...] | None = None,
 ) -> bytes:
+    request: dict[str, object] = {
+        "sha256": file_sha256.hex(),
+        "filename": filename,
+        "source_id": source_id,
+        "source_url": source_url,
+        "metadata": metadata,
+    }
+    # Left out when not given, so requests from before access groups keep their digest.
+    if access is not None:
+        request["access"] = list(access)
     payload = json.dumps(
-        {
-            "sha256": file_sha256.hex(),
-            "filename": filename,
-            "source_id": source_id,
-            "source_url": source_url,
-            "metadata": metadata,
-        },
+        request,
         sort_keys=True,
         separators=(",", ":"),
     )

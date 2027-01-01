@@ -1,13 +1,15 @@
 """Coordinate candidate search, fusion and reranking without storage details."""
 
 import logging
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from time import perf_counter
 
 from margin.scope import SearchScope
-from margin.services.providers import ModelUnavailable, embed_texts
+from margin.services.providers import ModelUnavailable, embed_texts, get_model_name
+from margin.services.query_vectors import remembered
 from margin.services.records import Candidate
 from margin.services.search.config import RetrievalConfig
 from margin.services.search.fusion import reciprocal_rank_fusion
@@ -42,6 +44,16 @@ def _time_stage(timings: dict[str, float], stage: str) -> Iterator[None]:
         timings[stage] = (perf_counter() - started) * 1000
 
 
+async def embed_question(question: str) -> list[float]:
+    """The question's vector, from memory if it was asked before."""
+    model = f"{os.getenv('MARGIN_EMBEDDING_BASE_URL')} {get_model_name('embedding')}"
+    vector = remembered.get(model, question)
+    if vector is None:
+        vector = (await embed_texts([question], kind="query"))[0]
+        remembered.put(model, question, vector)
+    return vector
+
+
 async def _dense_candidates(
     question: str,
     limit: int,
@@ -52,7 +64,7 @@ async def _dense_candidates(
 ) -> list[Candidate]:
     if query_vector is None:
         with _time_stage(timings, "embedding"):
-            query_vector = (await embed_texts([question], kind="query"))[0]
+            query_vector = await embed_question(question)
     with _time_stage(timings, "dense"):
         return await index.dense_search(scope, query_vector, limit)
 

@@ -183,6 +183,47 @@ async def require_all(pool: asyncpg.Pool, scope: LibraryScope, ids: Sequence[UUI
         raise NotFound("One or more documents were not found")
 
 
+@dataclass(frozen=True)
+class DocumentFilter:
+    """Which documents to look through: every condition given must hold."""
+
+    metadata: dict[str, str] | None = None
+    updated_after: datetime | None = None
+    updated_before: datetime | None = None
+
+
+async def matching_ids(
+    pool: asyncpg.Pool,
+    scope: LibraryScope,
+    wanted: DocumentFilter,
+    document_ids: Sequence[UUID] | None,
+    limit: int,
+) -> list[UUID]:
+    """IDs of searchable documents that pass the filter; 'updated' is when the version came in."""
+    rows = await pool.fetch(
+        f"""
+        SELECT d.id
+        FROM documents d
+        JOIN versions v ON v.id = d.published_version_id
+        WHERE {DOCUMENT_VISIBLE}
+          AND ($3::jsonb IS NULL OR d.metadata @> $3::jsonb)
+          AND ($4::timestamptz IS NULL OR v.created_at >= $4::timestamptz)
+          AND ($5::timestamptz IS NULL OR v.created_at < $5::timestamptz)
+          AND ($6::uuid[] IS NULL OR d.id = ANY($6::uuid[]))
+        ORDER BY d.id
+        LIMIT $7
+        """,
+        scope.library_id,
+        list(scope.access),
+        json.dumps(wanted.metadata) if wanted.metadata else None,
+        wanted.updated_after,
+        wanted.updated_before,
+        list(document_ids) if document_ids is not None else None,
+        limit,
+    )
+    return [row["id"] for row in rows]
+
+
 async def has_published(
     pool: asyncpg.Pool, scope: LibraryScope, document_ids: Sequence[UUID] | None = None
 ) -> bool:

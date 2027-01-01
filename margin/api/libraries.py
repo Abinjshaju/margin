@@ -17,4 +17,9 @@ async def get_library(principal: Reader, engine: CurrentEngine) -> LibraryOut:
     record = await libraries.get(engine.pool, principal.scope.library_id)
     if record is None:
         raise NotFound("Library not found")
-    return LibraryOut(id=record.library_id, name=record.name, can_write=principal.can_write)
+    return LibraryOut(
+        id=record.library_id,
+        name=record.name,
+        can_write=principal.can_write,
+        access=list(principal.scope.access),
+    )
