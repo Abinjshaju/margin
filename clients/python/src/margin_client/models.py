@@ -25,6 +25,10 @@ class Library:
     can_write: bool
     access: list[str] = field(default_factory=list)
 
+    @classmethod
+    def parse(cls, data: Mapping[str, Any]) -> Library:
+        return _build(cls, data)
+
 
 @dataclass(frozen=True)
 class Reason:

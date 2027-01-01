@@ -268,6 +268,11 @@ def test_what_margin_says_about_an_answer_is_kept(
     assert (result.answered, result.invalid_citations, result.cached) == (False, [7], "similar")
 
 
+def test_the_library_names_the_groups_of_the_key(fake: FakeMargin, margin: Margin) -> None:
+    fake.reply({"id": "l", "name": "docs", "can_write": False, "access": ["hr"]})
+    assert margin.library().access == ["hr"]
+
+
 def test_access_groups_travel_with_the_upload(
     fake: FakeMargin, margin: Margin, document: Build, job: Build
 ) -> None:

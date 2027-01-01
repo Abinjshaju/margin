@@ -11,7 +11,7 @@ from typing import Any
 
 from margin.services.generation import GeneratedAnswer, build_grounded_messages
 from margin.services.model_json import first_json_object
-from margin.services.providers import chat_settings, get_client, resolve_endpoint
+from margin.services.providers import chat_settings, get_breaker, get_client, resolve_endpoint
 from margin.services.records import Candidate
 
 logger = logging.getLogger(__name__)
@@ -43,7 +43,9 @@ class AnswerChecks:
 
     @property
     def passed(self) -> bool:
-        return self.answered and not self.invalid_citations and self.grounded is not False
+        """Good enough to reuse. A check that was asked for but could not run counts against it."""
+        supported = self.grounded or not check_is_enabled()
+        return self.answered and not self.invalid_citations and supported
 
 
 def invalid_citations(text: str, source_count: int) -> list[int]:
@@ -69,6 +71,8 @@ async def _is_grounded(question: str, text: str, context: list[Candidate]) -> bo
     """Ask the chat model; None if it can't say, because the answer itself already exists."""
     try:
         endpoint = resolve_endpoint("chat")
+        if get_breaker(endpoint).is_open:
+            return None
         sources, _ = build_grounded_messages(question, context)
         messages: Any = [
             {"role": "system", "content": CHECK_SYSTEM_PROMPT},

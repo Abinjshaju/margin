@@ -36,7 +36,7 @@ margin cache clear LIBRARY
 | `MARGIN_CACHE_MAX_ENTRIES` | `1000` | Stored responses per library; the oldest go first |
 | `MARGIN_SIMILAR_CACHE_THRESHOLD` | unset | Also reuse answers to reworded questions, from this similarity (0.9 to 1); start at `0.95` |
 
-- Only complete answers are kept: not refusals, answers with impossible citations or a failed check, or anything produced while a model or step was down.
+- Only complete answers are kept: not refusals, answers with impossible citations or a failed or missing check, or anything produced while a model or step was down.
 - Reworded questions must also share their key words, names and numbers, so few match. The rule can still be wrong, which is why it is off by default.
 - A stored response holds the question, the answer and its quotes. Deleting any document of the library removes them at once.
 

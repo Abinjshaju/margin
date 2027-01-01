@@ -144,6 +144,32 @@ def test_the_fallback_answers_only_while_the_chat_model_is_down(
     assert asked == ["big", "big", "small"]
 
 
+def test_a_stream_that_never_delivers_counts_as_a_failure() -> None:
+    class Dead:
+        async def __aenter__(self) -> Any:
+            return self._pieces()
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+        async def _pieces(self) -> Any:
+            raise httpx.ReadError("dropped")
+            yield
+
+    async def start() -> Any:
+        return Dead()
+
+    async def read() -> None:
+        stream = await call_model("Model", PRIMARY, start, streaming=True)
+        async for _ in providers.read_stream("Model", PRIMARY, stream):
+            pass
+
+    for _ in range(3):
+        with pytest.raises(ModelUnavailable):
+            asyncio.run(read())
+    assert providers.get_breaker(PRIMARY).is_open
+
+
 def test_both_models_down_is_an_outage(monkeypatch: pytest.MonkeyPatch) -> None:
     _answering(monkeypatch, {"big", "small"})
     with pytest.raises(ModelUnavailable):
@@ -157,6 +183,10 @@ def test_a_default_key_never_reaches_another_host(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("MARGIN_FALLBACK_CHAT_BASE_URL", "https://api.openai.com/v1")
     endpoint = providers.resolve_fallback_endpoint()
     assert endpoint is not None and endpoint.api_key == "openai-key"
+
+    monkeypatch.setenv("MARGIN_FALLBACK_CHAT_BASE_URL", "http://localhost:11434/v1")
+    endpoint = providers.resolve_fallback_endpoint()
+    assert endpoint is not None and endpoint.api_key == "ollama"
 
     monkeypatch.setenv("MARGIN_FALLBACK_CHAT_BASE_URL", "https://other.test/v1")
     with pytest.raises(Exception, match="MARGIN_FALLBACK_CHAT_API_KEY is not set"):

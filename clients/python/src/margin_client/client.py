@@ -78,8 +78,7 @@ class Margin:
 
     def library(self) -> Library:
         """The library this key opens, and whether the key may add and delete."""
-        data = self._json("GET", "/v1/library")
-        return Library(id=data["id"], name=data["name"], can_write=data["can_write"])
+        return Library.parse(self._json("GET", "/v1/library"))
 
     def add(
         self, file: str | os.PathLike[str] | bytes, *, timeout: float = 600, **details: Any

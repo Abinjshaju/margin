@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from functools import cache, partial
@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 import httpx
 import openai
 from fastapi import HTTPException
-from openai import APIError, APIStatusError, AsyncOpenAI, Omit, omit
+from openai import APIError, APIStatusError, AsyncOpenAI, AsyncStream, Omit, omit
 
 from margin.errors import ServiceUnavailable
 from margin.services.resilience import CircuitBreaker
@@ -24,6 +24,8 @@ T = TypeVar("T")
 _CONNECTION_ERRORS: tuple[type[Exception], ...] = (APIError, httpx.HTTPError, TimeoutError)
 with suppress(ImportError):
     _CONNECTION_ERRORS += (import_module("httpx2").HTTPError,)
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 # Numbers per embedding; every stored vector has this size.
 VECTOR_SIZE = 768
@@ -72,7 +74,7 @@ def resolve_endpoint(job: Literal["embedding", "chat", "judge"]) -> ModelEndpoin
         api_key = api_key or os.getenv(default_key)
         missing_key = f"{default_key} is not set"
 
-    if not api_key and parsed and parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
+    if not api_key and parsed and parsed.hostname in _LOOPBACK_HOSTS:
         api_key = "ollama"
     if not api_key:
         raise HTTPException(status_code=500, detail=missing_key)
@@ -91,6 +93,8 @@ def resolve_fallback_endpoint() -> ModelEndpoint | None:
         parsed is None or (parsed.scheme == "https" and parsed.hostname == "api.openai.com")
     ):
         api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key and parsed and parsed.hostname in _LOOPBACK_HOSTS:
+        api_key = "ollama"
     if not api_key:
         raise HTTPException(status_code=500, detail="MARGIN_FALLBACK_CHAT_API_KEY is not set")
     return ModelEndpoint(base_url=base_url, api_key=api_key, model=model)
@@ -190,8 +194,17 @@ def model_errors(role: str) -> Iterator[None]:
         raise ModelUnavailable(f"{role} is unavailable") from exc
 
 
-async def call_model(role: str, endpoint: ModelEndpoint, call: Callable[[], Awaitable[T]]) -> T:
-    """Run one call within the time limit, and not at all while its model is known to be down."""
+async def call_model(
+    role: str,
+    endpoint: ModelEndpoint,
+    call: Callable[[], Awaitable[T]],
+    *,
+    streaming: bool = False,
+) -> T:
+    """Run one call within the time limit, and not at all while its model is known to be down.
+
+    A streaming reply has only begun when this returns; read it with read_stream.
+    """
     breaker = get_breaker(endpoint)
     if not breaker.allows_call():
         raise ModelUnavailable(f"{role} is unavailable (it failed repeatedly; retrying soon)")
@@ -202,8 +215,26 @@ async def call_model(role: str, endpoint: ModelEndpoint, call: Callable[[], Awai
     except ModelUnavailable:
         breaker.record_failure()
         raise
-    breaker.record_success()
+    if not streaming:
+        breaker.record_success()
     return result
+
+
+async def read_stream(
+    role: str, endpoint: ModelEndpoint, stream: AsyncStream[T]
+) -> AsyncGenerator[T, None]:
+    """Pass the pieces on; the first one, not the response headers, shows that the model works."""
+    breaker = get_breaker(endpoint)
+    try:
+        with model_errors(role):
+            # Leaving the block closes the model request, also when the reader goes away.
+            async with stream as pieces:
+                async for piece in pieces:
+                    breaker.record_success()
+                    yield piece
+    except ModelUnavailable:
+        breaker.record_failure()
+        raise
 
 
 def _requested_size(model: str) -> int | Omit:

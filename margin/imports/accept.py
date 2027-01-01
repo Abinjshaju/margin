@@ -225,7 +225,7 @@ async def accept_upload(engine: Engine, scope: LibraryScope, upload: Upload) -> 
             source_id=upload.source_id,
             source_url=upload.source_url,
             metadata=upload.metadata,
-            access=upload.access,
+            access=upload.access or scope.access,
         )
 
         if upload.idempotency_key is not None:

@@ -3,6 +3,7 @@ import logging
 import os
 import re
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import aclosing
 from dataclasses import dataclass
 from functools import partial
 from typing import Any
@@ -16,7 +17,7 @@ from margin.services.providers import (
     chat_endpoints,
     chat_settings,
     get_client,
-    model_errors,
+    read_stream,
 )
 from margin.services.records import Candidate, CitationReference
 from margin.services.tokens import count_tokens
@@ -183,17 +184,21 @@ def prompt_fits_budget(
     return estimated <= budget
 
 
+ROLE = "Answering model"
+
+
 async def _ask_model(
     messages: list[ChatCompletionMessageParam], *, stream: bool = False
-) -> tuple[Any, bool]:
-    """Return the model's reply, and whether it came from the fallback model."""
+) -> tuple[Any, ModelEndpoint, bool]:
+    """Return the reply, the model that gave it, and whether that is the fallback."""
     endpoints = chat_endpoints()
     for endpoint in endpoints[:-1]:
         try:
-            return await _ask_endpoint(endpoint, messages, stream), False
+            return await _ask_endpoint(endpoint, messages, stream), endpoint, False
         except ModelUnavailable as exc:
             logger.warning("Using the fallback model: %s", exc)
-    return await _ask_endpoint(endpoints[-1], messages, stream), len(endpoints) > 1
+    last = endpoints[-1]
+    return await _ask_endpoint(last, messages, stream), last, len(endpoints) > 1
 
 
 async def _ask_endpoint(
@@ -204,9 +209,10 @@ async def _ask_endpoint(
     if stream:
         settings["stream"] = True
     return await call_model(
-        "Answering model",
+        ROLE,
         endpoint,
         partial(create, model=endpoint.model, messages=messages, **settings),
+        streaming=stream,
     )
 
 
@@ -215,7 +221,7 @@ async def generate_answer_details(question: str, context: list[Candidate]) -> Ge
         return GeneratedAnswer(NO_CONTEXT_ANSWER, [], 0, 0, None)
 
     messages, citations = build_grounded_messages(question, context)
-    response, used_fallback = await _ask_model(messages)
+    response, _, used_fallback = await _ask_model(messages)
 
     choice = response.choices[0]
     raw_answer = choice.message.content or ""
@@ -280,19 +286,17 @@ async def generate_grounded_stream(
 
     parts: list[str] = []
     finish_reason: str | None = None
-    stream, used_fallback = await _ask_model(messages, stream=True)
-    with model_errors("Answering model"):
-        # Leaving the block closes the model request, also when the reader goes away.
-        async with stream as chunks:
-            async for chunk in chunks:
-                if not chunk.choices:
-                    continue
-                choice = chunk.choices[0]
-                finish_reason = getattr(choice, "finish_reason", None) or finish_reason
-                delta = choice.delta.content if choice.delta else None
-                if delta:
-                    parts.append(delta)
-                    yield sse_event("delta", {"text": delta})
+    stream, endpoint, used_fallback = await _ask_model(messages, stream=True)
+    async with aclosing(read_stream(ROLE, endpoint, stream)) as chunks:
+        async for chunk in chunks:
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            finish_reason = getattr(choice, "finish_reason", None) or finish_reason
+            delta = choice.delta.content if choice.delta else None
+            if delta:
+                parts.append(delta)
+                yield sse_event("delta", {"text": delta})
 
     answer = GeneratedAnswer(
         "".join(parts).strip(), citations, None, None, finish_reason, used_fallback

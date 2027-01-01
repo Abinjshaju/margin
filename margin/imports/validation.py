@@ -6,6 +6,7 @@ import hashlib
 import json
 from urllib.parse import urlparse
 
+from margin.access import SHARED_GROUP
 from margin.errors import InvalidRequest
 from margin.reading.formats import clean_filename
 
@@ -82,7 +83,7 @@ def request_digest(
     source_id: str | None,
     source_url: str | None,
     metadata: dict[str, str] | None,
-    access: tuple[str, ...] | None = None,
+    access: tuple[str, ...] = (SHARED_GROUP,),
 ) -> bytes:
     request: dict[str, object] = {
         "sha256": file_sha256.hex(),
@@ -91,8 +92,8 @@ def request_digest(
         "source_url": source_url,
         "metadata": metadata,
     }
-    # Left out when not given, so requests from before access groups keep their digest.
-    if access is not None:
+    # Left out for shared documents, so requests from before access groups keep their digest.
+    if access != (SHARED_GROUP,):
         request["access"] = list(access)
     payload = json.dumps(
         request,

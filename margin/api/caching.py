@@ -40,6 +40,7 @@ def answer_settings(limit: int) -> dict[str, Any]:
     return {
         **search_settings(RetrievalConfig.app_default(), limit),
         "chat": [os.getenv("MARGIN_CHAT_BASE_URL"), get_model_name("chat")],
+        "reasoning": os.getenv("MARGIN_PLAN_REASONING_EFFORT"),
         "prompts": [SYSTEM_PROMPT, PLANNING_SYSTEM_PROMPT],
         "budget": get_prompt_token_budget(),
         "checked": check_is_enabled(),

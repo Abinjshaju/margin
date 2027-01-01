@@ -83,7 +83,7 @@ def test_the_second_call_can_reject_but_never_lose_an_answer(
     monkeypatch.setattr(answer_checks, "get_client", lambda _endpoint: client)
     checks = _check("In May [1].")
     assert checks.grounded is grounded
-    assert checks.passed is (grounded is not False)
+    assert checks.passed is (grounded is True), "an answer nobody could check is not reused"
 
 
 def test_a_document_cannot_close_the_block_that_marks_it_as_evidence() -> None:

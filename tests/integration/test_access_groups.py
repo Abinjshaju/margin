@@ -90,6 +90,19 @@ def test_a_key_cannot_use_groups_it_does_not_hold(
     assert response.status_code == status, response.text
 
 
+def test_an_idempotency_key_does_not_reach_into_another_group(api: Api, setup: Setup) -> None:
+    only_finance = api.key(setup.library, "finance", can_write=True)
+    upload = {"content": b"Board minutes", "filename": "minutes.txt"}
+
+    def send(headers: dict[str, str]):
+        return api.upload({**headers, "Idempotency-Key": "k1"}, **upload)
+
+    first = send(only_finance)
+    assert first.status_code == 202
+    assert send(only_finance).json()["document"]["id"] == first.json()["document"]["id"]
+    assert send(setup.library.writer).status_code == 409
+
+
 def test_the_same_file_for_another_group_is_another_document(api: Api, setup: Setup) -> None:
     again = api.upload(setup.library.writer, content=SALARIES, filename="pay.txt").json()
     assert again["document"]["id"] != setup.secret_id
