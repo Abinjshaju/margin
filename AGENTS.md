@@ -2,7 +2,7 @@
 
 ## Mission
 
-Margin is a local, citation-first PDF RAG showcase. Preserve its core promise: generated claims must be traceable to visible document evidence.
+Margin is a self-hosted, citation-first question-answering engine for PDF, text and Markdown files. Preserve its core promise: generated claims must be traceable to visible document evidence.
 
 ## Read before changing code
 
