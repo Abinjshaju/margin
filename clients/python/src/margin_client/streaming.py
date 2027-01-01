@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Iterator
+from dataclasses import asdict
 from typing import Any
 
 from margin_client.errors import ApiError, MarginError
@@ -44,6 +45,8 @@ class AnswerStream:
         self.answer = ""
         self.citations: list[Citation] = []
         self.reranked: bool | None = None
+        # Everything else Margin says about the answer, complete once the text has ended.
+        self._details: dict[str, Any] = {}
         self._events = read_events(chunks)
         self._finished = False
         # Everything up to the citations comes at once, before the model starts writing.
@@ -56,6 +59,7 @@ class AnswerStream:
         """Keep what an event brings, and return its new text."""
         if name == "retrieval":
             self.reranked = data["reranked"]
+            self._details |= data
         elif name == "citations":
             self.citations = [Citation.parse(item) for item in data]
         elif name == "delta":
@@ -67,6 +71,7 @@ class AnswerStream:
             )
         elif name == "done":
             self._finished = True
+            self._details |= data
         return ""
 
     def __iter__(self) -> Iterator[str]:
@@ -80,4 +85,5 @@ class AnswerStream:
         """Read the rest and return the whole answer."""
         for _ in self:
             pass
-        return Answer(self.answer, self.citations, self.reranked)
+        citations = [asdict(citation) for citation in self.citations]
+        return Answer.parse({**self._details, "answer": self.answer, "citations": citations})

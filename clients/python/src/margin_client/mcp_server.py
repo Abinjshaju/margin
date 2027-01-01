@@ -32,6 +32,10 @@ DocumentIds = Annotated[
     list[str] | None,
     Field(description="Search only these document IDs. Leave out to search the whole library"),
 ]
+Metadata = Annotated[
+    dict[str, str] | None,
+    Field(description="Search only documents that carry all of these metadata values"),
+]
 Limit = Annotated[int, Field(description="How many matching places to use", ge=1, le=20)]
 
 
@@ -78,23 +82,37 @@ class _StrictTool(Tool):
         return await super().run(arguments, *args, **kwargs)
 
 
+def _filter(metadata: dict[str, str] | None) -> dict[str, Any] | None:
+    return None if metadata is None else {"metadata": metadata}
+
+
 def create_server(margin: Margin) -> MCPServer:
     @_explained
     def ask_library(
-        question: Question, document_ids: DocumentIds = None, limit: Limit = DEFAULT_LIMIT
+        question: Question,
+        document_ids: DocumentIds = None,
+        metadata: Metadata = None,
+        limit: Limit = DEFAULT_LIMIT,
     ) -> Answer:
         """Answer a question from the library's documents, with numbered sources and pages.
 
         Can take a minute with a local model.
         """
-        return margin.ask(question, document_ids=document_ids, limit=limit)
+        return margin.ask(
+            question, document_ids=document_ids, filter=_filter(metadata), limit=limit
+        )
 
     @_explained
     def search_library(
-        question: Question, document_ids: DocumentIds = None, limit: Limit = DEFAULT_LIMIT
+        question: Question,
+        document_ids: DocumentIds = None,
+        metadata: Metadata = None,
+        limit: Limit = DEFAULT_LIMIT,
     ) -> SearchResult:
         """Find the passages that best match a question, with their document and page."""
-        return margin.search(question, document_ids=document_ids, limit=limit)
+        return margin.search(
+            question, document_ids=document_ids, filter=_filter(metadata), limit=limit
+        )
 
     @_explained
     def list_documents(

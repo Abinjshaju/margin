@@ -6,8 +6,9 @@ import json
 import os
 import re
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -96,12 +97,14 @@ class Margin:
         source_id: str | None = None,
         source_url: str | None = None,
         metadata: Mapping[str, str] | None = None,
+        access: Sequence[str] | None = None,
         idempotency_key: str | None = None,
     ) -> Upload:
         """Send a PDF, .txt or .md file and return at once; Margin imports it in the background.
 
         `file` is a path, or the content as bytes with a `filename`. Sending the same
-        `source_id` again replaces that document.
+        `source_id` again replaces that document. `access` names the groups that may see it;
+        a key that holds several groups has to say.
         """
         if isinstance(file, bytes):
             if filename is None:
@@ -114,6 +117,7 @@ class Margin:
             "source_id": source_id,
             "source_url": source_url,
             "metadata": None if metadata is None else json.dumps(dict(metadata)),
+            "access": None if access is None else ",".join(access),
         }
         return Upload.parse(
             self._json(
@@ -188,28 +192,48 @@ class Margin:
         """Remove a document. It is gone from search at once."""
         return Job.parse(self._json("DELETE", f"/v1/documents/{_part(document_id)}")["job"])
 
-    # Questions. Without `document_ids` the whole library is searched.
+    # Questions. Without `document_ids` and `filter` the whole library is searched.
+    # `filter` takes "metadata", "updated_after" and "updated_before"; every one must hold.
+    # `fresh` does the work again even if Margin answered the same request before.
 
     def search(
-        self, question: str, *, document_ids: list[str] | None = None, limit: int = DEFAULT_LIMIT
+        self,
+        question: str,
+        *,
+        document_ids: list[str] | None = None,
+        filter: Mapping[str, Any] | None = None,
+        limit: int = DEFAULT_LIMIT,
+        fresh: bool = False,
     ) -> SearchResult:
         """The best matching passages, without a written answer."""
-        body = _question(question, document_ids, limit)
+        body = _question(question, document_ids, filter, limit, fresh)
         return SearchResult.parse(self._json("POST", "/v1/search", json=body))
 
     def ask(
-        self, question: str, *, document_ids: list[str] | None = None, limit: int = DEFAULT_LIMIT
+        self,
+        question: str,
+        *,
+        document_ids: list[str] | None = None,
+        filter: Mapping[str, Any] | None = None,
+        limit: int = DEFAULT_LIMIT,
+        fresh: bool = False,
     ) -> Answer:
         """An answer with numbered sources."""
-        body = _question(question, document_ids, limit)
+        body = _question(question, document_ids, filter, limit, fresh)
         return Answer.parse(self._json("POST", "/v1/answers", json=body))
 
     @contextmanager
     def stream(
-        self, question: str, *, document_ids: list[str] | None = None, limit: int = DEFAULT_LIMIT
+        self,
+        question: str,
+        *,
+        document_ids: list[str] | None = None,
+        filter: Mapping[str, Any] | None = None,
+        limit: int = DEFAULT_LIMIT,
+        fresh: bool = False,
     ) -> Iterator[AnswerStream]:
         """Like `ask`, but the text arrives while it is written."""
-        body = {**_question(question, document_ids, limit), "stream": True}
+        body = {**_question(question, document_ids, filter, limit, fresh), "stream": True}
         request = self._http.build_request(
             "POST", f"{self._url}/v1/answers", json=body, headers=self._headers
         )
@@ -261,11 +285,24 @@ def _part(identifier: str) -> str:
     return quote(identifier, safe="")
 
 
-def _question(question: str, document_ids: list[str] | None, limit: int) -> dict[str, Any]:
+def _question(
+    question: str,
+    document_ids: list[str] | None,
+    filter: Mapping[str, Any] | None,
+    limit: int,
+    fresh: bool,
+) -> dict[str, Any]:
     body: dict[str, Any] = {"question": question, "limit": limit}
     # An empty list is sent on: Margin refuses it, so a lost filter never widens a search.
     if document_ids is not None:
         body["document_ids"] = document_ids
+    if filter is not None:
+        body["filter"] = {
+            name: value.isoformat() if isinstance(value, datetime) else value
+            for name, value in filter.items()
+        }
+    if fresh:
+        body["fresh"] = True
     return body
 
 

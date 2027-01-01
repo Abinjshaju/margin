@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
-from typing import Any, TypeVar
+from dataclasses import dataclass, field, fields
+from typing import Any, Literal, TypeVar
 
 T = TypeVar("T")
+Cached = Literal["exact", "similar"]
 
 
 def _build(cls: type[T], data: Mapping[str, Any], **parsed: Any) -> T:
-    names = {field.name for field in fields(cls)}  # type: ignore[arg-type]
+    names = {known.name for known in fields(cls)}  # type: ignore[arg-type]
     known = {name: value for name, value in data.items() if name in names}
     return cls(**{**known, **parsed})
 
@@ -22,6 +23,7 @@ class Library:
     id: str
     name: str
     can_write: bool
+    access: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,7 @@ class Document:
     passages: int
     latest_job: Job
     created_at: str
+    access: list[str] = field(default_factory=list)
 
     @classmethod
     def parse(cls, data: Mapping[str, Any]) -> Document:
@@ -117,12 +120,16 @@ class Passage:
 
 @dataclass(frozen=True)
 class SearchResult:
+    """`keyword_only` means the embedding model was down, so only matching words were found."""
+
     passages: list[Passage]
     reranked: bool | None
+    keyword_only: bool = False
+    cached: Cached | None = None
 
     @classmethod
     def parse(cls, data: Mapping[str, Any]) -> SearchResult:
-        return cls([Passage.parse(item) for item in data["passages"]], data["reranked"])
+        return _build(cls, data, passages=[Passage.parse(item) for item in data["passages"]])
 
 
 @dataclass(frozen=True)
@@ -146,13 +153,23 @@ class Citation:
 
 @dataclass(frozen=True)
 class Answer:
-    """An answer with its numbered sources."""
+    """An answer with its numbered sources.
+
+    `answered` is False when the documents did not hold the answer. `invalid_citations` are
+    numbers in the text that no source has. `grounded` says whether a second check found every
+    statement in the sources, and is None without that check.
+    """
 
     answer: str
     citations: list[Citation]
     reranked: bool | None
+    keyword_only: bool = False
+    answered: bool = True
+    invalid_citations: list[int] = field(default_factory=list)
+    grounded: bool | None = None
+    cached: Cached | None = None
 
     @classmethod
     def parse(cls, data: Mapping[str, Any]) -> Answer:
         citations = [Citation.parse(item) for item in data["citations"]]
-        return cls(data["answer"], citations, data["reranked"])
+        return _build(cls, data, citations=citations)

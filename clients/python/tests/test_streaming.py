@@ -105,3 +105,20 @@ def test_errors_of_the_caller_are_left_alone(
 
     with pytest.raises(httpx.ConnectError), margin.stream("When?"):
         raise httpx.ConnectError("something else of the caller's")
+
+
+def test_the_finished_answer_knows_what_the_stream_said(
+    fake: FakeMargin, margin: Margin, answer: dict[str, Any]
+) -> None:
+    status = {"reranked": True, "keyword_only": True, "cached": "exact"}
+    content = (
+        event("retrieval", status)
+        + event("citations", answer["citations"])
+        + event("delta", {"text": "May [9]."})
+        + event("done", {"answered": True, "invalid_citations": [9], "grounded": False})
+    )
+    fake.reply(httpx.Response(200, content=content))
+    with margin.stream("launch") as stream:
+        result = stream.finish()
+    assert (result.keyword_only, result.cached) == (True, "exact")
+    assert (result.invalid_citations, result.grounded) == ([9], False)
