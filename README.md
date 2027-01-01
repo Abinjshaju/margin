@@ -56,14 +56,14 @@ for source in answer.citations:
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     clients["Web app · Python client · MCP server"] --> api["API (FastAPI)"]
     api --> pg[("Postgres<br/>documents, passages, jobs")]
-    api --> qd[("Qdrant<br/>search index")]
-    api --> models["Model server<br/>OpenAI or local"]
     pg -- "job queue" --> worker["Worker"]
-    worker --> qd
-    worker --> models
+    api --> qd
+    api --> models
+    worker --> models["Model server<br/>OpenAI or local"]
+    worker --> qd[("Qdrant<br/>search index")]
 ```
 
 1. **Import.** The worker reads each page with its tables, splits it into passages, and stores the text in Postgres and the vectors in Qdrant.
